@@ -1,4 +1,9 @@
-# telegram_privado.py — Ultron v7.8.3 (base v7.8.2)
+# telegram_privado.py — Ultron v7.8.4 (base v7.8.3)
+# v7.8.4: Upload GitHub diario/abrir repo so do
+# dono tambem nas frases novas (liga/desliga
+# upload diario/automatico/todo dia, abre o
+# github/repositorio): aprovado barrado,
+# estranho em silencio, /atualizar primeiro.
 # v7.8.3: WhatsApp oficial so do dono tambem nas
 # frases novas (conecta/ja conectei/escaneei o
 # qr/desconectei/status/cadastra contato/troca
@@ -908,15 +913,22 @@ _RE_SO_DONO = (
      r"\bbotao\b|varre o pc|descobre (os )?botoes|"
      r"varredura (de botoes|do pc)",
      "papel vivo"),
-    # Olho de Deus + Upload GitHub (v7.7.8): so
-    # do dono (camada, tela, enviar codigo).
+    # Olho de Deus + Upload GitHub (v7.7.8; diario
+    # e abrir repo v7.8.4): so do dono (camada,
+    # tela, enviar codigo, interruptor diario).
     (r"olho de deus|\b(liga|ligar|desliga|desligar|"
      r"ativa|desativa)\b.*\bcamada\b|"
      r"upload (pro |para o |no )?github|"
      r"\b(sobe|subir|manda|mandar|envia|enviar|"
      r"salva|salvar)\b.*\bgithub\b|"
      r"configura(r)? (o )?(repositorio )?(do )?"
-     r"github|repositorio github",
+     r"github|repositorio github|"
+     r"\b(liga|ligar|desliga|desligar|ativa|"
+     r"desativa|para|cancela)\b.*\bupload\b.*"
+     r"\b(diario|automatico|todo dia)\b|"
+     r"\bupload (diario|automatico|todo dia)\b|"
+     r"\b(abre|abrir|abra|mostra|mostrar)\b.*"
+     r"\b(github|repositorio)\b",
      "olho de deus/upload github"),
     # biblioteca offline (v7.6.4): listar/ligar/
     # desligar/baixar modulo e so do dono.

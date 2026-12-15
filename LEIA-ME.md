@@ -1,3 +1,31 @@
+# Ultron v7.8.4 — Upload GitHub uma vez por dia ou no clique: o senhor pediu, eu mando (base: v7.8.3)
+
+Senhor, do seu pedido **"faz o ultron fazer o upload uma vez por dia ou eu clicar no upload e ele manda"** — feito dos dois jeitos, com todas as travas de sempre.
+
+**Upload diário automático (padrão LIGADO):** 1 vez por dia, **depois das 9h**, quando eu estiver **acordado** — nunca acordo do **"dorme"** pra subir código, e nos primeiros 2 minutos depois de abrir eu espero os olhos/serviços subirem. Se já subiu hoje (pelo diário, pelo clique ou pelo sim), **não repito**. Se falhar, confesso em frase curta na Conversa, registro no Diário só metadado e **só tento de novo amanhã** — sem loop martelando a rede. O interruptor fica visível na **Início → cartão Upload GitHub → botão "Diário: ligado/desligado"** (28 px, embaixo do estado), e também por comando local sem cérebro: **"liga o upload diário"**, **"desliga upload todo dia"**, **"upload automático github"** mostra o estado. A escolha e a data do último sucesso/tentativa ficam guardadas no seu PC (fora do zip) e **sobrevivem a fechar/abrir e a atualizar**. Sem repositório/token configurado, o diário **não tenta rede** e não fica confessando todo dia — o estado real aparece embaixo do botão. Repositório **público não sobe automático**: paro, confesso e só envio com o senhor confirmando reforçado.
+
+**Clicar no botão Upload GitHub agora ENVIA:** o clique é a sua confirmação. Roda em segundo plano sem travar a tela nem os olhos, o botão mostra **"Enviando…"** e o estado embaixo mostra **"enviando pro GitHub…"**, depois o **último upload** de verdade. Valem todas as travas: varredura de padrão de segredo barra e confessa só o nome do arquivo, lista branca do pacote limpo (cofre, chave, token, memória, foto, Diário e dado pessoal fora), token só do cofre e nunca ecoado, sucesso só com **commit + branch confirmados** pelo GitHub, falha confessada sem fingir. Se o repositório for **público, o clique sozinho não basta**: paro e peço o **"sim" reforçado** na Conversa. Sem configurar, o clique guia um por vez, como antes.
+
+**Abrir o repositório continua fácil:** botão **"Abrir repo"** no mesmo cartão da Início (28 px, do lado do interruptor do diário) ou dizer **"abre o github"** / **"abre o repositório"** — abre no navegador e não envia nada.
+
+**Comando continua pedindo sim:** **"upload github"** na Conversa/Telegram mostra repositório/branch/arquivos/tamanho e pede seu **"sim"** antes, igual a antes — não afrouxei. No Telegram é **só do senhor**: aprovado barrado também nas frases novas (diário/abrir repo), estranho em silêncio, **/atualizar primeiro**.
+
+Preservado da v7.8.3: WhatsApp pelo caminho oficial (conectar no navegador, preparar com confirmação, senhor aperta enviar), Nemotron reserva de código, baixar as 3 vozes pt-BR oficiais, voz manual verificada, Upload GitHub em repositório vazio, Olho de Deus leve, fila de voz única, Atualizar + versão na Início, papel vivo desativado por padrão (sem retirar), fonte do Menu e do Corpo separadas, aba só **"Proteção"**, TV só via Home Assistant, galáxia/Rede/Cérebro, olhos/câmera sempre ligados (só "dorme" fecha), pílula, rolagem só na Conversa, 0 QComboBox, botões de 28 px, "Senhor".
+
+## Roteiro de teste no seu PC, Senhor
+
+1. Confira que a versão exibida é **v7.8.4** (embaixo do botão Atualizar na Início). Se não for v7.8.4, para aqui e manda print.
+2. Na **Início**, olhe o cartão **Upload GitHub**: embaixo do botão tem o estado (último upload + diário) e dois botões de 28 px — **"Diário: ligado"** (ou desligado, se o senhor já mexeu) e **"Abrir repo"**. Se não aparecerem, manda print.
+3. Clique em **"Abrir repo"**: seu repositório abre no navegador e **nada é enviado**. Dizer **"abre o github"** na Conversa faz o mesmo.
+4. Clique em **"Upload GitHub"**: o botão vira **"Enviando…"**, o estado mostra **"enviando pro GitHub…"** e, ao terminar, o último upload com data/hora; na Conversa entra a frase curta com repositório, nº de arquivos e commit. Confira no GitHub que o commit novo está lá. (Se o repositório estiver público, eu paro e peço o "sim" reforçado na Conversa — clique sozinho não envia pra público.)
+5. Diga **"upload github"** na Conversa: eu mostro repositório/arquivos e peço seu **"sim"** antes de enviar — sem sim, zero rede, como sempre.
+6. Clique em **"Diário: ligado"** pra desligar (vira **"Diário: desligado"** e o estado embaixo acompanha); diga **"liga o upload diário"** pra religar, e **"upload automático github"** pra eu mostrar o estado. Negação e conversa comum ("não desliga o upload diário", "o upload diário falhou ontem") não viram comando.
+7. Com o diário ligado e já tendo subido hoje (passo 4), ele **não repete hoje** — só amanhã depois das 9h, comigo acordado. Se um dia falhar, eu confesso curto e só tento no dia seguinte.
+8. Feche e reabra o Ultron (ou reinicie): versão continua **v7.8.4**, o interruptor do diário volta como o senhor deixou e o estado do último upload continua embaixo do botão.
+9. Passe pelas telas do menu (Início, Conversa, Proteção, Casa, Configurações): nenhuma fecha o Ultron, rolagem só na Conversa, olhos ligados o tempo todo.
+
+---
+
 # Ultron v7.8.3 — WhatsApp pelo caminho oficial: conecto no seu navegador, preparo com confirmação e o senhor aperta enviar (base: v7.8.2)
 
 Senhor, o senhor confirmou **"Sim"** pra conectar — então conectei do jeito **oficial e sem risco pro seu número**: nada de biblioteca não oficial, nada de automatizar o WhatsApp Web por fora, nada de ler suas conversas e nada de apertar enviar pelo senhor. Isso arriscaria bloqueio do seu número, e eu não arrisco.

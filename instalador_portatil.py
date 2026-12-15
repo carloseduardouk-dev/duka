@@ -1,6 +1,7 @@
-# instalador_portatil.py — Ultron v7.8.3 (base v7.8.2)
+# instalador_portatil.py — Ultron v7.8.4 (base v7.8.3)
+# v7.8.4: fallback de versao acompanha.
 # v7.8.1: versao do pacote segue o cabecalho do
-# entalho (fallback v7.8.3); voz manual/modelo
+# entalho (fallback v7.8.4); voz manual/modelo
 # continua fora do pacote limpo por construcao.
 # Pedido do Senhor (print da tela Inicio): no lugar de
 # "Que horas sao" e "Toca Spotify", botoes "Instalar em
@@ -256,7 +257,7 @@ def _versao(pasta):
         cabecalho = ""
     m = re.search(r"Ultron\s+(v\d+\.\d+(?:\.\d+)?)",
                   cabecalho)
-    return m.group(1) if m else "v7.8.3"
+    return m.group(1) if m else "v7.8.4"
 
 
 def _conferir_sem_segredo(pasta, relativos):

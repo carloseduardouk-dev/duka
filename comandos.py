@@ -1,4 +1,10 @@
-# comandos.py — Ultron v7.8.3 (base v7.8.2)
+# comandos.py — Ultron v7.8.4 (base v7.8.3)
+# v7.8.4: Upload GitHub diario/clique — comandos
+# locais CEDO de sempre ganham "liga/desliga o
+# upload diario", "upload automatico github"
+# (status) e "abre o github/repositorio" sem
+# cerebro; "upload github" continua pedindo o
+# sim. Negacao/conversa comum nao viram comando.
 # v7.8.3: WhatsApp oficial — conectar/status/
 # cadastrar/silencio/mandar moram no agente
 # pessoal (cedo, antes daqui). O _comando_v725
@@ -2854,10 +2860,12 @@ def _processar_comando_impl(texto, agora=None,
                 "Senhor. Não mexi em nada."), None
         return True, _bib_texto, _bib_acao
 
-    # Olho de Deus leve + Upload GitHub (v7.7.8)
-    # CEDO, isolados: camada/upload e local sem
-    # cerebro; upload so com o sim dele depois de
-    # mostrar repo/arquivos (precisa_confirmar).
+    # Olho de Deus leve + Upload GitHub (v7.7.8,
+    # diario/abrir repo v7.8.4) CEDO, isolados:
+    # camada/upload/diario e local sem cerebro;
+    # comando de upload so com o sim dele depois
+    # de mostrar repo/arquivos
+    # (precisa_confirmar).
     try:
         import olho_deus as _olho_topo
         _olho_pedido = _olho_topo.reconhecer(original)

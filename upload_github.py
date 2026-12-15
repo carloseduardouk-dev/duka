@@ -1,5 +1,25 @@
-# upload_github.py — Ultron v7.8.3 (base v7.8.2)
-# v7.8.3: so User-Agent acompanhando a versao.
+# upload_github.py — Ultron v7.8.4 (base v7.8.3)
+# v7.8.4 (Senhor: "faz o ultron fazer o upload
+# uma vez por dia ou eu clicar no upload e ele
+# manda"): 1) upload AUTOMATICO 1x/dia, padrao
+# LIGADO, depois das 9h quando acordado (nunca
+# acorda do "dorme"); nao repete se ja subiu
+# hoje nem se ja tentou hoje (falha so tenta de
+# novo amanha, sem loop). Interruptor visivel
+# na Inicio (cartao Upload GitHub) + comandos
+# locais liga/desliga; estado (interruptor +
+# datas) no github_upload_estado.json, fora do
+# zip e preservado no update. Sem repo/token:
+# zero rede e sem confessar repetido. 2) Clique
+# no botao Upload GitHub da Inicio ENVIA (o
+# clique e a confirmacao dele), mantendo todas
+# as travas: varredura de segredo, lista branca,
+# repo publico para pedindo confirmacao
+# reforcada, sucesso so com commit+branch
+# confirmados. Abrir o repo virou botao
+# "Abrir repo" no mesmo cartao + comando "abre
+# o github"/"abre o repositorio". Comando
+# "upload github" continua pedindo o sim.
 # v7.7.9: repo NOVO e VAZIO nao falhava por
 # token nem por permissao: na API de Git Data,
 # ler a branch de repo sem nenhum commit
@@ -71,6 +91,12 @@ PASTA_ULTRON = os.path.dirname(os.path.abspath(__file__))
 ARQUIVO_ESTADO = "github_upload_estado.json"
 BRANCH_PADRAO = "main"
 TIMEOUT_S = 30
+# Horario discreto do upload diario: a partir
+# das 9h locais, quando o Ultron estiver
+# acordado (se abrir as 20h e ainda nao subiu
+# hoje, sobe entao; dormindo, nao acorda).
+HORA_DIARIO = 9
+_RE_DATA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 _RE_REPO = re.compile(
     r"^([A-Za-z0-9][A-Za-z0-9-]{0,38})/"
@@ -103,7 +129,15 @@ def _caminho_estado(pasta=None):
 
 def carregar_estado(pasta=None):
     estado = {"repo": "", "branch": BRANCH_PADRAO,
-              "ultimo_upload": None}
+              "ultimo_upload": None,
+              # v7.8.4: diario nasce LIGADO (pedido
+              # dele); arquivo antigo sem o campo
+              # tambem le ligado. Datas ISO locais
+              # do ultimo sucesso (qualquer caminho)
+              # e da ultima tentativa automatica.
+              "diario_ligado": True,
+              "ultimo_sucesso_data": "",
+              "ultima_tentativa_diaria_data": ""}
     try:
         import persistencia as _persist
         dados = _persist.ler_json(
@@ -122,6 +156,15 @@ def carregar_estado(pasta=None):
                       dict):
             estado["ultimo_upload"] = \
                 dados["ultimo_upload"]
+        if isinstance(dados.get("diario_ligado"),
+                      bool):
+            estado["diario_ligado"] = \
+                dados["diario_ligado"]
+        for campo in ("ultimo_sucesso_data",
+                      "ultima_tentativa_diaria_data"):
+            valor = str(dados.get(campo) or "")
+            if _RE_DATA.match(valor):
+                estado[campo] = valor
     return estado
 
 
@@ -158,22 +201,93 @@ def definir_repo(repo, branch=None, pasta=None):
     return True, (
         "Repositório guardado, Senhor: %s "
         "(branch %s). Recomendo deixar ele "
-        "privado no GitHub. Diz 'upload github' "
-        "quando quiser enviar — eu mostro tudo e "
-        "peço seu sim antes."
-        % (repo, estado["branch"]))
+        "privado no GitHub. Pra enviar: clica no "
+        "botão Upload GitHub na Início, ou diz "
+        "'upload github' que eu mostro tudo e "
+        "peço seu sim antes. O upload diário "
+        "automático está %s (1 vez por dia depois "
+        "das %dh, se tiver token no cofre)."
+        % (repo, estado["branch"],
+           "ligado" if estado["diario_ligado"]
+           else "desligado", HORA_DIARIO))
 
 
 def texto_estado_curto(pasta=None):
     """Estado real pro cartao da Inicio (nunca
-    inventado)."""
+    inventado): ultimo upload + diario."""
     estado = carregar_estado(pasta)
+    diario = ("diário ligado"
+              if estado["diario_ligado"]
+              else "diário desligado")
     ultimo = estado.get("ultimo_upload") or {}
     if ultimo.get("quando"):
-        return "último upload: %s" % ultimo["quando"]
+        return "último upload: %s • %s" % (
+            ultimo["quando"], diario)
     if estado["repo"]:
-        return "nunca enviado"
-    return "não configurado"
+        return "nunca enviado • %s" % diario
+    return "não configurado • %s" % diario
+
+
+def diario_ligado(pasta=None):
+    return bool(carregar_estado(pasta)
+                ["diario_ligado"])
+
+
+def texto_status_diario(pasta=None):
+    estado = carregar_estado(pasta)
+    if not estado["diario_ligado"]:
+        return ("Upload diário desligado, Senhor. "
+                "Clicar no botão Upload GitHub na "
+                "Início envia na hora; 'upload "
+                "github' mostra tudo e pede seu sim. "
+                "Pra religar: 'liga o upload "
+                "diário'.")
+    texto = ("Upload diário ligado, Senhor: "
+             "1 vez por dia depois das %dh, quando "
+             "eu estiver acordado. Se já subiu "
+             "hoje, não repito; se falhar, só tento "
+             "amanhã. Pra desligar: 'desliga o "
+             "upload diário'." % HORA_DIARIO)
+    if not estado["repo"] or not tem_token(pasta):
+        texto += (" Ainda falta configurar "
+                  "repositório/token — sem isso eu "
+                  "não tento rede.")
+    return texto
+
+
+def definir_diario(ligado, pasta=None):
+    """(ok, texto, mudou). Persiste o interruptor
+    no estado local (fora do zip, sobrevive a
+    restart/update)."""
+    estado = carregar_estado(pasta)
+    ligado = bool(ligado)
+    mudou = estado["diario_ligado"] != ligado
+    estado["diario_ligado"] = ligado
+    if not salvar_estado(estado, pasta):
+        return False, ("Tropecei salvando o "
+                       "interruptor do upload "
+                       "diário, Senhor. Não juro "
+                       "que mudou."), False
+    if ligado:
+        texto = ("Upload diário ligado, Senhor: "
+                 "1 vez por dia depois das %dh, "
+                 "quando eu estiver acordado. Se "
+                 "já subiu hoje, não repito."
+                 % HORA_DIARIO)
+        if not estado["repo"] \
+                or not tem_token(pasta):
+            texto += (" Falta configurar "
+                      "repositório/token — sem "
+                      "isso, zero rede.")
+    else:
+        texto = ("Upload diário desligado, "
+                 "Senhor. O clique no botão "
+                 "Upload GitHub e o 'upload "
+                 "github' + sim continuam "
+                 "valendo.")
+    if not mudou:
+        texto = "Já estava assim, Senhor. " + texto
+    return True, texto, mudou
 
 
 def url_repo(pasta=None):
@@ -188,12 +302,14 @@ def url_repo(pasta=None):
 
 
 def abrir_repo(pasta=None, abridor=None):
-    """Botao GitHub da Inicio (v7.7.9): com repo
-    configurado, abre ele no navegador padrao.
-    Abrir nao envia nada e nao faz rede pelo
-    Ultron. Sem repo: configurado=False e quem
-    chama guia a configuracao um por vez.
-    Abridor injetavel pros testes com fake."""
+    """Botao "Abrir repo" da Inicio / comando
+    "abre o github" (v7.8.4; antes era o botao
+    Upload): com repo configurado, abre ele no
+    navegador padrao. Abrir nao envia nada e nao
+    faz rede pelo Ultron. Sem repo:
+    configurado=False e quem chama guia a
+    configuracao um por vez. Abridor injetavel
+    pros testes com fake."""
     url = url_repo(pasta)
     if not url:
         return {"ok": False, "configurado": False,
@@ -214,8 +330,10 @@ def abrir_repo(pasta=None, abridor=None):
                 "texto": ("Abri seu repositório no "
                           "navegador, Senhor: %s. "
                           "Não enviei nada — pra "
-                          "enviar, diz 'upload "
-                          "github'." % url)}
+                          "enviar, clica no botão "
+                          "Upload GitHub na Início "
+                          "ou diz 'upload github'."
+                          % url)}
     return {"ok": False, "configurado": True,
             "url": url,
             "texto": ("Não consegui abrir o "
@@ -328,7 +446,9 @@ def preparar(pasta=None):
             "paro e peço confirmação reforçada "
             "antes de enviar.\n"
             "Diz 'sim' que eu envio; sem sim, "
-            "zero rede."
+            "zero rede. (O clique no botão da "
+            "Início também envia; o diário "
+            "automático é 1 vez por dia.)"
             % (estado["repo"], estado["branch"],
                len(relativos), mb)), {
         "tipo": "upload_github",
@@ -336,6 +456,28 @@ def preparar(pasta=None):
         "repo": estado["repo"],
         "branch": estado["branch"],
         "arquivos": len(relativos)}
+
+
+def preparar_clique(pasta=None):
+    """Clique no botao Upload GitHub (v7.8.4): o
+    clique e a confirmacao dele. Sem rede aqui:
+    confere repo/token/codigo/varredura de
+    segredo (mesma preparacao do comando). Se
+    estiver tudo certo, enviar=True e quem chama
+    roda enviar(confirmado=True) em thread — repo
+    publico ainda para la pedindo confirmacao
+    reforcada. Se faltar algo, texto guia um por
+    vez e nada e enviado."""
+    texto, acao = preparar(pasta)
+    if not acao:
+        return {"enviar": False, "texto": texto}
+    return {"enviar": True,
+            "repo": acao.get("repo") or "",
+            "branch": acao.get("branch") or "",
+            "arquivos": acao.get("arquivos") or 0,
+            "texto": ("Com seu clique, Senhor. "
+                      "Enviando pro GitHub e "
+                      "conferindo…")}
 
 
 # ------------------------------------------------------ enviar --
@@ -422,7 +564,7 @@ def _causa(status, dados=None):
 
 def enviar(pasta=None, confirmado=False,
            confirmado_publico=False,
-           transporte=None, token=None):
+           transporte=None, token=None, agora=None):
     """Envia de verdade. So com confirmado=True
     (o sim dele). Devolve dict {ok, texto,
     commit, repo, arquivos, precisa_publico}.
@@ -464,7 +606,7 @@ def enviar(pasta=None, confirmado=False,
     cabecalhos = {
         "Authorization": "Bearer " + token,
         "Accept": "application/vnd.github+json",
-        "User-Agent": "Ultron/7.8.3",
+        "User-Agent": "Ultron/7.8.4",
     }
     base_api = "https://api.github.com/repos/%s" \
         % repo
@@ -672,7 +814,13 @@ def enviar(pasta=None, confirmado=False,
                               "%s. Não juro que "
                               "subiu."
                               % _causa(status, resp))}
-        quando = datetime.now().strftime("%d/%m %H:%M")
+        momento = agora or datetime.now()
+        quando = momento.strftime("%d/%m %H:%M")
+        # Sucesso de QUALQUER caminho (clique, sim
+        # ou diario) marca o dia: o diario nao
+        # repete hoje.
+        estado["ultimo_sucesso_data"] = \
+            momento.strftime("%Y-%m-%d")
         estado["ultimo_upload"] = {
             "quando": quando,
             "commit": commit["sha"][:12],
@@ -729,6 +877,95 @@ def _plantar_leia_me(chamar, branch):
          "branch": branch})
 
 
+# ------------------------------------------- diario automatico --
+
+def deve_enviar_diario(pasta=None, agora=None,
+                       dormindo=False):
+    """(deve, motivo). Sem rede: so estado local
+    + relogio. Motivos: desligado, dormindo,
+    sem_repo, sem_token, cedo, ja_subiu_hoje,
+    ja_tentou_hoje, pronto."""
+    estado = carregar_estado(pasta)
+    if not estado["diario_ligado"]:
+        return False, "desligado"
+    if dormindo:
+        # Nunca acorda do "dorme" pra subir codigo.
+        return False, "dormindo"
+    if not estado["repo"]:
+        return False, "sem_repo"
+    if not tem_token(pasta):
+        return False, "sem_token"
+    momento = agora or datetime.now()
+    if momento.hour < HORA_DIARIO:
+        return False, "cedo"
+    hoje = momento.strftime("%Y-%m-%d")
+    if estado["ultimo_sucesso_data"] == hoje:
+        return False, "ja_subiu_hoje"
+    if estado["ultima_tentativa_diaria_data"] \
+            == hoje:
+        return False, "ja_tentou_hoje"
+    return True, "pronto"
+
+
+def tentar_diario(pasta=None, agora=None,
+                  dormindo=False, transporte=None,
+                  token=None):
+    """Uma tentativa automatica por dia, no
+    maximo. Nao devendo: tentou=False, texto
+    vazio, zero rede, zero confissao repetida.
+    Devendo: marca a tentativa de hoje ANTES de
+    enviar (falha nao vira loop; proxima so
+    amanha) e envia com todas as travas — repo
+    publico NAO sobe automatico, confessa curto.
+    Sucesso so com commit+branch confirmados."""
+    momento = agora or datetime.now()
+    deve, motivo = deve_enviar_diario(
+        pasta, agora=momento, dormindo=dormindo)
+    if not deve:
+        return {"tentou": False, "ok": False,
+                "motivo": motivo, "texto": ""}
+    estado = carregar_estado(pasta)
+    estado["ultima_tentativa_diaria_data"] = \
+        momento.strftime("%Y-%m-%d")
+    salvar_estado(estado, pasta)
+    resultado = enviar(
+        pasta=pasta, confirmado=True,
+        confirmado_publico=False,
+        transporte=transporte, token=token,
+        agora=momento)
+    if resultado.get("precisa_publico"):
+        return {"tentou": True, "ok": False,
+                "precisa_publico": True,
+                "texto": (
+                    "Upload diário parado, "
+                    "Senhor: o repositório é "
+                    "PÚBLICO e eu não subo "
+                    "automático pra repo público. "
+                    "Não enviei nada. Deixa ele "
+                    "privado, ou diz 'upload "
+                    "github' e confirma reforçado "
+                    "se for de propósito.")}
+    if resultado.get("ok"):
+        return {"tentou": True, "ok": True,
+                "commit": resultado.get("commit"),
+                "repo": resultado.get("repo"),
+                "branch": resultado.get("branch"),
+                "arquivos": resultado.get(
+                    "arquivos"),
+                "texto": (
+                    "Upload diário feito, Senhor: "
+                    "%s, %d arquivos, commit %s."
+                    % (resultado.get("repo"),
+                       resultado.get("arquivos")
+                       or 0,
+                       str(resultado.get("commit")
+                           or "")[:12]))}
+    return {"tentou": True, "ok": False,
+            "texto": resultado.get("texto") or (
+                "Upload diário não subiu, "
+                "Senhor. Tento de novo amanhã.")}
+
+
 # ---------------------------------------------------- comandos --
 
 _RE_UPLOAD = re.compile(
@@ -738,6 +975,36 @@ _RE_UPLOAD = re.compile(
     r"salva|salvar) (?:o )?(?:codigo|codigo fonte|"
     r"ultron|projeto)? ?(?:pro|para o|no) github$|"
     r"^github upload$|^backup (?:no|pro) github$")
+_RE_ABRIR_REPO = re.compile(
+    r"^(?:abre|abrir|abra|mostra|mostrar) "
+    r"(?:o |meu |seu )?(?:github|repositorio"
+    r"(?: do github)?|repo)$")
+# Diario automatico: objeto sempre upload +
+# diario/automatico/todo dia (ancorado: conversa
+# comum e negacao nao viram comando).
+_OBJ_DIARIO = (
+    r"(?:upload|uplod|upoload) "
+    r"(?:(?:diario|diaro|automatico|automatco|"
+    r"todo dia|diariamente)(?: do github| pro "
+    r"github| github)?|github (?:diario|"
+    r"automatico|todo dia)|do github (?:diario|"
+    r"automatico|todo dia))")
+_RE_DIARIO_LIGA = re.compile(
+    r"^(?:pode |quero )?(?:liga|ligar|ligue|"
+    r"ligua|ativa|ativar|ative) (?:o )?"
+    + _OBJ_DIARIO
+    + r"(?: todo dia)?(?: por favor| pra mim)?$")
+_RE_DIARIO_DESLIGA = re.compile(
+    r"^(?:pode |quero )?(?:desliga|desligar|"
+    r"desligue|deslgia|desativa|desativar|para|"
+    r"parar|cancela|cancelar) (?:o )?"
+    + _OBJ_DIARIO
+    + r"(?: todo dia)?(?: por favor| pra mim)?$")
+_RE_DIARIO_STATUS = re.compile(
+    r"^(?:status do |como (?:ta|esta) o )?"
+    + _OBJ_DIARIO
+    + r"(?: (?:ta|esta) ligado)?$|^o "
+    + _OBJ_DIARIO + r" (?:ta|esta) ligado\??$")
 _RE_CONFIG = re.compile(
     r"^(?:configura|configurar|define|guarda) "
     r"(?:o )?(?:repositorio )?(?:do )?github:? "
@@ -755,6 +1022,16 @@ def reconhecer(texto):
     t = t.replace("git hub", "github") \
          .replace("guithub", "github") \
          .replace("githb", "github")
+    if _RE_DIARIO_LIGA.match(t):
+        return {"tipo": "upload_github_diario",
+                "ligado": True}
+    if _RE_DIARIO_DESLIGA.match(t):
+        return {"tipo": "upload_github_diario",
+                "ligado": False}
+    if _RE_ABRIR_REPO.match(t):
+        return {"tipo": "upload_github_abrir"}
+    if _RE_DIARIO_STATUS.match(t):
+        return {"tipo": "upload_github_diario_status"}
     if _RE_UPLOAD.match(t):
         return {"tipo": "upload_github_pedido"}
     m = _RE_CONFIG.match(t)
@@ -764,11 +1041,39 @@ def reconhecer(texto):
     return None
 
 
-def executar(pedido, pasta=None):
+def executar(pedido, pasta=None, abridor=None):
     pedido = pedido or {}
     tipo = pedido.get("tipo")
     if tipo == "upload_github_pedido":
         return preparar(pasta)
+    if tipo == "upload_github_diario":
+        ok, texto, mudou = definir_diario(
+            bool(pedido.get("ligado")), pasta)
+        return texto, {
+            "tipo": "upload_github_diario",
+            "ligado": bool(pedido.get("ligado")),
+            "mudou": mudou and ok,
+            "diario": ("Upload diario automatico "
+                       "%s pelo Senhor"
+                       % ("ligado"
+                          if pedido.get("ligado")
+                          else "desligado"))
+            if mudou and ok else None}
+    if tipo == "upload_github_diario_status":
+        return texto_status_diario(pasta), {
+            "tipo": "upload_github_diario",
+            "ligado": diario_ligado(pasta),
+            "mudou": False, "diario": None}
+    if tipo == "upload_github_abrir":
+        resultado = abrir_repo(pasta, abridor)
+        acao = {"tipo": "upload_github_abrir",
+                "diario": None}
+        if resultado.get("ok"):
+            acao["diario"] = (
+                "Senhor abriu o repositorio do "
+                "GitHub no navegador (nada "
+                "enviado)")
+        return resultado.get("texto") or "", acao
     if tipo == "upload_github_config":
         ok, texto = definir_repo(
             pedido.get("repo"), pasta=pasta)

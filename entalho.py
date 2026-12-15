@@ -1,4 +1,20 @@
-# entalho.py — Ultron v7.8.3 (base v7.8.2)
+# entalho.py — Ultron v7.8.4 (base v7.8.3)
+# v7.8.4 (Senhor: "faz o ultron fazer o upload
+# uma vez por dia ou eu clicar no upload e ele
+# manda"): cartao Upload GitHub da Inicio ganha
+# interruptor "Diario: ligado/desligado" (padrao
+# LIGADO, 1x/dia depois das 9h acordado, sem
+# repetir sucesso/tentativa do dia, falha so
+# amanha) + botao "Abrir repo"; clicar em
+# "Upload GitHub" agora ENVIA em thread (clique
+# = confirmacao dele; segredo barra, repo
+# publico para pedindo sim reforcado na
+# Conversa, estado real embaixo: enviando/
+# ultimo upload/erro curto na Conversa).
+# Comando "upload github" continua pedindo sim;
+# "abre o github"/"liga/desliga o upload
+# diario" locais sem cerebro. Cabecalho com a
+# versao certa: o atualizador le daqui.
 # v7.8.3 (Senhor confirmou conectar o WhatsApp):
 # caminho OFICIAL sem ban — abre o WhatsApp Web
 # no navegador dele + guia QR, conexao declarada
@@ -5616,44 +5632,346 @@ class EntalhoAssistente(QWidget):
         except Exception:
             pass
         # Estado real do Upload GitHub embaixo do
-        # botao (v7.7.8): ultimo upload, nunca
-        # enviado ou nao configurado — sem inventar.
-        try:
-            import upload_github as _gh_ini
-            self.lbl_estado_github.setText(
-                _gh_ini.texto_estado_curto())
-        except Exception:
-            pass
+        # botao (v7.7.8) + interruptor do diario
+        # (v7.8.4): sem inventar.
+        self._sincronizar_cartao_github()
         self._atualizar_versao_inicio()
 
-    def _upload_github_inicio(self):
-        # Botao da Inicio (v7.7.9, pedido do
-        # Senhor): com repositorio configurado,
-        # ABRE o repo no navegador padrao — sem
-        # enviar nada e sem token na URL. Enviar
-        # segue pelo comando "upload github" na
-        # Conversa/Telegram, com o sim dele. Sem
-        # repo configurado, mantem o fluxo de
-        # guiar a configuracao um por vez.
+    def _sincronizar_cartao_github(self):
+        """Cartao Upload GitHub da Inicio (v7.8.4):
+        estado real embaixo + interruptor do
+        diario + botao enviando. So le estado
+        local; nao faz rede."""
+        rotulo = getattr(self, "lbl_estado_github",
+                         None)
+        interruptor = getattr(
+            self, "btn_diario_github", None)
+        botao = getattr(self, "btn_upload_github",
+                        None)
+        if rotulo is None and interruptor is None:
+            return
+        enviando = bool(getattr(
+            self, "_github_enviando", False))
         try:
-            import upload_github as _gh_botao
-            resultado = _gh_botao.abrir_repo(
+            import upload_github as _gh_ini
+            if rotulo is not None:
+                rotulo.setText(
+                    "enviando pro GitHub…"
+                    if enviando else
+                    _gh_ini.texto_estado_curto())
+            if interruptor is not None:
+                ligado = _gh_ini.diario_ligado()
+                interruptor.setText(
+                    "Diário: ligado" if ligado
+                    else "Diário: desligado")
+                interruptor.setStyleSheet(
+                    "background-color: #263318; "
+                    "color: #a3e635; border: 1px "
+                    "solid #365314; border-radius: "
+                    "6px; font-size: 11px; "
+                    "padding: 2px 6px;"
+                    if ligado else
+                    "background-color: #18191d; "
+                    "color: #a1a1aa; border: 1px "
+                    "solid #27272a; border-radius: "
+                    "6px; font-size: 11px; "
+                    "padding: 2px 6px;")
+        except Exception:
+            pass
+        if botao is not None:
+            botao.setText("Enviando…" if enviando
+                          else "Upload GitHub")
+
+    def _alternar_diario_github(self):
+        # Interruptor visivel do cartao (v7.8.4):
+        # persiste na hora, sincroniza e registra
+        # so metadado no Diario.
+        try:
+            import upload_github as _gh_alt
+            ok, texto, mudou = \
+                _gh_alt.definir_diario(
+                    not _gh_alt.diario_ligado())
+        except Exception:
+            ok, texto, mudou = False, (
+                "Tropecei no interruptor do "
+                "upload diário, Senhor. Não juro "
+                "que mudou."), False
+        self._sincronizar_cartao_github()
+        if mudou:
+            self._registrar_diario_tema(
+                "upload_github",
+                "Upload diario automatico %s "
+                "pelo interruptor da Inicio"
+                % ("ligado" if _gh_alt.diario_ligado()
+                   else "desligado"),
+                motivo="clique dele no interruptor; "
+                       "so metadado")
+        self.enviar_resposta_sistema(
+            texto, falar=False, manter_tela=True)
+
+    def _abrir_repo_inicio(self):
+        # Botao "Abrir repo" (v7.8.4): a funcao que
+        # era do botao Upload ate a v7.8.3. Abre no
+        # navegador, nao envia nada. Sem repo, guia
+        # a configuracao um por vez na Conversa.
+        try:
+            import upload_github as _gh_abrir
+            resultado = _gh_abrir.abrir_repo(
                 abridor=getattr(
                     self, "abridor_github", None))
         except Exception:
             resultado = None
-        self.trocar_tela(8, "Conversa")
         if resultado is None:
             self.enviar_resposta_sistema(
-                "Tropecei no botão GitHub, Senhor. "
-                "Não abri nem enviei nada.")
+                "Tropecei abrindo o repositório, "
+                "Senhor. Não abri nem enviei nada.",
+                falar=False, manter_tela=True)
             return
         if not resultado.get("configurado"):
+            self.trocar_tela(8, "Conversa")
             self.enviar_mensagem_texto(
                 "upload github")
             return
         self.enviar_resposta_sistema(
-            resultado.get("texto") or "")
+            resultado.get("texto") or "",
+            falar=False, manter_tela=True)
+
+    def _upload_github_inicio(self):
+        # Botao da Inicio (v7.8.4, pedido dele):
+        # CLICAR ENVIA — o clique e a confirmacao.
+        # Varredura de segredo/lista branca/token
+        # do cofre valem igual; repo publico para
+        # e pede sim reforcado na Conversa. Thread:
+        # nao trava tela nem olhos.
+        if getattr(self, "_github_enviando", False):
+            self.enviar_resposta_sistema(
+                "Já estou enviando pro GitHub, "
+                "Senhor. Um instante.",
+                falar=False, manter_tela=True)
+            return
+        self._iniciar_envio_github(origem="clique")
+
+    def _iniciar_envio_github(self, origem,
+                              publico=False,
+                              turno=None):
+        """Envio em thread (clique da Inicio ou sim
+        da Conversa/Telegram). Diario so metadado;
+        sucesso so com commit+branch confirmados
+        (upload_github.enviar)."""
+        if getattr(self, "_github_enviando", False):
+            return False
+        self._github_enviando = True
+        self._sincronizar_cartao_github()
+
+        def _rodar():
+            guia = False
+            try:
+                import upload_github as _gh
+                if origem == "clique":
+                    prep = _gh.preparar_clique()
+                    if not prep.get("enviar"):
+                        guia = True
+                        resultado = {
+                            "ok": False,
+                            "texto": prep.get(
+                                "texto") or ""}
+                    else:
+                        resultado = _gh.enviar(
+                            confirmado=True,
+                            transporte=getattr(
+                                self,
+                                "transporte_github",
+                                None))
+                else:
+                    resultado = _gh.enviar(
+                        confirmado=True,
+                        confirmado_publico=publico,
+                        transporte=getattr(
+                            self, "transporte_github",
+                            None))
+            except Exception:
+                resultado = {
+                    "ok": False,
+                    "texto": ("Tropecei no Upload "
+                              "GitHub, Senhor. Não "
+                              "juro que subiu.")}
+            texto = resultado.get("texto") or ""
+            try:
+                if resultado.get("precisa_publico"):
+                    self.acao_pendente = {
+                        "tipo":
+                            "upload_github_publico",
+                        "precisa_confirmar": True}
+                    self._registrar_diario_tema(
+                        "upload_github",
+                        "Upload parado: "
+                        "repositorio publico, "
+                        "aguardando confirmacao "
+                        "reforcada do Senhor; "
+                        "nada enviado",
+                        motivo="protecao repo "
+                               "publico (%s)"
+                               % origem)
+                elif resultado.get("ok"):
+                    self._registrar_diario_tema(
+                        "upload_github",
+                        "Codigo enviado pro "
+                        "GitHub: %s (branch %s), "
+                        "%d arquivos, commit %s"
+                        % (resultado.get("repo"),
+                           resultado.get("branch"),
+                           resultado.get(
+                               "arquivos") or 0,
+                           str(resultado.get(
+                               "commit") or "")
+                           [:12]),
+                        motivo=("clique dele no "
+                                "botao Upload "
+                                "GitHub da Inicio; "
+                                "so metadado"
+                                if origem == "clique"
+                                else "sim explicito "
+                                     "dele; so "
+                                     "metadado"))
+                elif not guia:
+                    self._registrar_diario_tema(
+                        "upload_github",
+                        "Upload pro GitHub nao "
+                        "confirmado: %s"
+                        % texto[:160],
+                        motivo="falha confessada "
+                               "(%s), sem fingir "
+                               "sucesso" % origem)
+            except Exception:
+                pass
+            self._github_enviando = False
+            # Publico/guia vao pra Conversa (ele
+            # precisa responder/configurar); sucesso
+            # e falha do clique nao roubam a tela.
+            manter = turno is not None or (
+                origem == "clique" and not guia
+                and not resultado.get(
+                    "precisa_publico"))
+            try:
+                self.worker.acao_v718.emit({
+                    "tipo": "texto",
+                    "texto": texto,
+                    "turno": turno,
+                    "manter_tela": manter})
+            except Exception:
+                pass
+
+        threading.Thread(target=_rodar,
+                         daemon=True).start()
+        return True
+
+    def _tick_upload_diario(self, agora=None):
+        """Relogio do diario (v7.8.4): confere a
+        cada minuto, mas so age depois das 9h,
+        acordado, 1 tentativa/dia (estado local
+        manda; trava de sessao e cinto extra).
+        Sem repo/token/desligado/ja subiu: zero
+        rede, zero confissao repetida."""
+        if getattr(self, "_dormindo", False):
+            return False
+        if getattr(self, "_github_enviando", False):
+            return False
+        if agora is None and _time.time() - float(
+                getattr(self,
+                        "_github_diario_desde", 0)
+                or 0) < 120:
+            # Carencia pos-abertura: nao compete
+            # com olhos/servicos subindo.
+            return False
+        try:
+            import upload_github as _gh_tick
+            deve, _motivo = \
+                _gh_tick.deve_enviar_diario(
+                    agora=agora, dormindo=False)
+        except Exception:
+            return False
+        if not deve:
+            return False
+        hoje = (agora.strftime("%Y-%m-%d")
+                if agora is not None else
+                _time.strftime("%Y-%m-%d"))
+        if getattr(self,
+                   "_github_diario_sessao",
+                   "") == hoje:
+            return False
+        self._github_enviando = True
+        self._sincronizar_cartao_github()
+
+        def _rodar_diario():
+            try:
+                import upload_github as _gh_d
+                resultado = _gh_d.tentar_diario(
+                    agora=agora,
+                    dormindo=bool(getattr(
+                        self, "_dormindo", False)),
+                    transporte=getattr(
+                        self, "transporte_github",
+                        None))
+            except Exception:
+                resultado = {
+                    "tentou": True, "ok": False,
+                    "texto": ("Upload diário "
+                              "tropeçou, Senhor. "
+                              "Não juro que subiu; "
+                              "tento amanhã.")}
+            if resultado.get("tentou"):
+                self._github_diario_sessao = hoje
+                texto = resultado.get("texto") or ""
+                try:
+                    if resultado.get("ok"):
+                        self._registrar_diario_tema(
+                            "upload_github",
+                            "Upload diario "
+                            "automatico: %s, %d "
+                            "arquivos, commit %s"
+                            % (resultado.get(
+                                   "repo"),
+                               resultado.get(
+                                   "arquivos") or 0,
+                               str(resultado.get(
+                                   "commit") or "")
+                               [:12]),
+                            motivo="diario ligado "
+                                   "por ele; so "
+                                   "metadado")
+                    else:
+                        self._registrar_diario_tema(
+                            "upload_github",
+                            "Upload diario nao "
+                            "subiu: %s"
+                            % texto[:160],
+                            motivo="falha "
+                                   "confessada; "
+                                   "proxima "
+                                   "tentativa so "
+                                   "amanha")
+                except Exception:
+                    pass
+                self._github_enviando = False
+                try:
+                    self.worker.acao_v718.emit({
+                        "tipo": "texto",
+                        "texto": texto,
+                        "manter_tela": True})
+                except Exception:
+                    pass
+            else:
+                self._github_enviando = False
+                try:
+                    self.worker.acao_v718.emit({
+                        "tipo": "github_estado",
+                        "manter_tela": True})
+                except Exception:
+                    pass
+
+        threading.Thread(target=_rodar_diario,
+                         daemon=True).start()
+        return True
 
     def _atualizar_versao_inicio(self, versao_aplicada=None):
         """Versao embaixo do Atualizar (v7.7.6): a real
@@ -6614,14 +6932,18 @@ class EntalhoAssistente(QWidget):
             "font-size: 12px; font-weight: bold; "
             "padding: 2px 8px;")
         self.btn_upload_github.setToolTip(
-            "Com repositório configurado, abre ele "
-            "no navegador (não envia nada). Pra "
-            "enviar meu código-fonte, diz 'upload "
-            "github' na Conversa: mostro "
-            "repositório/arquivos e peço seu sim "
-            "antes, sem segredo. Sem configurar, "
-            "eu guio um por vez. Avisos seguem "
-            "por conversa/voz/Telegram.")
+            "Clicar ENVIA meu código-fonte pro seu "
+            "GitHub (o clique é sua confirmação), "
+            "com varredura de segredo e só código "
+            "do pacote limpo. Se o repositório for "
+            "público, paro e peço confirmação "
+            "reforçada na Conversa. Sem "
+            "configurar, eu guio um por vez. "
+            "'Abrir repo' só abre no navegador; "
+            "'Diário' liga/desliga o envio "
+            "automático 1 vez por dia depois das "
+            "9h. Avisos seguem por "
+            "conversa/voz/Telegram.")
         self.btn_upload_github.clicked.connect(
             self._upload_github_inicio)
         coluna_github.addWidget(self.btn_upload_github)
@@ -6634,6 +6956,47 @@ class EntalhoAssistente(QWidget):
             "font-style: italic; "
             "background: transparent; border: none;")
         coluna_github.addWidget(self.lbl_estado_github)
+        # v7.8.4: interruptor do diario + abrir o
+        # repo (a funcao antiga do botao Upload),
+        # 28 px, no mesmo cartao.
+        linha_github = QHBoxLayout()
+        linha_github.setContentsMargins(0, 0, 0, 0)
+        linha_github.setSpacing(4)
+        self.btn_diario_github = QPushButton(
+            "Diário: ligado")
+        self.btn_diario_github.setCursor(
+            Qt.PointingHandCursor)
+        self.btn_diario_github.setFixedHeight(28)
+        self.btn_diario_github.setToolTip(
+            "Upload automático 1 vez por dia "
+            "depois das 9h, quando eu estiver "
+            "acordado (não acordo do 'dorme' pra "
+            "isso). Se já subiu hoje, não repito; "
+            "se falhar, só tento amanhã. Clicar "
+            "liga/desliga e fica guardado.")
+        self.btn_diario_github.clicked.connect(
+            self._alternar_diario_github)
+        linha_github.addWidget(
+            self.btn_diario_github, stretch=1)
+        self.btn_abrir_repo = QPushButton(
+            "Abrir repo")
+        self.btn_abrir_repo.setCursor(
+            Qt.PointingHandCursor)
+        self.btn_abrir_repo.setFixedHeight(28)
+        self.btn_abrir_repo.setStyleSheet(
+            "background-color: #18191d; "
+            "color: #f4f4f5; border: 1px solid "
+            "#27272a; border-radius: 6px; "
+            "font-size: 11px; padding: 2px 6px;")
+        self.btn_abrir_repo.setToolTip(
+            "Abre seu repositório no navegador "
+            "(não envia nada). Também vale dizer "
+            "'abre o github'.")
+        self.btn_abrir_repo.clicked.connect(
+            self._abrir_repo_inicio)
+        linha_github.addWidget(
+            self.btn_abrir_repo, stretch=1)
+        coluna_github.addLayout(linha_github)
         self.layout_cartoes.addWidget(
             self.cartao_github_inicio, stretch=1)
         area_direita.addLayout(self.layout_cartoes)
@@ -10506,6 +10869,18 @@ class EntalhoAssistente(QWidget):
         # interruptor salvo estiver ligado e houver
         # token; nunca liga por conta propria.
         self._iniciar_telegram()
+        # Upload GitHub diario (v7.8.4): relogio
+        # leve de 1 min; a decisao (ligado/9h/ja
+        # subiu/dormindo) mora em upload_github e
+        # o envio roda em thread, sem tocar olhos.
+        try:
+            self._github_diario_desde = _time.time()
+            self._timer_upload_diario = QTimer(self)
+            self._timer_upload_diario.timeout.connect(
+                self._tick_upload_diario)
+            self._timer_upload_diario.start(60000)
+        except Exception:
+            pass
         # Sensores da casa (v7.2.2): servidor HTTP local do
         # ESP32 + relogio de repeticao/sumiu. So ouve se o
         # interruptor da tela Casa > Sensores estiver ligado.
@@ -13119,6 +13494,11 @@ class EntalhoAssistente(QWidget):
                     "'modo discreto' que eu sumo da frente.",
                     falar=False)
             return
+        if tipo == "github_estado":
+            # Diario nao tentou: so refresca o
+            # cartao (sai do "enviando"), sem texto.
+            self._sincronizar_cartao_github()
+            return
         if tipo == "video_telegram":
             self._ao_evento_video_telegram(evento)
             return
@@ -13859,7 +14239,9 @@ class EntalhoAssistente(QWidget):
             self.trocar_tela(18, "Olho de Deus")
             return
         if tipo in ("olho_camada",
-                    "upload_github_config"):
+                    "upload_github_config",
+                    "upload_github_diario",
+                    "upload_github_abrir"):
             if acao.get("diario"):
                 self._registrar_diario_tema(
                     "olho_de_deus" if tipo
@@ -14971,84 +15353,22 @@ class EntalhoAssistente(QWidget):
                     "upload_github_publico"):
             # So chega aqui com o "sim" explicito
             # dele, depois de mostrar repo/branch/
-            # arquivos/tamanho (v7.7.8). Thread:
-            # rede nao trava a tela nem os olhos.
+            # arquivos/tamanho (v7.7.8; comando
+            # continua pedindo sim na v7.8.4).
+            # Thread: rede nao trava tela nem olhos.
             turno_gh = getattr(
                 self, "_turno_atual", None)
             publico = tipo == "upload_github_publico"
-
-            def _rodar_gh():
-                try:
-                    import upload_github as _gh
-                    resultado = _gh.enviar(
-                        confirmado=True,
-                        confirmado_publico=publico)
-                except Exception:
-                    resultado = {
-                        "ok": False,
-                        "texto": (
-                            "Tropecei no Upload "
-                            "GitHub, Senhor. Não "
-                            "juro que subiu.")}
-                texto = resultado.get("texto") or ""
-                try:
-                    if resultado.get("precisa_publico"):
-                        # Repo publico: para e pede
-                        # confirmacao reforcada.
-                        self.acao_pendente = {
-                            "tipo":
-                                "upload_github_publico",
-                            "precisa_confirmar": True}
-                        self._registrar_diario_tema(
-                            "upload_github",
-                            "Upload parado: "
-                            "repositorio publico, "
-                            "aguardando confirmacao "
-                            "reforcada do Senhor; "
-                            "nada enviado",
-                            motivo="protecao repo "
-                                   "publico")
-                    elif resultado.get("ok"):
-                        self._registrar_diario_tema(
-                            "upload_github",
-                            "Codigo enviado pro "
-                            "GitHub: %s (branch %s), "
-                            "%d arquivos, commit %s"
-                            % (resultado.get("repo"),
-                               resultado.get(
-                                   "branch"),
-                               resultado.get(
-                                   "arquivos") or 0,
-                               str(resultado.get(
-                                   "commit") or "")
-                               [:12]),
-                            motivo="sim explicito "
-                                   "dele; so metadado, "
-                                   "sem conteudo/segredo")
-                    else:
-                        self._registrar_diario_tema(
-                            "upload_github",
-                            "Upload pro GitHub nao "
-                            "confirmado: %s"
-                            % texto[:160],
-                            motivo="falha confessada, "
-                                   "sem fingir sucesso")
-                except Exception:
-                    pass
-                try:
-                    self.worker.acao_v718.emit({
-                        "tipo": "texto",
-                        "texto": texto,
-                        "turno": turno_gh,
-                        "manter_tela": turno_gh
-                                       is not None})
-                except Exception:
-                    pass
-            threading.Thread(target=_rodar_gh,
-                             daemon=True).start()
-            self.enviar_resposta_sistema(
-                "Com seu sim, Senhor. Enviando pro "
-                "GitHub e conferindo…")
+            if self._iniciar_envio_github(
+                    origem="sim", publico=publico,
+                    turno=turno_gh):
+                self.enviar_resposta_sistema(
+                    "Com seu sim, Senhor. Enviando "
+                    "pro GitHub e conferindo…")
+            else:
+                self.enviar_resposta_sistema(
+                    "Já estou enviando pro GitHub, "
+                    "Senhor. Um instante.")
             return
         if tipo in ("descoberta_propria",
                     "descobrir_aparelhos"):

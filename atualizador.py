@@ -1,4 +1,8 @@
-# atualizador.py — Ultron v7.8.3 (base v7.8.2)
+# atualizador.py — Ultron v7.8.4 (base v7.8.3)
+# v7.8.4: interruptor/data do upload diario
+# moram no github_upload_estado.json, ja no
+# NUNCA_SOBRESCREVER desde a v7.7.8: sobrevivem
+# ao update, nunca vem do zip.
 # v7.8.3: whatsapp_estado.json (contatos com
 # telefone local, conexao declarada, silencio)
 # ja estava no NUNCA_SOBRESCREVER e continua:
@@ -410,6 +414,9 @@ NUNCA_SOBRESCREVER = (ARQUIVO_VERSAO, ARQUIVO_MARCADOR,
                       # upload do GitHub (token fica
                       # no cofre, ja protegido acima)
                       # sao estado local, nunca do zip.
+                      # v7.8.4: o mesmo arquivo guarda
+                      # interruptor + datas do upload
+                      # diario automatico.
                       "olho_deus_estado.json",
                       "olho_deus_cache.json",
                       "github_upload_estado.json",
