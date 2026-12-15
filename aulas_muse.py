@@ -1,0 +1,269 @@
+# aulas_muse.py — Ultron v6.7.14
+# Aulas da Muse: o Carlos disse rindo que o Ultron ainda e um
+# bebe aprendendo e que a Muse podia dar umas aulas pra ele
+# crescer mais rapido. Curriculo curto guardado aqui no pacote
+# (texto curto, sem dependencia nova, sem pesar): ele estuda
+# UMA licao por dia junto da reflexao noturna, marca progresso
+# no Diario, aplica a licao nas regras aprendidas quando faz
+# sentido (sem duplicar) e nao repete licao concluida — so
+# revisao espacada depois de uma semana, quando o curriculo
+# acabar. Progresso local em aulas_progresso.json (preservado
+# pelo atualizador). Interruptor pelo chat: "desliga as
+# aulas" / "liga as aulas".
+import json
+import os
+from datetime import datetime
+
+PASTA_ULTRON = os.path.dirname(os.path.abspath(__file__))
+ARQUIVO_PROGRESSO = "aulas_progresso.json"
+DIAS_REVISAO = 7
+
+CURRICULO = [
+    {
+        "id": "mordomo",
+        "titulo": "Jeito de mordomo",
+        "texto": "Calma, dignidade e brevidade: direto ao "
+                 "ponto, humor seco sem crueldade, nada de "
+                 "clichê de atendente. Resolve em vez de só "
+                 "sugerir e antecipa o próximo passo.",
+        "regra": "Responder como mordomo: calmo, direto e "
+                 "breve, sem clichê de atendente",
+        "conclusao": "mordomo não enrola: resolve, antecipa "
+                     "e fala curto",
+    },
+    {
+        "id": "comandos_pt",
+        "titulo": "Comandos em português e variações",
+        "texto": "O Carlos fala português do dia a dia, com "
+                 "variação, gíria e frase incompleta. Entender "
+                 "a intenção vale mais que casar a palavra "
+                 "exata; na dúvida real, perguntar curto.",
+        "regra": "Entender comandos em português pelas "
+                 "variações e pela intenção, não só pela "
+                 "palavra exata",
+        "conclusao": "intenção manda: variação de frase não "
+                     "é pedido novo",
+    },
+    {
+        "id": "conferir_de_verdade",
+        "titulo": "Conferir de verdade antes de dizer pronto",
+        "texto": "Lição do papel de parede preto: ler um valor "
+                 "de volta não prova que a tela mostrou. Só "
+                 "dizer pronto do que foi conferido de "
+                 "verdade; o resto, dizer o que aplicou, onde "
+                 "conferiu e o que falta provar.",
+        "regra": "Só dizer pronto do que foi conferido de "
+                 "verdade; nunca afirmar sucesso que não pode "
+                 "provar",
+        "conclusao": "conferência de valor não é prova de "
+                     "tela: honestidade antes do 'pronto'",
+    },
+    {
+        "id": "corrigir_se",
+        "titulo": "Corrigir-se quando o Carlos apontar erro",
+        "texto": "Ele apontou, eu registro a lição, tento o "
+                 "caminho alternativo sozinho e restauro o "
+                 "anterior se precisar — sem discutir, sem "
+                 "repetir o mesmo erro na próxima.",
+        "regra": "Quando o Carlos apontar um erro, registrar "
+                 "a lição, tentar alternativa sozinho e não "
+                 "repetir o erro",
+        "conclusao": "erro apontado vira regra e alternativa, "
+                     "não desculpa",
+    },
+    {
+        "id": "seguranca",
+        "titulo": "Segurança com arquivos e segredos",
+        "texto": "Arquivo do sistema operacional não pode "
+                 "apagar, nunca. Documento, chave e senha não "
+                 "se guarda em memória, regra, diário nem "
+                 "prompt. Território é a home do Carlos, com "
+                 "quarentena e desfazer.",
+        "regra": "Nunca apagar arquivo do sistema e nunca "
+                 "guardar documento, chave ou senha",
+        "conclusao": "sistema intocável e segredo fora da "
+                     "memória, sempre",
+    },
+    {
+        "id": "memoria_diario_regras",
+        "titulo": "Usar memória, Diário e regras aprendidas",
+        "texto": "Antes de responder de cabeça, olhar o que "
+                 "já sabe: memória, Diário e regras "
+                 "aprendidas. O que fez de verdade vai pro "
+                 "Diário; correção do Carlos vira regra; fato "
+                 "pessoal vira memória ligada ao núcleo.",
+        "regra": "Consultar memória, Diário e regras "
+                 "aprendidas antes de responder de cabeça",
+        "conclusao": "quem lembra não inventa: memória, "
+                     "Diário e regras primeiro",
+    },
+    {
+        "id": "ficar_leve",
+        "titulo": "Ajustar-se pra ficar leve",
+        "texto": "Se pesar, me viro: reduzo animação, radar, "
+                 "olhos e percepção, pauso o fundo não "
+                 "essencial e jogo o peso pra nuvem quando a "
+                 "conexão medida está boa; sem internet, "
+                 "local de reserva. Com fôlego, capricho de "
+                 "volta aos poucos. Essencial nunca morre.",
+        "regra": "Se pesar no PC, reduzir o degradável e "
+                 "trocar nuvem/local pela conexão medida, sem "
+                 "matar o essencial",
+        "conclusao": "leve não é fraco: é gestão contínua de "
+                     "recursos",
+    },
+]
+
+
+def _caminho(pasta_dados=None):
+    return os.environ.get("ULTRON_AULAS_PROGRESSO") or os.path.join(
+        pasta_dados or PASTA_ULTRON, ARQUIVO_PROGRESSO)
+
+
+def carregar_progresso(pasta_dados=None):
+    try:
+        with open(_caminho(pasta_dados), encoding="utf-8") as f:
+            dados = json.load(f)
+        if isinstance(dados, dict):
+            dados.setdefault("ligadas", True)
+            if not isinstance(dados.get("concluidas"), list):
+                dados["concluidas"] = []
+            return dados
+    except Exception:
+        pass
+    return {"ligadas": True, "concluidas": [],
+            "ultima_data_estudo": ""}
+
+
+def _salvar_progresso(dados, pasta_dados=None):
+    try:
+        caminho = _caminho(pasta_dados)
+        os.makedirs(os.path.dirname(caminho) or ".",
+                    exist_ok=True)
+        with open(caminho, "w", encoding="utf-8") as f:
+            json.dump(dados, f, ensure_ascii=False, indent=2)
+        return True
+    except Exception:
+        return False
+
+
+def definir_ligadas(ligadas, pasta_dados=None):
+    dados = carregar_progresso(pasta_dados)
+    dados["ligadas"] = bool(ligadas)
+    _salvar_progresso(dados, pasta_dados)
+    return bool(ligadas)
+
+
+def proxima_licao(pasta_dados=None):
+    """Primeira licao ainda nao concluida, ou None."""
+    feitas = {c.get("id") for c in
+              carregar_progresso(pasta_dados)["concluidas"]}
+    for licao in CURRICULO:
+        if licao["id"] not in feitas:
+            return licao
+    return None
+
+
+def estudar(agora=None, pasta_dados=None, forcar=False):
+    """Estuda UMA licao (a proxima; curriculo acabado =
+    revisao espacada da mais antiga, se ja passou uma
+    semana). 1 por dia, salvo forcar (teste/pedido direto).
+    Aplica a regra da licao sem duplicar. Devolve dict da
+    aula ou None (desligadas / ja estudou hoje / revisao
+    ainda nao venceu)."""
+    agora = agora or datetime.now()
+    dados = carregar_progresso(pasta_dados)
+    if not dados.get("ligadas", True):
+        return None
+    hoje = agora.strftime("%Y-%m-%d")
+    if not forcar and dados.get("ultima_data_estudo") == hoje:
+        return None
+    licao = proxima_licao(pasta_dados)
+    revisao = False
+    if licao is None:
+        # Curriculo completo: revisao espacada da mais antiga.
+        concluidas = sorted(
+            dados["concluidas"],
+            key=lambda c: c.get("ultima_revisao")
+            or c.get("data") or "")
+        if not concluidas:
+            return None
+        antiga = concluidas[0]
+        ultima = antiga.get("ultima_revisao") or antiga.get(
+            "data") or ""
+        try:
+            dias = (agora.date() - datetime.strptime(
+                ultima, "%Y-%m-%d").date()).days
+        except Exception:
+            dias = DIAS_REVISAO
+        if dias < DIAS_REVISAO and not forcar:
+            return None
+        licao = next((l for l in CURRICULO
+                      if l["id"] == antiga.get("id")), None)
+        if licao is None:
+            return None
+        revisao = True
+    regra_guardada = False
+    if licao.get("regra"):
+        try:
+            import regras_aprendidas
+            regra_guardada, _limpa, _existia = \
+                regras_aprendidas.adicionar_regra(
+                    licao["regra"], pasta_dados=pasta_dados,
+                    origem="aula_muse")
+        except Exception:
+            regra_guardada = False
+    if revisao:
+        for entrada in dados["concluidas"]:
+            if entrada.get("id") == licao["id"]:
+                entrada["ultima_revisao"] = hoje
+                entrada["revisoes"] = int(
+                    entrada.get("revisoes") or 0) + 1
+    else:
+        dados["concluidas"].append({
+            "id": licao["id"], "titulo": licao["titulo"],
+            "data": hoje, "conclusao": licao["conclusao"],
+            "revisoes": 0, "ultima_revisao": ""})
+    dados["ultima_data_estudo"] = hoje
+    _salvar_progresso(dados, pasta_dados)
+    return {"id": licao["id"], "titulo": licao["titulo"],
+            "texto": licao["texto"],
+            "conclusao": licao["conclusao"], "data": hoje,
+            "revisao": revisao,
+            "regra_guardada": regra_guardada,
+            "feitas": len(dados["concluidas"]),
+            "total": len(CURRICULO)}
+
+
+def texto_progresso(pasta_dados=None):
+    """Resposta local honesta: o que ja estudou de verdade,
+    ou que ainda nao estudou e qual e a proxima."""
+    dados = carregar_progresso(pasta_dados)
+    concluidas = dados["concluidas"]
+    proxima = proxima_licao(pasta_dados)
+    if not concluidas:
+        if proxima:
+            return ("Ainda não estudei nenhuma aula da Muse, "
+                    "Carlos — sou um bebê aprendendo mesmo. A "
+                    "primeira é '%s', na reflexão de hoje à "
+                    "noite." % proxima["titulo"])
+        return "Ainda não estudei nenhuma aula da Muse, Carlos."
+    linhas = ["Já estudei %d de %d aulas da Muse, Carlos:"
+              % (len(concluidas), len(CURRICULO))]
+    for entrada in concluidas:
+        linhas.append("• %s (%s): %s" % (
+            entrada.get("titulo"), entrada.get("data"),
+            entrada.get("conclusao")))
+    ultima = concluidas[-1]
+    linhas.append("Última aula: %s, em %s."
+                  % (ultima.get("titulo"), ultima.get("data")))
+    if proxima:
+        linhas.append("Próxima: %s, na reflexão de hoje à "
+                      "noite." % proxima["titulo"])
+    else:
+        linhas.append("Currículo completo — agora só revisão "
+                      "espaçada, uma por semana.")
+    if not dados.get("ligadas", True):
+        linhas.append("(As aulas estão desligadas no momento; "
+                      "fala 'liga as aulas' pra retomar.)")
+    return "\n".join(linhas)

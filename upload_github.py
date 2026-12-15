@@ -1,0 +1,780 @@
+# upload_github.py — Ultron v7.8.3 (base v7.8.2)
+# v7.8.3: so User-Agent acompanhando a versao.
+# v7.7.9: repo NOVO e VAZIO nao falhava por
+# token nem por permissao: na API de Git Data,
+# ler a branch de repo sem nenhum commit
+# responde 409 "Git Repository is empty", e a
+# v7.7.8 so plantava o primeiro arquivo se a
+# resposta fosse 404 — entao confessava o 409
+# cru e parava (visto no PC do Senhor). Agora
+# 409 de repo vazio (na branch, num blob, na
+# arvore ou no commit) planta um LEIA-ME curto
+# pela Contents API, que cria o primeiro commit,
+# e repete o envio inteiro uma vez; o pacote
+# exato entra no commit seguinte e substitui o
+# LEIA-ME curto. 409 por outro motivo nao planta
+# nada: confessa a causa curta em portugues.
+# v7.7.9 tambem (pedido do Senhor): com repo
+# configurado, o botao GitHub da Inicio ABRE o
+# repositorio no navegador padrao (URL montada
+# so do dono/repo guardados e validados, sem
+# token, sem rede do Ultron alem de abrir o
+# navegador; abrir nao envia nada — enviar
+# segue pelo comando "upload github" + sim).
+# Sem repo configurado, o botao guia a
+# configuracao um por vez, como antes.
+# Pedido do Senhor: o cartao "Avisos" da Inicio
+# vira "Upload GitHub" — enviar o codigo-fonte
+# do Ultron pro GitHub dele, pra nao perder o
+# projeto e baixar em outro PC.
+# Desenho seguro e honesto:
+# - So envia com o "sim" explicito dele na hora,
+#   depois de mostrar repositorio, branch, nº de
+#   arquivos e tamanho. Sem sim: zero rede.
+# - Lista branca = a mesma do pacote limpo
+#   (instalador_portatil.arquivos_do_pacote):
+#   so codigo/material. Cofre, chave, token,
+#   senha, memoria/galaxia, foto, Diario,
+#   conversa, modelo de voz, estado local,
+#   __pycache__/.pyc: fora por construcao.
+# - Varredura de padrao de segredo antes do
+#   envio; achou algo suspeito: para e confessa
+#   (so o nome do arquivo), nao envia.
+# - Token so no cofre local (segredo_conversa,
+#   servico "github"; memoria so aponta, nunca
+#   valor). Sem token/repositorio: confessa
+#   curto e guia um por vez (colar token na
+#   Conversa ja e interceptado/mascarado/
+#   guardado/testado). Valor nunca ecoado.
+# - Repositorio privado e o caminho orientado.
+#   Se o configurado for publico, para antes de
+#   enviar e pede confirmacao reforcada.
+# - Sucesso so com confirmacao real do GitHub
+#   (commit criado + branch atualizada); falha
+#   confessa a causa curta. Diario so metadado.
+# Envio pela API oficial do GitHub (Git Data:
+# blobs -> arvore -> commit -> branch), arvore
+# exata do pacote (arquivo removido aqui some
+# de la no proximo upload). Transporte
+# injetavel pros testes com fakes, sem rede.
+# Sem Qt aqui.
+import base64
+import json
+import os
+import re
+import unicodedata
+import urllib.error
+import urllib.request
+from datetime import datetime
+
+PASTA_ULTRON = os.path.dirname(os.path.abspath(__file__))
+ARQUIVO_ESTADO = "github_upload_estado.json"
+BRANCH_PADRAO = "main"
+TIMEOUT_S = 30
+
+_RE_REPO = re.compile(
+    r"^([A-Za-z0-9][A-Za-z0-9-]{0,38})/"
+    r"([A-Za-z0-9._-]{1,100})$")
+# Padroes de segredo de verdade (alem dos do
+# instalador portatil): token do Telegram,
+# chave Google, JWT longo.
+_RE_SEGREDO_EXTRA = re.compile(
+    r"(\b\d{8,10}:[A-Za-z0-9_-]{30,}\b|"
+    r"AIza[A-Za-z0-9_-]{30,}|"
+    r"glpat-[A-Za-z0-9_-]{16,}|"
+    r"eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\."
+    r"[A-Za-z0-9_-]{10,})")
+
+
+def _norm(texto):
+    bruto = unicodedata.normalize(
+        "NFKD", str(texto or "").lower())
+    sem = "".join(c for c in bruto
+                  if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", sem).strip(" .!?")
+
+
+# ------------------------------------------------- estado local --
+
+def _caminho_estado(pasta=None):
+    return os.path.join(pasta or PASTA_ULTRON,
+                        ARQUIVO_ESTADO)
+
+
+def carregar_estado(pasta=None):
+    estado = {"repo": "", "branch": BRANCH_PADRAO,
+              "ultimo_upload": None}
+    try:
+        import persistencia as _persist
+        dados = _persist.ler_json(
+            _caminho_estado(pasta), None)
+    except Exception:
+        dados = None
+    if isinstance(dados, dict):
+        repo = str(dados.get("repo") or "")
+        if _RE_REPO.match(repo):
+            estado["repo"] = repo
+        branch = str(dados.get("branch") or "")
+        if re.fullmatch(r"[A-Za-z0-9._/-]{1,80}",
+                        branch):
+            estado["branch"] = branch
+        if isinstance(dados.get("ultimo_upload"),
+                      dict):
+            estado["ultimo_upload"] = \
+                dados["ultimo_upload"]
+    return estado
+
+
+def salvar_estado(estado, pasta=None):
+    try:
+        import persistencia as _persist
+        return bool(_persist.gravar_json(
+            _caminho_estado(pasta), estado,
+            indent=1, modo=0o600))
+    except Exception:
+        return False
+
+
+def definir_repo(repo, branch=None, pasta=None):
+    """(ok, texto). So guarda dono/nome; token
+    nunca passa por aqui."""
+    repo = str(repo or "").strip().strip("/")
+    repo = re.sub(
+        r"^https://github\.com/", "", repo)
+    repo = re.sub(r"\.git$", "", repo)
+    if not _RE_REPO.match(repo):
+        return False, (
+            "Repositório ilegível, Senhor. Me diz "
+            "no formato dono/nome, ex.: 'configura "
+            "github meuusuario/ultron'. Nada "
+            "guardei.")
+    estado = carregar_estado(pasta)
+    estado["repo"] = repo
+    if branch:
+        estado["branch"] = str(branch)
+    if not salvar_estado(estado, pasta):
+        return False, ("Tropecei salvando o "
+                       "repositório, Senhor.")
+    return True, (
+        "Repositório guardado, Senhor: %s "
+        "(branch %s). Recomendo deixar ele "
+        "privado no GitHub. Diz 'upload github' "
+        "quando quiser enviar — eu mostro tudo e "
+        "peço seu sim antes."
+        % (repo, estado["branch"]))
+
+
+def texto_estado_curto(pasta=None):
+    """Estado real pro cartao da Inicio (nunca
+    inventado)."""
+    estado = carregar_estado(pasta)
+    ultimo = estado.get("ultimo_upload") or {}
+    if ultimo.get("quando"):
+        return "último upload: %s" % ultimo["quando"]
+    if estado["repo"]:
+        return "nunca enviado"
+    return "não configurado"
+
+
+def url_repo(pasta=None):
+    """URL do repositorio configurado ou ''.
+    Montada so do dono/repo guardados e
+    validados pelo formato; token nunca entra
+    na URL."""
+    repo = carregar_estado(pasta)["repo"]
+    if not repo or not _RE_REPO.match(repo):
+        return ""
+    return "https://github.com/%s" % repo
+
+
+def abrir_repo(pasta=None, abridor=None):
+    """Botao GitHub da Inicio (v7.7.9): com repo
+    configurado, abre ele no navegador padrao.
+    Abrir nao envia nada e nao faz rede pelo
+    Ultron. Sem repo: configurado=False e quem
+    chama guia a configuracao um por vez.
+    Abridor injetavel pros testes com fake."""
+    url = url_repo(pasta)
+    if not url:
+        return {"ok": False, "configurado": False,
+                "url": "",
+                "texto": ("Upload GitHub ainda não "
+                          "configurado, Senhor.")}
+    try:
+        if abridor is not None:
+            abriu = bool(abridor(url))
+        else:
+            import webbrowser
+            abriu = bool(webbrowser.open(url))
+    except Exception:
+        abriu = False
+    if abriu:
+        return {"ok": True, "configurado": True,
+                "url": url,
+                "texto": ("Abri seu repositório no "
+                          "navegador, Senhor: %s. "
+                          "Não enviei nada — pra "
+                          "enviar, diz 'upload "
+                          "github'." % url)}
+    return {"ok": False, "configurado": True,
+            "url": url,
+            "texto": ("Não consegui abrir o "
+                      "navegador, Senhor. O "
+                      "endereço é %s — não enviei "
+                      "nada." % url)}
+
+
+def tem_token(pasta=None):
+    try:
+        import segredo_conversa as _segredo
+        return "github" in (
+            _segredo.nomes_guardados(pasta) or [])
+    except Exception:
+        return False
+
+
+# ---------------------------------------------------- preparar --
+
+def arquivos_e_tamanho(pasta=None):
+    import instalador_portatil as _inst
+    relativos = _inst.arquivos_do_pacote(pasta)
+    total = 0
+    base = pasta or PASTA_ULTRON
+    for rel in relativos:
+        try:
+            total += os.path.getsize(os.path.join(
+                base, *rel.split("/")))
+        except Exception:
+            pass
+    return relativos, total
+
+
+def varrer_segredos(pasta=None, relativos=None):
+    """Nome do primeiro arquivo suspeito ou ''.
+    Mesma varredura do pacote limpo + extras."""
+    import instalador_portatil as _inst
+    base = pasta or PASTA_ULTRON
+    if relativos is None:
+        relativos, _total = arquivos_e_tamanho(base)
+    try:
+        _inst._conferir_sem_segredo(base, relativos)
+    except Exception as exc:
+        m = re.search(r"em (\S+);", str(exc))
+        return m.group(1) if m else "arquivo"
+    for rel in relativos:
+        if not rel.lower().endswith(
+                (".py", ".md", ".txt", ".sh", ".h",
+                 ".ino", ".json")):
+            continue
+        try:
+            with open(os.path.join(
+                    base, *rel.split("/")),
+                    encoding="utf-8",
+                    errors="replace") as f:
+                conteudo = f.read()
+        except Exception:
+            return rel
+        if _RE_SEGREDO_EXTRA.search(conteudo):
+            return rel
+    return ""
+
+
+def preparar(pasta=None):
+    """(texto, acao|None) do pedido de upload.
+    Sem rede aqui: so confere local e pede o
+    sim mostrando repo/branch/arquivos/tamanho.
+    Sem repo/token: confessa e guia um por vez."""
+    estado = carregar_estado(pasta)
+    if not estado["repo"]:
+        return ("Upload GitHub ainda não "
+                "configurado, Senhor. Primeiro "
+                "cria um repositório privado no "
+                "GitHub (ex.: ultron) e me diz "
+                "'configura github seuusuario/"
+                "ultron'. Depois eu peço o token "
+                "— um por vez, sem pressa."), None
+    relativos, total = arquivos_e_tamanho(pasta)
+    if "entalho.py" not in relativos \
+            or len(relativos) < 8:
+        return ("Não achei meu código completo "
+                "aqui, Senhor. Não envio nada."), None
+    suspeito = varrer_segredos(pasta, relativos)
+    if suspeito:
+        return ("Parei antes de enviar, Senhor: "
+                "achei algo com cara de segredo "
+                "em %s. Não subi nada. Tira isso "
+                "do arquivo e pede de novo."
+                % suspeito), None
+    if not tem_token(pasta):
+        return ("Falta o token do GitHub, Senhor. "
+                "Cria um token no GitHub com "
+                "permissão de conteúdo do "
+                "repositório %s e cola aqui na "
+                "Conversa: eu guardo mascarado no "
+                "cofre e testo na hora, sem ecoar "
+                "o valor. Depois diz 'upload "
+                "github' de novo."
+                % estado["repo"]), None
+    mb = total / 1048576.0
+    return ("Posso enviar meu código-fonte pro "
+            "GitHub, Senhor?\n"
+            "• Repositório: %s (branch %s)\n"
+            "• %d arquivos, %.1f MB — só código e "
+            "material do pacote limpo; cofre, "
+            "chave, memória, foto e dado pessoal "
+            "ficam fora, e já varri padrão de "
+            "segredo.\n"
+            "• Se o repositório for público, eu "
+            "paro e peço confirmação reforçada "
+            "antes de enviar.\n"
+            "Diz 'sim' que eu envio; sem sim, "
+            "zero rede."
+            % (estado["repo"], estado["branch"],
+               len(relativos), mb)), {
+        "tipo": "upload_github",
+        "precisa_confirmar": True,
+        "repo": estado["repo"],
+        "branch": estado["branch"],
+        "arquivos": len(relativos)}
+
+
+# ------------------------------------------------------ enviar --
+
+def _transporte_real(metodo, url, cabecalhos,
+                     corpo, timeout):
+    dados = None
+    cabecalhos = dict(cabecalhos or {})
+    if corpo is not None:
+        dados = json.dumps(corpo).encode("utf-8")
+        cabecalhos["Content-Type"] = \
+            "application/json"
+    req = urllib.request.Request(
+        url, data=dados, headers=cabecalhos,
+        method=metodo)
+    try:
+        with urllib.request.urlopen(
+                req, timeout=timeout) as resp:
+            bruto = resp.read()
+            return int(resp.status), (
+                json.loads(bruto.decode("utf-8"))
+                if bruto else {})
+    except urllib.error.HTTPError as exc:
+        try:
+            bruto = exc.read()
+            dados_resp = json.loads(
+                bruto.decode("utf-8")) if bruto \
+                else {}
+        except Exception:
+            dados_resp = {}
+        return int(exc.code), dados_resp
+    except Exception:
+        return 0, {}
+
+
+def _mensagem_api(dados):
+    if isinstance(dados, dict):
+        return str(dados.get("message") or "") \
+            .lower()
+    return ""
+
+
+def _repo_vazio(status, dados):
+    """409 'Git Repository is empty': repo sem
+    nenhum commit. E o unico 409 que inicializa;
+    409 com outra mensagem e conflito de verdade
+    e nao planta arquivo nenhum."""
+    return status == 409 and "empty" in \
+        _mensagem_api(dados)
+
+
+def _causa(status, dados=None):
+    mensagem = _mensagem_api(dados)
+    if status == 0:
+        return "sem rede ou GitHub fora do ar"
+    if status in (401, 403):
+        return ("token recusado ou sem permissão "
+                "de escrita nesse repositório")
+    if status == 404:
+        return ("repositório não encontrado com "
+                "esse token")
+    if status == 409:
+        if "empty" in mensagem:
+            return ("o repositório está vazio e o "
+                    "GitHub recusou a operação de "
+                    "Git (409)")
+        if "already exists" in mensagem:
+            return ("a branch já existe no GitHub "
+                    "(conflito 409)")
+        if "fast forward" in mensagem \
+                or "fast-forward" in mensagem:
+            return ("a branch mudou no GitHub e o "
+                    "envio não é avanço direto "
+                    "(conflito 409)")
+        return ("conflito no GitHub (409), sem "
+                "causa legível na resposta")
+    if status == 422:
+        if "already exists" in mensagem:
+            return ("arquivo ou branch já existe "
+                    "no GitHub (422)")
+        return "o GitHub recusou o envio (422)"
+    return "o GitHub respondeu %d" % status
+
+
+def enviar(pasta=None, confirmado=False,
+           confirmado_publico=False,
+           transporte=None, token=None):
+    """Envia de verdade. So com confirmado=True
+    (o sim dele). Devolve dict {ok, texto,
+    commit, repo, arquivos, precisa_publico}.
+    Sucesso so com commit + branch atualizada
+    confirmados pelo GitHub."""
+    if not confirmado:
+        return {"ok": False,
+                "texto": ("Sem seu sim eu não "
+                          "envio nada, Senhor.")}
+    estado = carregar_estado(pasta)
+    repo = estado["repo"]
+    branch = estado["branch"]
+    if not repo:
+        return {"ok": False,
+                "texto": ("Sem repositório "
+                          "configurado, Senhor. "
+                          "Não enviei nada.")}
+    if token is None:
+        try:
+            import segredo_conversa as _segredo
+            token = _segredo.obter_valor_guardado(
+                "github", pasta)
+        except Exception:
+            token = ""
+    if not token:
+        return {"ok": False,
+                "texto": ("Sem token do GitHub no "
+                          "cofre, Senhor. Não "
+                          "enviei nada.")}
+    relativos, _total = arquivos_e_tamanho(pasta)
+    suspeito = varrer_segredos(pasta, relativos)
+    if suspeito:
+        return {"ok": False,
+                "texto": ("Parei antes de enviar, "
+                          "Senhor: algo com cara "
+                          "de segredo em %s. Não "
+                          "subi nada." % suspeito)}
+    chamar = transporte or _transporte_real
+    cabecalhos = {
+        "Authorization": "Bearer " + token,
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "Ultron/7.8.3",
+    }
+    base_api = "https://api.github.com/repos/%s" \
+        % repo
+
+    def _chamar(metodo, caminho, corpo=None):
+        return chamar(metodo, base_api + caminho,
+                      cabecalhos, corpo, TIMEOUT_S)
+
+    # 1) Repositorio existe? E publico?
+    status, dados = _chamar("GET", "")
+    if status != 200:
+        return {"ok": False,
+                "texto": ("Não enviei, Senhor: %s."
+                          % _causa(status, dados))}
+    if not dados.get("private") \
+            and not confirmado_publico:
+        return {"ok": False,
+                "precisa_publico": True,
+                "texto": (
+                    "Parei antes de enviar, "
+                    "Senhor: o repositório %s é "
+                    "PÚBLICO — qualquer um veria "
+                    "meu código. Recomendo deixar "
+                    "privado no GitHub. Se quer "
+                    "enviar assim mesmo, diz 'sim' "
+                    "de novo que eu envio sabendo "
+                    "disso." % repo)}
+    branch_padrao = str(
+        dados.get("default_branch") or branch)
+    # Repo vazio (409 "Git Repository is empty"
+    # em qualquer passo de Git Data): planta o
+    # primeiro arquivo pela Contents API e repete
+    # o envio uma vez. inicializou lembra pra
+    # confessar honesto se algo falhar depois.
+    inicializou = False
+
+    def _inicializar():
+        """(ok, texto_erro). Planta LEIA-ME curto
+        na branch pedida; se ela ainda nao existe
+        num repo vazio (404/422) e difere da branch
+        padrao do repo, planta na padrao — o envio
+        repetido cria a branch pedida ja com o
+        pacote inteiro."""
+        nonlocal inicializou
+        tentativas = [branch]
+        if branch_padrao != branch:
+            tentativas.append(branch_padrao)
+        status_p, dados_p = 0, {}
+        for alvo in tentativas:
+            status_p, dados_p = _plantar_leia_me(
+                _chamar, alvo)
+            if status_p in (200, 201):
+                inicializou = True
+                return True, ""
+            if status_p == 422 and "already exists" \
+                    in _mensagem_api(dados_p):
+                # Alguem plantou no meio: repo nao
+                # esta mais vazio, repetir resolve.
+                inicializou = True
+                return True, ""
+            if status_p not in (404, 422):
+                break
+        return False, (
+            "Não enviei, Senhor: o repositório "
+            "está vazio e não consegui plantar o "
+            "primeiro arquivo pra inicializar "
+            "(%s). Confere se o token tem permissão "
+            "de escrita nele e pede de novo."
+            % _causa(status_p, dados_p))
+
+    def _falha(prefixo, status_f, dados_f):
+        nota = ""
+        if inicializou:
+            nota = (" Só plantei o primeiro arquivo "
+                    "pra inicializar o repositório; "
+                    "o pacote não foi commitado.")
+        return {"ok": False,
+                "texto": ("%s, Senhor: %s.%s"
+                          % (prefixo,
+                             _causa(status_f, dados_f),
+                             nota))}
+
+    # 2) a 5) numa tentativa; repo vazio repete
+    # uma vez depois de inicializar.
+    for _tentativa in (1, 2):
+        # 2) Branch atual (pai do commit), se
+        # houver. 404 = branch nova num repo que
+        # ja tem commit: nao planta nada, o passo
+        # 5 cria a branch. 409 vazio = inicializa.
+        status, ref = _chamar(
+            "GET", "/git/ref/heads/%s" % branch)
+        pai = ""
+        if status == 200:
+            pai = ((ref.get("object") or {})
+                   .get("sha") or "")
+        elif status == 404:
+            pai = ""
+        elif _repo_vazio(status, ref) \
+                and not inicializou:
+            ok_ini, texto_ini = _inicializar()
+            if not ok_ini:
+                return {"ok": False,
+                        "texto": texto_ini}
+            continue
+        else:
+            return _falha("Não enviei", status, ref)
+        # 3) Blobs (um por arquivo, base64).
+        base = pasta or PASTA_ULTRON
+        arvore = []
+        vazio_no_meio = False
+        for rel in relativos:
+            try:
+                with open(os.path.join(
+                        base, *rel.split("/")),
+                        "rb") as f:
+                    conteudo = f.read()
+            except Exception:
+                nota = ""
+                if inicializou:
+                    nota = (" Só plantei o primeiro "
+                            "arquivo pra inicializar; "
+                            "o pacote não foi "
+                            "commitado.")
+                return {"ok": False,
+                        "texto": ("Parei no meio, "
+                                  "Senhor: não li %s."
+                                  "%s" % (rel, nota))}
+            status, blob = _chamar(
+                "POST", "/git/blobs",
+                {"content": base64.b64encode(
+                    conteudo).decode("ascii"),
+                 "encoding": "base64"})
+            if _repo_vazio(status, blob) \
+                    and not inicializou:
+                vazio_no_meio = True
+                break
+            if status not in (200, 201) \
+                    or not blob.get("sha"):
+                return _falha("Parei no meio",
+                              status, blob)
+            arvore.append({
+                "path": rel, "mode": "100644",
+                "type": "blob", "sha": blob["sha"]})
+        if vazio_no_meio:
+            ok_ini, texto_ini = _inicializar()
+            if not ok_ini:
+                return {"ok": False,
+                        "texto": texto_ini}
+            continue
+        # 4) Arvore exata do pacote + commit.
+        status, arvore_resp = _chamar(
+            "POST", "/git/trees", {"tree": arvore})
+        if _repo_vazio(status, arvore_resp) \
+                and not inicializou:
+            ok_ini, texto_ini = _inicializar()
+            if not ok_ini:
+                return {"ok": False,
+                        "texto": texto_ini}
+            continue
+        if status not in (200, 201) \
+                or not arvore_resp.get("sha"):
+            return _falha("Parei no meio", status,
+                          arvore_resp)
+        try:
+            import instalador_portatil as _inst
+            versao = _inst._versao(base)
+        except Exception:
+            versao = ""
+        mensagem = "Ultron %s — upload pelo Ultron" \
+            % (versao or "codigo-fonte")
+        corpo_commit = {"message": mensagem,
+                        "tree": arvore_resp["sha"]}
+        if pai:
+            corpo_commit["parents"] = [pai]
+        status, commit = _chamar(
+            "POST", "/git/commits", corpo_commit)
+        if _repo_vazio(status, commit) \
+                and not inicializou:
+            ok_ini, texto_ini = _inicializar()
+            if not ok_ini:
+                return {"ok": False,
+                        "texto": texto_ini}
+            continue
+        if status not in (200, 201) \
+                or not commit.get("sha"):
+            return _falha("Parei no meio", status,
+                          commit)
+        # 5) Branch aponta pro commit novo.
+        if pai:
+            status, resp = _chamar(
+                "PATCH",
+                "/git/refs/heads/%s" % branch,
+                {"sha": commit["sha"],
+                 "force": False})
+        else:
+            status, resp = _chamar(
+                "POST", "/git/refs",
+                {"ref": "refs/heads/%s" % branch,
+                 "sha": commit["sha"]})
+        if status not in (200, 201):
+            return {"ok": False,
+                    "texto": ("O commit foi criado "
+                              "mas a branch não "
+                              "atualizou, Senhor: "
+                              "%s. Não juro que "
+                              "subiu."
+                              % _causa(status, resp))}
+        quando = datetime.now().strftime("%d/%m %H:%M")
+        estado["ultimo_upload"] = {
+            "quando": quando,
+            "commit": commit["sha"][:12],
+            "arquivos": len(relativos),
+            "repo": repo, "branch": branch}
+        salvar_estado(estado, pasta)
+        nota_vazio = ""
+        if inicializou:
+            nota_vazio = (" O repositório estava "
+                          "vazio: plantei o primeiro "
+                          "arquivo e o pacote entrou "
+                          "no commit seguinte.")
+        return {"ok": True,
+                "commit": commit["sha"],
+                "repo": repo, "branch": branch,
+                "arquivos": len(relativos),
+                "inicializou_repo_vazio": inicializou,
+                "texto": (
+                    "Subiu pro GitHub, Senhor: %s "
+                    "(branch %s), %d arquivos, "
+                    "commit %s.%s Confira lá: "
+                    "https://github.com/%s"
+                    % (repo, branch, len(relativos),
+                       commit["sha"][:12],
+                       nota_vazio, repo))}
+    # Segunda tentativa tambem bateu em repo
+    # vazio mesmo apos plantar: confessa, sem
+    # fingir sucesso.
+    return {"ok": False,
+            "texto": ("Não enviei o pacote, Senhor: "
+                      "plantei o primeiro arquivo, "
+                      "mas o GitHub continua dizendo "
+                      "que o repositório está vazio "
+                      "(409). Confere o repositório "
+                      "e pede de novo.")}
+
+
+def _plantar_leia_me(chamar, branch):
+    """Primeiro commit de repo vazio pela
+    Contents API. LEIA-ME curto de proposito: o
+    LEIA-ME de verdade e grande e entra, exato,
+    na arvore do commit seguinte."""
+    conteudo = (
+        "# Ultron\n\n"
+        "Repositório inicializado pelo Ultron; o "
+        "código-fonte entra no próximo commit.\n"
+    ).encode("utf-8")
+    return chamar(
+        "PUT", "/contents/LEIA-ME.md",
+        {"message": "Ultron — primeiro arquivo "
+                    "(inicializa repositório vazio)",
+         "content": base64.b64encode(
+             conteudo).decode("ascii"),
+         "branch": branch})
+
+
+# ---------------------------------------------------- comandos --
+
+_RE_UPLOAD = re.compile(
+    r"^(?:upload|uplod|upoload) (?:pro |para o |"
+    r"no )?github$|"
+    r"^(?:sobe|subir|manda|mandar|envia|enviar|"
+    r"salva|salvar) (?:o )?(?:codigo|codigo fonte|"
+    r"ultron|projeto)? ?(?:pro|para o|no) github$|"
+    r"^github upload$|^backup (?:no|pro) github$")
+_RE_CONFIG = re.compile(
+    r"^(?:configura|configurar|define|guarda) "
+    r"(?:o )?(?:repositorio )?(?:do )?github:? "
+    r"(\S+)$|^repositorio github:? (\S+)$")
+
+
+def reconhecer(texto):
+    """Pedido de upload/config ou None. Ancorado:
+    'manda mensagem pro fulano' nao rouba."""
+    bruto = str(texto or "").strip()
+    if not bruto:
+        return None
+    t = _norm(bruto)
+    t = re.sub(r"^(ei |oi )?(ultron )+", "", t)
+    t = t.replace("git hub", "github") \
+         .replace("guithub", "github") \
+         .replace("githb", "github")
+    if _RE_UPLOAD.match(t):
+        return {"tipo": "upload_github_pedido"}
+    m = _RE_CONFIG.match(t)
+    if m:
+        return {"tipo": "upload_github_config",
+                "repo": m.group(1) or m.group(2)}
+    return None
+
+
+def executar(pedido, pasta=None):
+    pedido = pedido or {}
+    tipo = pedido.get("tipo")
+    if tipo == "upload_github_pedido":
+        return preparar(pasta)
+    if tipo == "upload_github_config":
+        ok, texto = definir_repo(
+            pedido.get("repo"), pasta=pasta)
+        acao = None
+        if ok:
+            acao = {"tipo": "upload_github_config",
+                    "diario": texto}
+        return texto, acao
+    return None
