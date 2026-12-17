@@ -1,4 +1,17 @@
-# config_voz.py — Ultron v7.8.2 (base v7.8.1)
+# config_voz.py — Ultron v7.8.5 (base v7.8.4)
+# v7.8.5 (Senhor: 'varias vozes indisponiveis'
+# na pagina 5 de 7 do Catalogo): indisponivel
+# ESCONDIDA por padrao. Interruptor discreto
+# 28 px 'Mostrar indisponiveis: desligado/
+# ligado' no topo do Catalogo + contagem
+# honesta ('X vozes prontas/baixaveis · Y
+# indisponiveis escondidas'); ligando, elas
+# voltam com o motivo de sempre e sem Baixar
+# fingindo. Paginacao recalcula no filtro e
+# nunca sobra pagina vazia/fantasma ao
+# alternar. Escolha persiste em voz/ (fora do
+# zip); padrao desligado ate pra estado antigo.
+# Instalada/testavel primeiro, baixavel depois.
 # v7.8.2: junto do Adicionar voz manualmente,
 # botao 28 px "Baixar as 3 vozes pt-BR oficiais"
 # (Faber/Cadu/Jeff medium, ~63 MB cada) com
@@ -118,6 +131,11 @@ def _limpar_layout(layout):
         item = layout.takeAt(0)
         widget = item.widget()
         if widget is not None:
+            # Esconde e desparenta JA: deleteLater
+            # sozinho deixava linha fantasma pintada
+            # sobre a lista nova em refresh rapido.
+            widget.hide()
+            widget.setParent(None)
             widget.deleteLater()
         elif item.layout() is not None:
             _limpar_layout(item.layout())
@@ -143,6 +161,16 @@ class TelaVozTab(QWidget):
         self._filtro_voz = "todas"
         self._pag_catalogo = 0
         self._pag_modelos = 0
+        # v7.8.5: interruptor do Catalogo, padrao
+        # DESLIGADO (estado antigo sem o campo
+        # tambem); escolha guardada em voz/.
+        try:
+            self._mostrar_indisponiveis = bool(
+                voz_piper is not None and
+                voz_piper.
+                mostrar_indisponiveis_catalogo())
+        except Exception:
+            self._mostrar_indisponiveis = False
         self.setStyleSheet(
             "background-color: #121316; color: #f4f4f5;")
         layout = QVBoxLayout(self)
@@ -609,9 +637,33 @@ class TelaVozTab(QWidget):
             "tamanho antes e o seu sim (2 cliques). "
             "Voz manual sua vem primeiro, com "
             "Testar/Usar/Remover. Edge é nuvem: o "
-            "texto sai do PC. Indisponível não tem "
-            "botão Baixar.",
+            "texto sai do PC. Indisponível nasce "
+            "escondida e não tem botão Baixar.",
             cor="#a1a1aa"))
+        # Interruptor discreto (v7.8.5) + contagem
+        # honesta, 28 px, sem rolagem nova.
+        linha_indisp = QHBoxLayout()
+        linha_indisp.setSpacing(6)
+        self.btn_mostrar_indisponiveis = _botao(
+            "Mostrar indisponíveis: desligado")
+        self.btn_mostrar_indisponiveis.setObjectName(
+            "mostrar-indisponiveis-catalogo")
+        self.btn_mostrar_indisponiveis.setToolTip(
+            "Desligado: só voz instalada/testável e "
+            "baixável de verdade, Senhor. Ligado: "
+            "as indisponíveis aparecem no fim, com "
+            "o motivo e sem botão Baixar.")
+        self.btn_mostrar_indisponiveis.clicked.connect(
+            self._alternar_indisponiveis)
+        linha_indisp.addWidget(
+            self.btn_mostrar_indisponiveis)
+        self.lbl_cat_contagem = _rotulo(
+            "", cor="#a1a1aa")
+        self.lbl_cat_contagem.setMinimumWidth(0)
+        self.lbl_cat_contagem.setSizePolicy(
+            QSizePolicy.Ignored, QSizePolicy.Preferred)
+        linha_indisp.addWidget(self.lbl_cat_contagem, 1)
+        layout.addLayout(linha_indisp)
         self.lista_catalogo = QVBoxLayout()
         self.lista_catalogo.setSpacing(6)
         layout.addLayout(self.lista_catalogo)
@@ -622,6 +674,7 @@ class TelaVozTab(QWidget):
             lambda: self._mudar_pagina_catalogo(-1))
         linha_pag.addWidget(self.btn_cat_anterior)
         self.lbl_cat_pagina = _rotulo("", cor="#a1a1aa")
+        self.lbl_cat_pagina.setWordWrap(False)
         linha_pag.addWidget(self.lbl_cat_pagina)
         self.btn_cat_proxima = _botao("Próxima")
         self.btn_cat_proxima.clicked.connect(
@@ -631,6 +684,59 @@ class TelaVozTab(QWidget):
         layout.addLayout(linha_pag)
         layout.addStretch()
         return pagina
+
+    # ----- indisponiveis do Catalogo (v7.8.5) --
+    def _atualizar_interruptor_indisponiveis(self):
+        if not hasattr(
+                self, "btn_mostrar_indisponiveis"):
+            return
+        ligado = bool(getattr(
+            self, "_mostrar_indisponiveis", False))
+        self.btn_mostrar_indisponiveis.setText(
+            "Mostrar indisponíveis: %s"
+            % ("ligado" if ligado else "desligado"))
+        self.btn_mostrar_indisponiveis.setStyleSheet(
+            _ESTILO_BOTAO_ATIVO if ligado
+            else _ESTILO_BOTAO)
+
+    def definir_mostrar_indisponiveis(
+            self, mostrar, persistir=True):
+        """Liga/desliga o interruptor (clique ou
+        comando 'mostra/esconde vozes
+        indisponiveis'). Persiste fora do zip;
+        paginacao recalcula sem pagina fantasma
+        (quem clampa e o _atualizar_catalogo)."""
+        self._mostrar_indisponiveis = bool(mostrar)
+        salvo = True
+        if persistir and voz_piper is not None:
+            try:
+                salvo = bool(voz_piper.
+                    salvar_mostrar_indisponiveis_catalogo(
+                        self._mostrar_indisponiveis))
+            except Exception:
+                salvo = False
+        self._atualizar_interruptor_indisponiveis()
+        self._atualizar_catalogo()
+        if not salvo:
+            self.lbl_resultado.setText(
+                "Vale só agora, Senhor: não consegui "
+                "guardar a escolha no PC.")
+        elif self._mostrar_indisponiveis:
+            self.lbl_resultado.setText(
+                "Mostrando as indisponíveis no fim "
+                "do Catálogo, Senhor, com o motivo "
+                "e sem Baixar fingindo.")
+        else:
+            self.lbl_resultado.setText(
+                "Indisponíveis escondidas, Senhor. "
+                "Só pronta/baixável no Catálogo.")
+        return salvo
+
+    def _alternar_indisponiveis(self):
+        self.definir_mostrar_indisponiveis(
+            not bool(getattr(
+                self, "_mostrar_indisponiveis",
+                False)))
 
     def _botoes_voz(self, chave_confirmar, tamanho_mb,
                     instalado, ativo, externo,
@@ -733,18 +839,38 @@ class TelaVozTab(QWidget):
             return
         _limpar_layout(self.lista_catalogo)
         try:
-            itens = voz_piper.catalogo_vozes() \
+            todos = voz_piper.catalogo_vozes() \
                 if voz_piper is not None else []
         except Exception:
-            itens = []
-        por_pagina = self._por_pagina()
-        total_paginas = max(
-            1, (len(itens) + por_pagina - 1)
-            // por_pagina)
-        self._pag_catalogo = max(
-            0, min(self._pag_catalogo,
-                   total_paginas - 1))
-        inicio = self._pag_catalogo * por_pagina
+            todos = []
+        mostrar = bool(getattr(
+            self, "_mostrar_indisponiveis", False))
+        self._atualizar_interruptor_indisponiveis()
+        # Filtro/contagem/paginacao puros (v7.8.5):
+        # instalada/testavel primeiro, baixavel
+        # depois, indisponivel so com o interruptor
+        # ligado; pagina clampa, sem fantasma.
+        if voz_piper is not None:
+            itens, contagem = \
+                voz_piper.filtrar_catalogo_vozes(
+                    todos, mostrar)
+            fatia, self._pag_catalogo, \
+                total_paginas = \
+                voz_piper.paginar_catalogo(
+                    itens, self._pag_catalogo,
+                    self._por_pagina())
+            texto_contagem = \
+                voz_piper.texto_contagem_catalogo(
+                    contagem, mostrar)
+        else:
+            itens, fatia = [], []
+            self._pag_catalogo = 0
+            total_paginas = 1
+            texto_contagem = (
+                "Módulo da voz não carregou, Senhor.")
+        if hasattr(self, "lbl_cat_contagem"):
+            self.lbl_cat_contagem.setText(
+                texto_contagem)
         self.lbl_cat_pagina.setText(
             "Página %d de %d (%d itens)" % (
                 self._pag_catalogo + 1, total_paginas,
@@ -753,7 +879,11 @@ class TelaVozTab(QWidget):
             self._pag_catalogo > 0)
         self.btn_cat_proxima.setEnabled(
             self._pag_catalogo < total_paginas - 1)
-        for item in itens[inicio:inicio + por_pagina]:
+        if not fatia:
+            self.lista_catalogo.addWidget(_rotulo(
+                "Nenhuma voz pronta/baixável agora, "
+                "Senhor.", cor="#fbbf24"))
+        for item in fatia:
             if not item.get("disponivel"):
                 texto = (
                     "%s — %s, pt-BR: %s, ~%d MB, %s, "

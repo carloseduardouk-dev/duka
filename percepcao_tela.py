@@ -1,4 +1,10 @@
-# percepcao_tela.py — Ultron v7.2.9 (base v7.1.9)
+# percepcao_tela.py — Ultron v7.9.3 (base v7.9.2)
+# v7.9.3: capturar_tela delega pro captura_pc.py
+# (Qt thread principal -> scrot -> gnome-screenshot
+# -> import -> maim, ambiente grafico recuperado,
+# PNG conferido, diagnostico por tentativa). O
+# "olha minha tela" ganha a mesma correcao do
+# /print; sem pedido explicito continua recusando.
 # v7.2.9 (pedido do Carlos: "seria legal eu copiar e
 # ele conseguir usar no terminal"; print: comando do
 # Ventoy copiado virou oferta de traduzir/resumir 4x):
@@ -109,74 +115,74 @@ _PROGRAMAS_IGNORAR = ("python", "python3", "entalho",
 
 _FRASES_CATEGORIA = {
     "navegador": (
-        "Navegador em cena, Carlos. Se travar em alguma "
+        "Navegador em cena, Senhor. Se travar em alguma "
         "pagina, me chama que eu olho com voce.",
         "Vejo o navegador aberto. Quer que eu fique de "
         "olho em alguma coisa enquanto voce navega?"),
     "editor de codigo": (
         "Editor de codigo aberto — modo construtor. "
         "Estou por perto se precisar.",
-        "Codigo na tela, Carlos. Boa sessao; eu cuido "
+        "Codigo na tela, Senhor. Boa sessao; eu cuido "
         "do resto da casa."),
     "documentos": (
-        "Documento aberto, Carlos. Se quiser, depois "
+        "Documento aberto, Senhor. Se quiser, depois "
         "eu resumo ou corrijo o texto pra voce.",
         "Trabalho de documento em andamento. Quietinho "
         "aqui do lado, so chamar."),
     "imagens": (
         "Editor de imagem aberto. Arte em andamento, "
         "pelo visto — nao vou atrapalhar.",
-        "Mexendo com imagem, Carlos? Fico de olho no "
+        "Mexendo com imagem, Senhor? Fico de olho no "
         "PC enquanto voce cria."),
     "jogos": (
-        "Hora do jogo, Carlos. Eu vigio a casa; voce "
+        "Hora do jogo, Senhor. Eu vigio a casa; voce "
         "cuida da partida.",
         "Jogo em foco. Divirta-se — qualquer peso no "
         "PC eu percebo daqui."),
     "video": (
-        "Video em cena, Carlos. Bom filme; eu fico "
+        "Video em cena, Senhor. Bom filme; eu fico "
         "quieto cuidando da casa.",
         "Sessao de video aberta. Se o PC pesar, eu "
         "percebo e te conto depois."),
     "musica": (
-        "Musica no ar, Carlos. Casa com trilha e "
+        "Musica no ar, Senhor. Casa com trilha e "
         "outra coisa.",
         "Vejo musica tocando por aqui. Boa escolha "
         "pra acompanhar o dia."),
     "conversa": (
-        "Conversa aberta, Carlos. Nao leio nada — so "
+        "Conversa aberta, Senhor. Nao leio nada — so "
         "percebo o programa em foco.",
         "Aplicativo de conversa em foco. Suas "
         "conversas sao suas; eu so cuido da casa."),
     "terminal": (
         "Terminal aberto — terreno conhecido. Se "
         "precisar de um comando conferido, e so pedir.",
-        "Terminal em cena, Carlos. Fico de olho no "
+        "Terminal em cena, Senhor. Fico de olho no "
         "resto enquanto voce manda."),
     "gravacao": (
-        "Gravacao em preparo, Carlos. Eu nao mexo em "
+        "Gravacao em preparo, Senhor. Eu nao mexo em "
         "nada que possa pesar agora.",
         "Programa de gravacao aberto. Quietinho aqui "
         "pra nao atrapalhar."),
     "arquivos": (
-        "Vejo voce nos arquivos, Carlos. Se quiser, "
+        "Vejo voce nos arquivos, Senhor. Se quiser, "
         "eu organizo Downloads sem apagar nada seu.",
         "Pasta aberta por aqui. Fico olhando a area "
         "de trabalho, sem mexer nos seus arquivos."),
     "atualizacoes": (
-        "Gerenciador de Atualizacoes em cena, Carlos. "
+        "Gerenciador de Atualizacoes em cena, Senhor. "
         "Atualizacao comum eu mesmo cuido e te aviso "
         "o que fiz; reinicio eu nunca faco sozinho.",
         "Vi o Gerenciador ali. Se aparecer "
         "atualizacao comum, eu instalo e confiro "
         "apt e Flatpak no fim; reinicio, so aviso."),
     "area de trabalho": (
-        "Area de trabalho em foco, Carlos. Estou "
+        "Area de trabalho em foco, Senhor. Estou "
         "olhando a casa daqui, quietinho.",
         "Voce na area de trabalho e eu de olho no "
         "PC. Precisando, e so chamar."),
     "calculadora": (
-        "Calculadora aberta, Carlos. Conta comigo "
+        "Calculadora aberta, Senhor. Conta comigo "
         "pro resto da casa.",
         "Fazendo conta por ai? Eu cuido do PC "
         "enquanto isso."),
@@ -206,10 +212,7 @@ _SEGREDO_RE = re.compile(
     re.IGNORECASE)
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t
-                   if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def _luhn_ok(digitos):
@@ -303,7 +306,7 @@ def descrever_janela(programa, titulo):
         return ("Percebo uma janela em foco, mas o titulo "
                 "parece sensivel (banco/senha/documento), "
                 "entao eu nao leio nem registro — "
-                "privacidade sua, Carlos.")
+                "privacidade sua, Senhor.")
     if programa and seguro:
         return ("Agora em foco: %s — \"%s\"."
                 % (programa, seguro))
@@ -429,58 +432,97 @@ def ferramentas_faltando(which=None):
     faltando = []
     if not which("xdotool") and not which("xprop"):
         faltando.append("xdotool")
-    if not (which("gnome-screenshot") or which("scrot")
+    tem_qt = False
+    try:
+        import captura_pc as _cap_ferr
+        tem_qt = _cap_ferr.capturador_qt_registrado() \
+            is not None
+    except Exception:
+        tem_qt = False
+    if not tem_qt and not (
+            which("gnome-screenshot") or which("scrot")
             or which("maim") or which("import")):
         faltando.append("scrot")
     return faltando
 
 
 # --------------------------------------------------- captura --
-_FERRAMENTAS_CAPTURA = (
-    ("gnome-screenshot", lambda d: ["gnome-screenshot",
-                                    "-f", d]),
-    ("scrot", lambda d: ["scrot", d]),
-    ("maim", lambda d: ["maim", d]),
-    ("import", lambda d: ["import", "-window", "root", d]),
-)
+# v7.9.3: a captura mora no captura_pc.py (ordem Qt
+# -> scrot -> gnome-screenshot -> import -> maim).
 
 
 def capturar_tela(destino, pedido_explicito=False,
                   runner=None, which=None):
     """Captura a tela pro arquivo temporario `destino`.
     SO com pedido explicito do Carlos: sem ele, recusa
-    sem executar ferramenta nenhuma. Devolve dict com
-    ok/caminho/ferramenta/motivo/pacote_faltando."""
+    sem executar ferramenta nenhuma. v7.9.3: delega
+    pro captura_pc (Qt na thread principal -> scrot
+    -> gnome-screenshot -> import -> maim, ambiente
+    grafico herdado/recuperado, PNG conferido,
+    diagnostico por tentativa). Devolve dict com
+    ok/caminho/ferramenta/motivo/pacote_faltando e,
+    a mais, tentativas/ambiente/causa_codigo/frase.
+    runner antigo (argv -> (codigo, saida)) continua
+    aceito pra teste."""
     if not pedido_explicito:
         return {"ok": False, "caminho": "",
                 "ferramenta": "",
                 "motivo": "sem pedido explicito do Carlos "
                           "eu nao capturo a tela",
-                "pacote_faltando": ""}
-    runner = runner or (lambda argv: _rodar_padrao(
-        argv, timeout=10))
-    which = which or shutil.which
-    for nome, montar in _FERRAMENTAS_CAPTURA:
-        if not which(nome):
-            continue
-        codigo, _saida = runner(montar(destino))
-        try:
-            tamanho = os.path.getsize(destino) \
-                if os.path.isfile(destino) else 0
-        except Exception:
-            tamanho = 0
-        if codigo == 0 and tamanho > 0:
-            return {"ok": True, "caminho": destino,
-                    "ferramenta": nome, "motivo": "",
-                    "pacote_faltando": ""}
-    return {"ok": False, "caminho": "", "ferramenta": "",
-            "motivo": "nenhuma ferramenta de captura "
-                      "respondeu (gnome-screenshot/scrot/"
-                      "maim)",
-            "pacote_faltando": "scrot"
-            if not (which("gnome-screenshot")
-                    or which("scrot") or which("maim"))
-            else ""}
+                "pacote_faltando": "",
+                "tentativas": [], "ambiente": {},
+                "causa_codigo": "sem_pedido",
+                "frase": ""}
+    import captura_pc as _captura
+    runner_novo = None
+    if runner is not None:
+        def runner_novo(argv, env=None, timeout=10):
+            retorno = runner(argv)
+            if isinstance(retorno, (tuple, list)):
+                codigo = retorno[0] if retorno else 1
+                stderr = retorno[2] if len(retorno) > 2 \
+                    else ""
+                return codigo, "", stderr
+            return 1, "", ""
+    resultado = _captura.capturar_pc(
+        destino, runner=runner_novo, which=which)
+    motivos = {
+        "sem_display": "a sessao grafica (DISPLAY) "
+                       "nao foi achada",
+        "wayland_bloqueou": "a sessao Wayland "
+                            "bloqueou a captura",
+        "ferramenta_ausente": "falta ferramenta de "
+                              "captura",
+        "permissao": "a captura foi barrada por "
+                     "permissao",
+        "timeout": "a captura demorou demais",
+        "imagem_vazia": "a captura veio vazia",
+        "imagem_pequena": "a captura veio pequena "
+                          "demais",
+        "png_invalido": "a captura nao era PNG valido",
+        "dimensoes_invalidas": "a captura veio com "
+                               "dimensoes implausiveis",
+        "arquivo_ausente": "o arquivo nao foi criado",
+    }
+    return {"ok": bool(resultado.get("ok")),
+            "caminho": resultado.get("caminho") or "",
+            "ferramenta": resultado.get("ferramenta")
+            or "",
+            "motivo": "" if resultado.get("ok") else
+            motivos.get(resultado.get("causa_codigo"),
+                        "nenhuma ferramenta de captura "
+                        "respondeu"),
+            "pacote_faltando": resultado.get(
+                "pacote_faltando") or "",
+            "tentativas": resultado.get("tentativas")
+            or [],
+            "ambiente": resultado.get("ambiente") or {},
+            "causa_codigo": resultado.get(
+                "causa_codigo") or "",
+            "frase": resultado.get("frase") or "",
+            "tamanho": resultado.get("tamanho") or 0,
+            "largura": resultado.get("largura") or 0,
+            "altura": resultado.get("altura") or 0}
 
 
 def preparar_imagem_visao(origem, destino, max_lado=1280,
@@ -955,7 +997,7 @@ class ClipboardInteligente(object):
             resposta = ""
         resposta = str(resposta or "").strip()
         if not resposta or resposta.startswith("Erro"):
-            return ("Tentei %s o texto copiado, Carlos, mas "
+            return ("Tentei %s o texto copiado, Senhor, mas "
                     "meu cerebro nao respondeu agora — o "
                     "texto continua na sua area de "
                     "transferencia, nada foi guardado aqui."

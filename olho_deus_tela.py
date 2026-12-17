@@ -338,6 +338,12 @@ class TelaOlhoDeDeus(QWidget):
             return False
 
     def ao_entrar(self):
+        # v7.13.2: desativado nao busca nada.
+        if _olho is not None and not \
+                _olho.esta_ativado():
+            self.lbl_status.setText(
+                _olho._TEXTO_DESATIVADO)
+            return
         self._refrescar_linhas()
         if self._governador_leve():
             self.lbl_status.setText(
@@ -353,6 +359,10 @@ class TelaOlhoDeDeus(QWidget):
     def atualizar(self, forcar=False,
                   so_camada=None, so_cache=False):
         if _olho is None or self._buscando:
+            return
+        if not _olho.esta_ativado():
+            self.lbl_status.setText(
+                _olho._TEXTO_DESATIVADO)
             return
         ligadas = [c["id"] for c in
                    _olho.listar_camadas()

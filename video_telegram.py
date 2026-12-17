@@ -608,20 +608,23 @@ def preparar_fonte_real():
         return {"erro": TEXTO_SEM_CAMERA}
     olhos.soltar_camera(para="video_telegram")
     captura = None
+    quadro = None
     for _tentativa in range(6):
         try:
-            captura = cv2.VideoCapture(0)
-            captura.set(cv2.CAP_PROP_FRAME_WIDTH,
-                        LARGURA)
-            captura.set(cv2.CAP_PROP_FRAME_HEIGHT,
-                        ALTURA)
-            captura.set(cv2.CAP_PROP_FPS, FPS)
-            if captura.isOpened():
-                ok, quadro = captura.read()
-                if ok and quadro is not None:
-                    break
-            captura.release()
-            captura = None
+            # v7.12.1: indices alternativos reais,
+            # nao so o 0 (camera_diag).
+            import camera_diag as _cd
+            captura, quadro, _indice, _tent = \
+                _cd.abrir_captura(
+                    cv2, diag=_cd.diagnosticar(),
+                    preferido=_cd.carregar_indice())
+            if captura is not None:
+                captura.set(cv2.CAP_PROP_FRAME_WIDTH,
+                            LARGURA)
+                captura.set(cv2.CAP_PROP_FRAME_HEIGHT,
+                            ALTURA)
+                captura.set(cv2.CAP_PROP_FPS, FPS)
+                break
         except Exception:
             captura = None
         time.sleep(0.4)

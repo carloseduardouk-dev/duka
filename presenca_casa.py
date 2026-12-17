@@ -153,7 +153,7 @@
 # Foto pedida por ele e ok (conhecido sem pedido segue
 # nunca fotografado; Vigia manual segue separado).
 # v7.3.8 (prints do Carlos sentado digitando: "Você
-# saiu do quarto" + "Tô te vendo, Carlos" sem ele sair):
+# saiu do quarto" + "Tô te vendo, Senhor" sem ele sair):
 # causa era ausencia = 75 s sem rosto RECONHECIDO — de
 # perfil/olhando a tela/longe nao reconhece e virava
 # "saiu". Agora "saiu" exige evidencia forte: NENHUMA
@@ -261,9 +261,7 @@ PADRAO = {
 }
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def _caminho(pasta=None):
@@ -778,7 +776,7 @@ class DetectorEntradaSaida(object):
                 # pessoa (Carlos, Yasmin, outra) ou Carlos
                 # em cooldown pos-correcao vira pessoa
                 # SEM NOME aqui tambem — outra pessoa
-                # nunca vira "To te vendo, Carlos" nem
+                # nunca vira "To te vendo, Senhor" nem
                 # "So voce no quarto". Sem confianca na
                 # entrada (camera cedida: identidade ja
                 # filtrada em identidade.py) mantem o
@@ -1233,18 +1231,18 @@ class DetectorEntradaSaida(object):
                     if self.movimento_agora:
                         texto_desc = (
                             "Vejo movimento de uma "
-                            "pessoa%s, Carlos. Não "
+                            "pessoa%s, Senhor. Não "
                             "reconheci o rosto."
                             % onde_desc)
                     else:
                         texto_desc = (
-                            "Vejo uma pessoa%s, Carlos. "
+                            "Vejo uma pessoa%s, Senhor. "
                             "Não reconheci o rosto."
                             % onde_desc)
                 else:
                     texto_desc = (
                         "Rosto desconhecido na "
-                        "câmera, Carlos.")
+                        "câmera, Senhor.")
                 eventos.append({
                     "tipo": "desconhecido", "nome": "",
                     "foto": bool(cfg.get(
@@ -1324,7 +1322,7 @@ class DetectorEntradaSaida(object):
                                 ["conversa", "telegram"]
                                 if quarto_ligado else []),
                             "texto": "A pessoa saiu do "
-                                     "quarto, Carlos. "
+                                     "quarto, Senhor. "
                                      "Não reconheci quem "
                                      "era."})
                     cfg["entrada_sem_nome_avisada"] = False
@@ -1508,7 +1506,7 @@ def texto_sono(pasta=None):
                    int(duracao // 60), int(duracao % 60),
                    min(len(escuros), len(luzes)), contexto))
     if len(ultimos) < 3 or len(primeiros) < 3:
-        return ("Ainda aprendendo seu sono, Carlos "
+        return ("Ainda aprendendo seu sono, Senhor "
                 "(%d noites, %d manhãs).%s"
                 % (len(ultimos), len(primeiros), contexto))
     dorme = _mediana(ultimos)
@@ -1547,7 +1545,7 @@ def texto_estado(pasta=None, olhos=None, agora=None,
                 or "governador" in motivo:
             return ("Olhos pausados pelo PC pesado, "
                     "Carlos. Religando agora.")
-        return ("Olhos fechados, Carlos. Não sei quem "
+        return ("Olhos fechados, Senhor. Não sei quem "
                 "tá no quarto. Diz 'abre os olhos'.")
     pessoas = estado.get("pessoas") or {}
     vendo = sorted(nome for nome, info in pessoas.items()
@@ -1576,58 +1574,58 @@ def texto_estado(pasta=None, olhos=None, agora=None,
         and ocioso is not None and float(ocioso) >= 180)
     if alvo == "yasmin":
         if "yasmin" in vendo_norm:
-            return "Yasmin tá no quarto sim, Carlos."
+            return "Yasmin tá no quarto sim, Senhor."
         if sem_nome and leitura_fresca:
-            return ("Tem alguém no quarto, Carlos, mas "
+            return ("Tem alguém no quarto, Senhor, mas "
                     "não reconheci quem é.")
         if escuro:
-            return ("Tá escuro, Carlos. Não sei se a "
+            return ("Tá escuro, Senhor. Não sei se a "
                     "Yasmin tá no quarto.")
         if luz_fraca:
-            return ("Tá com pouca luz, Carlos. Não "
+            return ("Tá com pouca luz, Senhor. Não "
                     "reconheci a Yasmin — pode tá aí "
                     "que eu não vi.")
-        return ("Não reconheci a Yasmin agora, Carlos "
+        return ("Não reconheci a Yasmin agora, Senhor "
                 "— pode tá fora do meu quadro.")
     if alvo == "alguem":
         if vendo:
-            return ("Tem sim, Carlos: %s no quarto."
+            return ("Tem sim, Senhor: %s no quarto."
                     % " e ".join(vendo))
         if sem_nome and leitura_fresca:
-            return ("Tem alguém no quarto, Carlos, mas "
+            return ("Tem alguém no quarto, Senhor, mas "
                     "não reconheci quem é.")
         if luz_fraca:
-            return ("Tá com pouca luz, Carlos. Não "
+            return ("Tá com pouca luz, Senhor. Não "
                     "reconheci ninguém — pode ter "
                     "alguém que eu não vi.")
         if quarto_vazio_forte:
             return "Não tô vendo ninguém no quarto agora."
         if escuro:
-            return ("Tá escuro, Carlos. Não sei quem "
+            return ("Tá escuro, Senhor. Não sei quem "
                     "tá no quarto.")
         if pc_em_uso:
             return ("Não reconheci ninguém agora, "
-                    "Carlos, mas o PC tá em uso.")
-        return ("Não reconheci ninguém agora, Carlos "
+                    "Senhor, mas o PC tá em uso.")
+        return ("Não reconheci ninguém agora, Senhor "
                 "— pode ter alguém fora do meu quadro.")
     # alvo carlos / generico ("voce ta me vendo?")
     if "carlos" in vendo_norm:
-        return "Tá no quarto sim, Carlos. Tô te vendo."
+        return "Tá no quarto sim, Senhor. Tô te vendo."
     if sem_nome and leitura_fresca:
         if corpo:
-            return ("Não te reconheci agora, Carlos, "
+            return ("Não te reconheci agora, Senhor, "
                     "mas tem alguém no quadro (corpo, "
                     "sem rosto visível) — pode ser você "
                     "de costas ou de perfil.")
-        return ("Não te reconheci agora, Carlos, mas "
+        return ("Não te reconheci agora, Senhor, mas "
                 "tem alguém no quadro — pode ser você "
                 "de perfil.")
     if vendo:
-        return ("Não te reconheci agora, Carlos. Quem "
+        return ("Não te reconheci agora, Senhor. Quem "
                 "vejo é %s — você pode tá fora do meu "
                 "quadro." % " e ".join(vendo))
     if escuro:
-        return ("Tá escuro, Carlos. Não sei se você "
+        return ("Tá escuro, Senhor. Não sei se você "
                 "tá no quarto.")
     info_carlos = {}
     for nome, info in pessoas.items():
@@ -1640,27 +1638,27 @@ def texto_estado(pasta=None, olhos=None, agora=None,
     if info_carlos.get("saida_confiante") and \
             info_carlos.get("ausencia_registrada"):
         if visto_ha_s is not None:
-            return ("Você saiu do quarto, Carlos. Te vi "
+            return ("Você saiu do quarto, Senhor. Te vi "
                     "há %s." % _duracao_curta(visto_ha_s))
-        return "Você saiu do quarto, Carlos."
+        return "Você saiu do quarto, Senhor."
     if luz_fraca:
-        return ("Tá com pouca luz, Carlos. Não te "
+        return ("Tá com pouca luz, Senhor. Não te "
                 "reconheci — pode tá aí que eu não "
                 "vi.")
     if pc_em_uso:
-        return ("Não te reconheci agora, Carlos, mas o "
+        return ("Não te reconheci agora, Senhor, mas o "
                 "PC tá em uso — pode tá fora do meu "
                 "quadro.")
     if quarto_vazio_forte:
-        return "Não tô te vendo no quarto agora, Carlos."
+        return "Não tô te vendo no quarto agora, Senhor."
     if visto_ha_s is not None and visto_ha_s < 1800:
-        return ("Não te reconheci agora, Carlos, mas "
+        return ("Não te reconheci agora, Senhor, mas "
                 "te vi há %s — pode tá fora do meu "
                 "quadro." % _duracao_curta(visto_ha_s))
     if abertos or leitura_fresca:
-        return ("Não te reconheci agora, Carlos — pode "
+        return ("Não te reconheci agora, Senhor — pode "
                 "tá fora do meu quadro.")
-    return ("Sem leitura fresca dos olhos, Carlos. "
+    return ("Sem leitura fresca dos olhos, Senhor. "
             "Diz 'abre os olhos'.")
 
 
@@ -3754,14 +3752,14 @@ def texto_contagem(pasta=None, olhos=None, agora=None,
             return ("Olhos pausados pelo PC pesado, "
                     "Carlos. Religando agora.")
         if "fechou" in motivo or "fechados" in motivo                 or not motivo:
-            return ("Olhos fechados, Carlos. Não "
+            return ("Olhos fechados, Senhor. Não "
                     "consigo contar. Diz 'abre os "
                     "olhos'.")
-        return ("Não consigo contar agora, Carlos: %s."
+        return ("Não consigo contar agora, Senhor: %s."
                 % motivo)
     ultima = estado.get("ultima_leitura_ha_s")
     if ultima is None or ultima > 45:
-        return ("Sem leitura fresca dos olhos, Carlos. "
+        return ("Sem leitura fresca dos olhos, Senhor. "
                 "Não consigo contar agora.")
     brilho = estado.get("brilho")
     conta = estado.get("contagem") or {}
@@ -3779,11 +3777,11 @@ def texto_contagem(pasta=None, olhos=None, agora=None,
         sem_nome += resto
     if conta.get("parcial"):
         if nomes:
-            return ("Câmera com a prévia, Carlos. Só "
+            return ("Câmera com a prévia, Senhor. Só "
                     "sei de %s aí — não consigo contar "
                     "todo mundo."
                     % _quem_na_conta(nomes, 0))
-        return ("Câmera com a prévia, Carlos. Não "
+        return ("Câmera com a prévia, Senhor. Não "
                 "consigo contar todo mundo agora.")
     esperado = pedido.get("esperado")
     pergunta = pedido.get("pergunta") or "quantas"
@@ -3792,34 +3790,34 @@ def texto_contagem(pasta=None, olhos=None, agora=None,
         for n in nomes)
     prefixo = ""
     if pergunta == "numero" and esperado is not None:
-        prefixo = "Sim, Carlos. " if total == esperado \
-            else "Não, Carlos. "
+        prefixo = "Sim, Senhor. " if total == esperado \
+            else "Não, Senhor. "
     elif pergunta == "so_eu":
         if total == 1 and carlos_na_conta:
-            prefixo = "Sim, Carlos. "
+            prefixo = "Sim, Senhor. "
         elif total != 1 or sem_nome:
-            prefixo = "Não, Carlos. " if total != 1 \
+            prefixo = "Não, Senhor. " if total != 1 \
                 else ""
     elif pergunta in ("mais_alguem", "alguem_comigo"):
         if total >= 2:
-            prefixo = "Sim, Carlos. "
+            prefixo = "Sim, Senhor. "
         elif total <= 1 and carlos_na_conta:
-            prefixo = "Não, Carlos. "
+            prefixo = "Não, Senhor. "
         elif total == 0:
-            prefixo = "Não, Carlos. "
+            prefixo = "Não, Senhor. "
     if pedido.get("alvo") == "rostos":
         rostos = int(conta.get("rostos") or 0)
         if rostos == 0 and corpos:
-            return (prefixo + "Nenhum rosto, Carlos. "
+            return (prefixo + "Nenhum rosto, Senhor. "
                     "Tem corpo sem rosto visível, mas "
                     "não reconheci quem é.")
         if rostos == 0:
             return (prefixo + "Nenhum rosto no quadro "
-                    "agora, Carlos.")
+                    "agora, Senhor.")
         palavra = {1: "Um", 2: "Dois"}.get(
             rostos, _PALAVRA_NUMERO.get(
                 rostos, str(rostos)))
-        texto = ("%s%s %s, Carlos: %s."
+        texto = ("%s%s %s, Senhor: %s."
                  % (prefixo, palavra,
                     "rosto" if rostos == 1 else "rostos",
                     _quem_na_conta(nomes, sem_nome
@@ -3832,15 +3830,15 @@ def texto_contagem(pasta=None, olhos=None, agora=None,
         # v7.5.7: pouca luz nao prova quarto vazio
         # (deitado/coberto some da deteccao).
         if brilho is not None and float(brilho) < 12:
-            return ("Tá escuro, Carlos. Não dá pra "
+            return ("Tá escuro, Senhor. Não dá pra "
                     "contar quantas pessoas tem.")
         if brilho is not None and float(brilho) < 45:
-            return ("Tá com pouca luz, Carlos. Não "
+            return ("Tá com pouca luz, Senhor. Não "
                     "reconheci ninguém — pode ter "
                     "alguém que eu não vi.")
         try:
             if det.dormindo():
-                return ("Tá escuro, Carlos. Não dá "
+                return ("Tá escuro, Senhor. Não dá "
                         "pra contar quantas pessoas "
                         "tem.")
         except Exception:
@@ -3852,19 +3850,19 @@ def texto_contagem(pasta=None, olhos=None, agora=None,
     if total == 1 and carlos_na_conta and not sem_nome:
         return prefixo + ("Só você no quarto."
                           if prefixo else
-                          "Só você no quarto, Carlos.")
+                          "Só você no quarto, Senhor.")
     if total == 1 and sem_nome and not nomes:
         if corpos:
-            return (prefixo + "Uma pessoa, Carlos, mas "
+            return (prefixo + "Uma pessoa, Senhor, mas "
                     "não reconheci quem é (corpo, sem "
                     "rosto visível).")
-        return (prefixo + "Uma pessoa, Carlos, mas "
+        return (prefixo + "Uma pessoa, Senhor, mas "
                 "não reconheci quem é.")
     palavra = _PALAVRA_NUMERO.get(total, str(total))
     texto = ("%s%s %s%s: %s."
              % (prefixo, palavra,
                 "pessoa" if total == 1 else "pessoas",
-                "" if prefixo else ", Carlos",
+                "" if prefixo else ", Senhor",
                 _quem_na_conta(nomes, sem_nome)))
     if corpos and sem_nome:
         texto += " Tem corpo sem rosto visível."
@@ -3900,12 +3898,12 @@ def reconhecer(texto):
         return None
     # "liga a luz do quarto" e luz (casa_ha), nao
     # aviso de presenca (v7.5.2).
-    if not re.search(r"\b(luz|luzes|lampada)\b", t) and \
+    if not re.search(r"\b(luz|luzes|lampada|tv|televisao|roku)\b", t) and \
             re.search(r"\b(desliga|desligar|para de avisar|"
                       r"silencia)\b.*\b(me vendo|entrar e sair|"
                       r"entrou|saiu|quarto|presenca)\b", t):
         return {"tipo": "quarto_avisos", "ligado": False}
-    if not re.search(r"\b(luz|luzes|lampada)\b", t) and \
+    if not re.search(r"\b(luz|luzes|lampada|tv|televisao|roku)\b", t) and \
             re.search(r"\b(liga|ligar|ativa|ativar|avisa|"
                       r"avisar)\b.*\b(me vendo|entrar e sair|"
                       r"entrou|saiu|quarto)\b", t):
@@ -4010,7 +4008,7 @@ def executar_comando(pedido, pasta=None, olhos=None,
     if pedido.get("tipo") == "correcao_rosto":
         registrar_correcao_rosto_presenca(
             pasta=pasta, agora=agora)
-        return ("Desculpa, Carlos. Não é você — "
+        return ("Desculpa, Senhor. Não é você — "
                 "apertei o reconhecimento."), {
             "tipo": "correcao_rosto",
             "estado_correcao":
@@ -4037,26 +4035,26 @@ def executar_comando(pedido, pasta=None, olhos=None,
         cfg["avisar_entrar_sair_quarto"] = ligado
         cfg["avisar_carlos_presente"] = ligado
         if not salvar_config(cfg, pasta):
-            return ("Tentei salvar, Carlos, mas não "
+            return ("Tentei salvar, Senhor, mas não "
                     "consegui — não finjo que mudei."), None
-        return ("Aviso de entrar/sair ligado, Carlos."
+        return ("Aviso de entrar/sair ligado, Senhor."
                 if ligado else
-                "Aviso de entrar/sair desligado, Carlos."), None
+                "Aviso de entrar/sair desligado, Senhor."), None
     if pedido.get("tipo") == "olhos_avisos_status":
-        return ("Avisos pelos olhos: %s, Carlos."
+        return ("Avisos pelos olhos: %s, Senhor."
                 % ("ligados" if cfg.get("ligado")
                    else "desligados")), None
     cfg["ligado"] = bool(pedido.get("ligado"))
     if not salvar_config(cfg, pasta):
-        return ("Tentei salvar, Carlos, mas não consegui "
+        return ("Tentei salvar, Senhor, mas não consegui "
                 "— não finjo que mudei."), None
-    return ("Avisos de entrada/saída ligados, Carlos: "
+    return ("Avisos de entrada/saída ligados, Senhor: "
             "quem eu reconhecer pelo nome chegando/saindo "
             "e rosto desconhecido com foto vão pro seu "
             "Telegram. Sem gravar vídeo à toa, sem foto "
             "de conhecido, sem acender luz/TV sozinho."
             if cfg["ligado"] else
-            "Avisos de entrada/saída desligados, Carlos "
+            "Avisos de entrada/saída desligados, Senhor "
             "— os olhos voltam a ser só percepção, sem "
             "avisar nem fotografar."), None
 

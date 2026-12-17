@@ -127,7 +127,7 @@ def texto_caderno(pagina):
     sem frase generica de robo."""
     if not pagina.get("estudou_hoje"):
         linhas = [
-            "Carlos, meu caderno de hoje tá em branco: "
+            "Senhor, meu caderno de hoje tá em branco: "
             "não estudei ainda porque %s."
             % (pagina.get("motivo_sem_estudo")
                or "ainda não chegou a hora")]
@@ -141,7 +141,7 @@ def texto_caderno(pagina):
             linhas.append("Ainda não sei: %s" % lacuna)
         return "\n".join(linhas)
     linhas = [
-        "Caderno de hoje, Carlos — estudei %s%s."
+        "Caderno de hoje, Senhor — estudei %s%s."
         % (pagina["assunto"],
            (" (escolhi porque %s)" % pagina["motivo"])
            if pagina.get("motivo") else ""),
@@ -179,17 +179,17 @@ def conferir_quiz(pagina, escolha):
     correta = quiz.get("correta")
     if not opcoes or correta is None:
         return None, ("Esse quiz é de responder com "
-                      "suas palavras, Carlos — confere "
+                      "suas palavras, Senhor — confere "
                       "no resumo do caderno de hoje.")
     try:
         escolha = int(escolha)
     except Exception:
         escolha = -1
     if escolha == correta:
-        return True, ("Isso aí, Carlos: acertou. É o "
+        return True, ("Isso aí, Senhor: acertou. É o "
                       "que eu aprendi hoje, guardado na "
                       "galáxia com a fonte.")
-    return False, ("Quase, Carlos: a certa era a %d — "
+    return False, ("Quase, Senhor: a certa era a %d — "
                    "\"%s\" Sem cobrança: o caderno fica "
                    "aqui pra reler quando quiser."
                    % (correta + 1, opcoes[correta]))

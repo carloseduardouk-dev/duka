@@ -1,4 +1,9 @@
-# log_reinicio.py — Ultron v7.5.2 (base v7.4.9)
+# log_reinicio.py — Ultron v7.9.3 (base v7.9.2)
+# v7.9.3: relatorio de erro aceita "detalhes"
+# (lista curta sanitizada linha a linha, ex.:
+# tentativas do /print do PC com ferramenta/
+# codigo/stderr resumido/ambiente sem valores).
+# Dedup/cooldown de sempre, sem imagem/segredo.
 # v7.5.2 (pedido do Senhor): alem do reinicio, erro
 # em tempo real (TV/camera/cerebro/atualizacao/tela)
 # vira relatorio curto e honesto pra Muse no mesmo
@@ -337,6 +342,14 @@ def gerar_relatorio_erro(erro, agora=None, repeticoes=0):
         linhas.append(
             "- Repetiu %d vezes desde o último relatório "
             "desse mesmo erro." % int(repeticoes))
+    detalhes = []
+    for linha in list(erro.get("detalhes") or [])[:14]:
+        limpa = _sanitizar_erro(linha)
+        if limpa:
+            detalhes.append(limpa)
+    if detalhes:
+        linhas += ["", "## Detalhes"]
+        linhas += ["- " + d for d in detalhes]
     linhas += ["",
                "Sem segredos, sem conversa, sem fotos, "
                "sem código de pareamento."]

@@ -951,6 +951,19 @@ class TelaMeuPC(QWidget):
         btn_desfazer.setFixedHeight(28)
         btn_desfazer.clicked.connect(self.desfazer_organizacao)
         linha_acoes.addWidget(btn_desfazer)
+        # v7.12.7 (pedido do Senhor com print): Otimizar
+        # Windows saiu do menu lateral e mora aqui,
+        # dentro do Meu PC. O botao abre a secao dele
+        # (tela interna 19, funcoes inteiras), com o
+        # destaque do menu em Meu PC.
+        self.btn_otimizar_windows = QPushButton(
+            "Otimizar Windows")
+        self.btn_otimizar_windows.setCursor(
+            Qt.PointingHandCursor)
+        self.btn_otimizar_windows.setFixedHeight(28)
+        self.btn_otimizar_windows.clicked.connect(
+            self.abrir_otimizar_windows)
+        linha_acoes.addWidget(self.btn_otimizar_windows)
         layout.addLayout(linha_acoes)
 
         self.lbl_resultado = QLabel("")
@@ -1143,6 +1156,17 @@ class TelaMeuPC(QWidget):
         self.ultima_rede = rede
         self.lbl_rede.setText(sensores_pc.texto_rede(rede))
 
+    def abrir_otimizar_windows(self):
+        """Secao Otimizar Windows dentro do Meu PC
+        (v7.12.7): abre a tela interna dele sem item
+        proprio no menu lateral."""
+        janela = getattr(self, "janela_principal", None)
+        if janela is not None and hasattr(
+                janela, "trocar_tela"):
+            janela.trocar_tela(19, "Otimizar Windows")
+            return True
+        return False
+
     def atualizar_stats(self):
         cpu, mem_pct, mem_usada, mem_total = ler_stats_sistema()
         self._barras["cpu"].setValue(int(cpu))
@@ -1268,7 +1292,7 @@ class TelaMeuPC(QWidget):
         # aqui; relatorio com numeros na Conversa.
         if getattr(self, "_otimizando", False):
             self.lbl_resultado.setText(
-                "Já estou otimizando, Carlos — espera "
+                "Já estou otimizando, Senhor — espera "
                 "eu medir o resultado.")
             self.lbl_resultado.setVisible(True)
             return ""

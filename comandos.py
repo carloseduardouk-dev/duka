@@ -1,4 +1,45 @@
-# comandos.py — Ultron v7.8.4 (base v7.8.3)
+# comandos.py — Ultron v7.12.7 (base v7.12.4)
+# v7.12.6: parear tablet local no topo; acao abre o
+# dialogo mascarado SO na Conversa do PC (entalho
+# barra Telegram). Codigo nunca passa por aqui.
+# v7.12.4: teste do tablet Samsung local no
+# topo, antes de rede/casa/TV/cerebro.
+# v7.10.5: 'parear tv'/'codigo da tv' local com
+# prioridade (guia depuracao sem fio + campo
+# mascarado; codigo dele so na memoria, nunca
+# ecoado/guardado), antes do cerebro.
+# v7.10.4: lista de apps/instalados da TV com
+# prioridade ABSOLUTA (antes de instalar-completo
+# do PC/cerebro) + 'abriu/funcionou' do Senhor
+# confirma tentativa pendente da TV e aprende a
+# rota. Negacao da lista respeitada.
+# v7.9.2: 'quem respondeu'/'limites dos cerebros'
+# locais CEDO (failover leve, sem cerebro).
+# v7.9.1: cerebro trocavel local CEDO, sem
+# cerebro (cerebro_trocavel.py, ideia OpenBot/
+# @marcelot.delima com credito): 'troca o cerebro
+# pra llama/gemini/automatico', 'qual cerebro ta
+# usando', 'motores vivos' (+parafrases/typos).
+# Negacao/como respondem sem trocar; conversa
+# comum nao e roubada. Acao cerebro_trocavel no
+# entalho (aplica na janela + persiste fora do
+# zip; memoria/habilidades intactas).
+# v7.8.9: estilo do grafo de memoria local CEDO,
+# sem cerebro, agora com Vortice: 'memoria
+# vortice', 'abre a memoria em vortice', 'muda o
+# grafo pra vortice/galaxia/rede/cerebro' (+
+# parafrases/typos). Negacao/como respondem sem
+# trocar; conversa comum ('vi um vortice no rio')
+# nao e roubada. Acao grafo_estilo (+abrir_memoria
+# quando ele pede pra abrir) no entalho.
+# v7.8.8: Otimizar Windows local CEDO, sem
+# cerebro: 'otimizar windows'/'abre a
+# otimizacao' (parafrases/typos) so ABRE a
+# tela 19 — executar e 2 cliques la dentro,
+# nunca pelo chat. Negacao/como respondem
+# sem abrir; conversa comum nao e roubada e
+# 'otimiza o pc' continua do Linux. No Linux
+# confessa que e do Windows.
 # v7.8.4: Upload GitHub diario/clique — comandos
 # locais CEDO de sempre ganham "liga/desliga o
 # upload diario", "upload automatico github"
@@ -557,7 +598,7 @@ def organizar_area_trabalho_detalhado(
             or base_real.startswith(home + os.sep)):
         detalhe["erro"] = ("Recusei organizar: a área de "
                            "trabalho não tá dentro da sua "
-                           "pasta pessoal, Carlos.")
+                           "pasta pessoal, Senhor.")
         return detalhe
     desfeitos = []
     criadas, usadas = [], []
@@ -631,7 +672,7 @@ def organizar_area_trabalho_detalhado(
                    "arquivos_movidos": len(desfeitos)})
     except Exception:
         pass
-    partes = ["Carlos, organizei sua área de trabalho "
+    partes = ["Senhor, organizei sua área de trabalho "
               "agora: movi %d arquivo(s) porque %s."
               % (len(desfeitos), motivo_real.rstrip("."))]
     if criadas:
@@ -773,7 +814,7 @@ def desfazer_ultima_organizacao():
     if usar_manual:
         qtd, erro, removidas = desfazer_organizacao_manual()
         if qtd:
-            mensagem = ("Desfeito, Carlos: %d arquivo(s) "
+            mensagem = ("Desfeito, Senhor: %d arquivo(s) "
                         "voltaram pra área de trabalho."
                         % qtd)
             if removidas:
@@ -801,7 +842,7 @@ def desfazer_ultima_organizacao():
         if mensagem:
             return False, mensagem
     return False, ("Não achei organização minha pra "
-                   "desfazer, Carlos — nem no Diário nem no "
+                   "desfazer, Senhor — nem no Diário nem no "
                    "meu registro de desfazer.")
 
 
@@ -946,7 +987,7 @@ def _comando_lixeira(t):
                      r"\b(apag|esvazi|limp|zera|joga)", t):
         itens, total = estado_lixeira()
         if not itens:
-            return True, "Sua lixeira já está vazia, Carlos."
+            return True, "Sua lixeira já está vazia, Senhor."
         return True, ("Sua lixeira tem %d item(ns), %s. "
                       "Fala 'apague a lixeira' que eu esvazio "
                       "de vez." % (itens, formatar_tamanho(total)))
@@ -954,13 +995,13 @@ def _comando_lixeira(t):
                  r"limpa|joga fora|tira tudo|remove tudo)", t):
         itens, total_antes = estado_lixeira()
         if not itens:
-            return True, ("Sua lixeira já estava vazia, Carlos — "
+            return True, ("Sua lixeira já estava vazia, Senhor — "
                           "nada pra apagar.")
         apagados, liberados = esvaziar_lixeira()
         if apagados <= 0:
             return True, ("Tentei esvaziar a lixeira, mas não "
                           "consegui apagar nada dela agora.")
-        return True, ("Pronto, Carlos: apaguei de vez %d item(ns) "
+        return True, ("Pronto, Senhor: apaguei de vez %d item(ns) "
                       "da lixeira e liberei %s."
                       % (apagados, formatar_tamanho(liberados)))
     return None
@@ -1021,9 +1062,9 @@ def _comando_rosto(original, t):
     if nome and any(n.lower() == nome.lower() for n in nomes) \
             and not cadastrar:
         resposta = ("Bora: abrindo a câmera pra reconhecer %s. "
-                    "Pede pra ela olhar pra câmera, Carlos."
+                    "Pede pra ela olhar pra câmera, Senhor."
                     % nome) if nome.lower() != "carlos" else (
-            "Bora, Carlos: abrindo a câmera pra te reconhecer. "
+            "Bora, Senhor: abrindo a câmera pra te reconhecer. "
             "Olha pra ela aí.")
     elif nome:
         acao["cadastrar"] = True
@@ -1045,13 +1086,13 @@ def _comando_rosto(original, t):
     elif relacao:
         acao["cadastrar"] = True
         resposta = ("Ainda não tenho o rosto da sua filha "
-                    "cadastrado, Carlos — e não vou inventar "
+                    "cadastrado, Senhor — e não vou inventar "
                     "nome. Abri a tela de Proteção: "
                     "digita o nome dela lá e pede pra ela olhar "
                     "pra câmera que eu cadastro na hora.")
     elif cadastrar or not pessoas:
         acao["cadastrar"] = True
-        resposta = ("Bora cadastrar rosto, Carlos. Abri a tela "
+        resposta = ("Bora cadastrar rosto, Senhor. Abri a tela "
                     "de Proteção: digita o nome da "
                     "pessoa lá e olha pra câmera.")
     else:
@@ -1157,13 +1198,13 @@ def _comando_cadastrar_desconhecido(original, t):
     try:
         import rosto as modulo_rosto
     except Exception:
-        return (True, "Não achei o módulo de rosto, Carlos — "
+        return (True, "Não achei o módulo de rosto, Senhor — "
                       "não cadastrei nada.", None)
     ultimo = modulo_rosto.ultimo_desconhecido()
     if not ultimo:
         return (True,
                 "Não tenho foto de desconhecido guardada pra "
-                "cadastrar, Carlos. Quando o Modo Vigia "
+                "cadastrar, Senhor. Quando o Modo Vigia "
                 "fotografar alguém, me diz 'esse é meu pai' "
                 "que eu cadastro por aquela foto. Ou cadastra "
                 "por foto na tela Proteção.",
@@ -1287,7 +1328,7 @@ def _comando_papel_parede(original, t):
         papel_parede.definir_rotacao(True)
         return (True,
                 "Voltei a trocar o papel de parede conforme "
-                "meu humor, Carlos — usando as imagens "
+                "meu humor, Senhor — usando as imagens "
                 "válidas da pasta Imagens, no máximo %d "
                 "trocas por dia e nunca de madrugada. Pra "
                 "parar, fala 'para de trocar o papel de "
@@ -1335,7 +1376,7 @@ def _comando_papel_parede(original, t):
     if os.path.splitext(candidato)[1].lower() \
             not in _EXTENSOES_IMAGEM:
         return (True,
-                "'%s' não parece imagem, Carlos — papel de "
+                "'%s' não parece imagem, Senhor — papel de "
                 "parede precisa ser jpg, png, webp, bmp ou "
                 "gif." % candidato, None)
     caminho, procuradas = papel_parede.achar_imagem(
@@ -1345,7 +1386,7 @@ def _comando_papel_parede(original, t):
             p.replace(os.path.expanduser("~"), "~")
             for p in procuradas[:6])
         return (True,
-                "Não achei '%s', Carlos. Procurei em: %s. "
+                "Não achei '%s', Senhor. Procurei em: %s. "
                 "Confere o nome/pasta e me fala de novo que "
                 "eu troco na hora." % (candidato, onde), None)
     # Autocorrecao (v6.7.13): falha de conferencia tenta de
@@ -1598,6 +1639,52 @@ def _comando_reiniciar(t):
     return None
 
 
+
+def _comando_desligar_ultron(t):
+    """'desliga'/'desligar' (v7.10.8) -> desligar o
+    Ultron com confirmacao, ou None.
+
+    So ele mesmo, sem alvo ou com alvo Ultron/voce:
+    'desliga a luz/tv' e da casa, 'desliga o pc' e
+    do PC (fluxo antigo, com sim), 'dorme' e sono
+    (outro caminho) — nada disso entra aqui. t ja
+    vem sem acento e em minusculas."""
+    limpo = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t.strip())
+    limpo = re.sub(r"^ultron[, ]+", "", limpo).strip(" .!?")
+    if not limpo:
+        return None
+    if re.search(r"\b(pc|computador|notebook|windows|"
+                 r"linux|sistema|modem|roteador|internet|"
+                 r"wifi|wi-fi|celular|telefone|tv|"
+                 r"televisao|luz|luzes|lampada|som|"
+                 r"musica|radio|ventilador|olhos|camera|"
+                 r"webcam|voz|video|gravacao|vigia|"
+                 r"papel|casa|home assistant|roku|ar)\b",
+                 limpo):
+        return None
+    if re.search(r"\bem \d", limpo):
+        return None
+    padroes = (
+        r"^(por favor )?(desliga|desligar|desligue)"
+        r"( ai)?( (o |a )?(ultron|voce|vc))?"
+        r"( agora)?( por favor)?$",
+        r"^(pode|manda|quero que voce|quero que vc|"
+        r"vai) (desligar|desliga|desligue)"
+        r"( (o |a )?(ultron|voce|vc))?( ai| agora)?$",
+        r"^(desliga|desligar) voce mesmo$",
+    )
+    if any(re.match(p, limpo) for p in padroes):
+        return (True,
+                "Desligar eu mesmo, Senhor? Não é o "
+                "PC — paro e salvo a gravação se tiver, "
+                "fecho olhos, câmera, Telegram e "
+                "pílula, e só volto quando o senhor "
+                "abrir de novo ou no próximo login. "
+                "Responde 'sim' pra confirmar.",
+                {"tipo": "desligar_ultron",
+                 "precisa_confirmar": True})
+    return None
+
 def _comando_autoconserto(t):
     """'arruma o mapa' / 'se conserta' -> acao autoconserto."""
     limpo = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t.strip())
@@ -1616,7 +1703,7 @@ def _comando_autoconserto(t):
         r"verifica voce)\b", limpo))
     if foco_mapa or geral:
         return (True,
-                "Deixa comigo, Carlos — vou me consertar aqui "
+                "Deixa comigo, Senhor — vou me consertar aqui "
                 "sem precisar de cérebro: limpo o cache velho "
                 "do mapa, forço a atualização e verifico "
                 "cérebros, câmera e rede. Já te conto o que "
@@ -1655,18 +1742,18 @@ def _comando_abrir_programa(original):
         if pacote in _inst.CATALOGO else nome
     if pedido.get("recusado"):
         return True, (
-            "Esse nome eu não abro, Carlos: '%s' não é "
+            "Esse nome eu não abro, Senhor: '%s' não é "
             "nome simples de programa. Diz tipo 'abre o "
             "ventoy pra mim' que eu procuro e abro aqui "
             "mesmo, sem cérebro no meio."
             % nome[:60]), None
     if pedido.get("negacao"):
         return True, (
-            "Beleza, Carlos, não abro o %s. Nada foi "
+            "Beleza, Senhor, não abro o %s. Nada foi "
             "mexido." % rotulo), None
     if pedido.get("como"):
         return True, (
-            "É só me dizer 'abre o %s pra mim', Carlos, "
+            "É só me dizer 'abre o %s pra mim', Senhor, "
             "que eu procuro o programa aqui no PC e abro "
             "pra você na hora — sem terminal e sem "
             "cérebro no meio. Não abri nada agora "
@@ -1675,7 +1762,7 @@ def _comando_abrir_programa(original):
     achado = _inst.localizar_programa(nome, pacote=pacote)
     if achado:
         return True, (
-            "Deixa comigo, Carlos: achei o %s aqui (%s) "
+            "Deixa comigo, Senhor: achei o %s aqui (%s) "
             "e já abro pra você."
             % (rotulo, achado.get("onde") or "instalado")
         ), {"tipo": "abrir_programa", "nome": nome,
@@ -1684,7 +1771,7 @@ def _comando_abrir_programa(original):
     # fluxo novo). Catalogo e fora dele, sempre com sim.
     if pacote in _inst.CATALOGO:
         return True, (
-            "Não achei o %s instalado, Carlos — quer que "
+            "Não achei o %s instalado, Senhor — quer que "
             "eu instale? Diz 'sim, instala' que eu "
             "cuido%s, ou 'não' que eu deixo quieto."
             % (rotulo,
@@ -1699,7 +1786,7 @@ def _comando_abrir_programa(original):
             "precisa_confirmar": True, "suave": True,
             "proposta": True}
     return True, (
-        "Não achei o %s instalado, Carlos, e ele não "
+        "Não achei o %s instalado, Senhor, e ele não "
         "tá no meu catálogo de programas conhecidos. "
         "Quer que eu tente instalar pelo apt mesmo "
         "assim? Diz 'sim, instala' ou 'não'. Na hora "
@@ -1728,7 +1815,7 @@ def _comando_instalacao(original):
             if pacotes:
                 nome = _inst.rotulo(pacotes[0])
                 return True, (
-                    "Fácil, Carlos: é só me dizer "
+                    "Fácil, Senhor: é só me dizer "
                     "'preciso instalar o %s' que eu "
                     "instalo pra você aqui mesmo, "
                     "conferindo antes e depois — sem "
@@ -1739,7 +1826,7 @@ def _comando_instalacao(original):
             return True, (
                 "É só me dizer 'preciso instalar o "
                 "<nome>' (tipo 'preciso instalar o "
-                "ventoy'), Carlos, que eu instalo aqui "
+                "ventoy'), Senhor, que eu instalo aqui "
                 "mesmo conferindo. Não instalei nada "
                 "agora porque você só perguntou como "
                 "faz."), None
@@ -1750,7 +1837,7 @@ def _comando_instalacao(original):
                          if not _inst.esta_instalado(p)[0]]
             if not faltantes:
                 return True, (
-                    "O %s já está instalado, Carlos — "
+                    "O %s já está instalado, Senhor — "
                     "conferi aqui. Criar o pendrive "
                     "bootável apaga o pendrive inteiro, "
                     "então é outro passo: quando quiser, "
@@ -1759,7 +1846,7 @@ def _comando_instalacao(original):
                     "gravação. Não gravei nada agora."
                     % _inst.rotulo(pacotes[0])), None
             return True, (
-                "Calma que são dois passos, Carlos: "
+                "Calma que são dois passos, Senhor: "
                 "primeiro instalo o programa %s aqui no "
                 "PC; criar o pendrive bootável apaga o "
                 "pendrive inteiro e a gente faz depois, "
@@ -1782,7 +1869,7 @@ def _comando_instalacao(original):
                         pass
             nomes = ", ".join(_inst.rotulo(p) for p in pacotes)
             return True, (
-                "Beleza, Carlos, não instalo%s. Nada foi "
+                "Beleza, Senhor, não instalo%s. Nada foi "
                 "mexido e não insisto."
                 % ((" o " + nomes) if nomes else "")), None
         if pedido.get("aprender"):
@@ -1803,7 +1890,7 @@ def _comando_instalacao(original):
             return True, texto, None
         if pedido.get("fisico"):
             return True, (
-                "Isso não se instala pelo apt, Carlos — é "
+                "Isso não se instala pelo apt, Senhor — é "
                 "aparelho físico. Mas eu procuro ele na sua "
                 "rede agora (mDNS/SSDP), identifico tipo e "
                 "modelo se ele se anunciar e te conto com "
@@ -1814,21 +1901,21 @@ def _comando_instalacao(original):
             if pedido.get("so_instalar"):
                 return True, (
                     "Remover ou limpar o sistema eu não faço "
-                    "sozinho, Carlos. Pra atualizar o PC, "
+                    "sozinho, Senhor. Pra atualizar o PC, "
                     "diz 'atualiza o pc' que eu confiro as "
                     "pendentes e peço seu sim. Pra "
                     "ferramenta, 'instala o <nome>'."), None
             bruto = pedido.get("bruto") or ""
             if bruto:
                 return True, (
-                    "Esse nome eu não instalo, Carlos: '%s' "
+                    "Esse nome eu não instalo, Senhor: '%s' "
                     "não é nome simples de programa. Por "
                     "segurança eu só instalo nome limpo do "
                     "meu catálogo ou do apt, sem comando "
                     "encadeado — nada foi executado."
                     % bruto[:60]), None
             return True, (
-                "Instala o quê, Carlos? Diz o nome, tipo "
+                "Instala o quê, Senhor? Diz o nome, tipo "
                 "'preciso instalar o ventoy' — eu "
                 "confiro, instalo e confirmo depois. "
                 "Senha, quando precisa, é só na janela "
@@ -1845,7 +1932,7 @@ def _comando_instalacao(original):
                 ja_como[pacote] = como
         if not faltantes:
             return True, " ".join(
-                "O %s já está instalado, Carlos — conferi "
+                "O %s já está instalado, Senhor — conferi "
                 "aqui (%s) e não mexi em nada."
                 % (_inst.rotulo(p),
                    ja_como.get(p) or "conferido")
@@ -1924,7 +2011,7 @@ def _comando_instalacao(original):
                 return True, resultado["mensagem"], None
             info = _inst.CATALOGO.get(pacote) or {}
             return True, (
-                "O %s já está aqui, Carlos. Pra conectar de "
+                "O %s já está aqui, Senhor. Pra conectar de "
                 "verdade: %s. Não vou fingir que já "
                 "conectei — o pareamento é na tela do "
                 "aparelho, com você."
@@ -2118,7 +2205,7 @@ def _comando_abrir_noticia(original):
     if not manchete:
         return True, (
             "Ainda não mostrei nenhuma manchete na "
-            "pílula nesta abertura, Carlos — o letreiro "
+            "pílula nesta abertura, Senhor — o letreiro "
             "gira a cada poucos segundos. Quando uma "
             "passar, diz 'abre essa notícia' (ou clica "
             "na pílula) que eu abro a matéria. Elas "
@@ -2127,19 +2214,69 @@ def _comando_abrir_noticia(original):
     if not manchete.get("link"):
         return True, (
             "A última manchete que mostrei foi \"%s\", "
-            "Carlos, mas ela veio de um cache antigo, "
+            "Senhor, mas ela veio de um cache antigo, "
             "sem link guardado. Abre a tela Notícias e "
             "aperta Atualizar manchetes que eu pego os "
             "links novos." % manchete.get("titulo", "")
         ), None
     fonte = manchete.get("fonte") or "letreiro"
     return True, (
-        "Abrindo no seu navegador, Carlos: \"%s\" "
+        "Abrindo no seu navegador, Senhor: \"%s\" "
         "(%s). Boa leitura." % (
             manchete.get("titulo", ""), fonte)
     ), {"tipo": "abrir_noticia_letreiro",
         "titulo": manchete.get("titulo", ""),
         "link": manchete.get("link", "")}
+
+
+def _comando_casa_v7102(original):
+    """Atualizar a casa/HA, sequencia Bluetooth,
+    passive scan e erros completos ANTES do PC
+    (v7.10.2, bug real: 'atualiza Home Assistant'
+    conferia apt/Flatpak). Local, sem cerebro; o
+    executor e casa_pagina em thread no entalho.
+    So os pedidos desta correcao: o resto da casa
+    segue nos fluxos de sempre."""
+    try:
+        import casa_pagina as _cp_cmd
+        pedido = _cp_cmd.reconhecer(original)
+    except Exception:
+        return None
+    if not pedido:
+        return None
+    if pedido.get("negado"):
+        t_neg = _sem_acento(original).lower()
+        if re.search(r"home ?assist|casa|core|haos|"
+                     r"servidor|bluetooth|sequencia|"
+                     r"passive|erros", t_neg):
+            return True, ("Beleza, Senhor. Nao mexo "
+                          "nisso."), None
+        return None
+    acao = pedido.get("acao") or ""
+    sensivel = pedido.get("sensivel") or ""
+    if not (acao.startswith("bluetooth_sequencia")
+            or acao in ("erros_completos",
+                        "perguntar_atualizar",
+                        "atualizacoes")
+            or (acao == "sensivel" and sensivel in (
+                "atualizar_ha", "bluetooth_passive"))):
+        return None
+    frase = {
+        "erros_completos": "Contando todos os erros "
+                           "do Home Assistant, "
+                           "Senhor — um instante.",
+        "perguntar_atualizar": "Um instante, "
+                               "Senhor.",
+        "atualizacoes": "Conferindo as "
+                        "atualizacoes da casa, "
+                        "Senhor — um instante.",
+    }.get(acao)
+    if frase is None:
+        frase = ("Olhando a casa, Senhor — um "
+                 "instante.")
+    return True, frase, {
+        "tipo": "casa_rota_pagina",
+        "pedido": pedido, "manter_tela": True}
 
 
 def _comando_atualizacao_pc(original):
@@ -2153,14 +2290,28 @@ def _comando_atualizacao_pc(original):
         return None
     pedido = _apc.reconhecer_pedido(original)
     if pedido is None:
+        # v7.10.2: atualizar sem dizer o que nao
+        # chuta o PC (nem a casa): pergunta.
+        try:
+            ambiguo = _apc.reconhecer_ambiguo(original)
+        except Exception:
+            ambiguo = False
+        if ambiguo:
+            return True, (
+                "Atualizar o que, Senhor: o PC "
+                "(apt/Flatpak) ou o Home Assistant "
+                "da casa? Diz 'atualiza o pc' ou "
+                "'atualiza o home assistant' que eu "
+                "faco so aquele — nao chuto pra nao "
+                "conferir o lugar errado."), None
         return None
     if pedido.get("negacao"):
         return True, (
-            "Beleza, Carlos, não atualizo o PC. Nada foi "
+            "Beleza, Senhor, não atualizo o PC. Nada foi "
             "mexido e não insisto — quando quiser, diz "
             "'atualiza o pc'."), None
     return True, (
-        "Deixa eu conferir, Carlos — um instante que eu "
+        "Deixa eu conferir, Senhor — um instante que eu "
         "conto quantas atualizações tem pendentes de "
         "verdade."), {"tipo": "conferir_atualizacoes_pc"}
 
@@ -2251,7 +2402,7 @@ def _comando_nomear_aparelho(original, t):
                             ".", 1)[-1] == final_dito):
                 chamado = aparelho.get("nome_dado") or ""
                 return True, (
-                    "Isso mesmo, Carlos: %s é este "
+                    "Isso mesmo, Senhor: %s é este "
                     "computador, onde eu moro%s%s. Tá "
                     "anotado na minha rede e na memória — "
                     "não digo mais que não vi ele."
@@ -2264,7 +2415,7 @@ def _comando_nomear_aparelho(original, t):
         if casa:
             meus = ", ".join(a.get("ip") or "" for a in casa)
             return True, (
-                "Ouvindo você, Carlos — mas lendo minhas "
+                "Ouvindo você, Senhor — mas lendo minhas "
                 "interfaces aqui dentro, eu tô no %s, que é "
                 "onde eu moro. O %s que você disse pode ser "
                 "outro aparelho ou o IP trocou; se quiser, "
@@ -2274,7 +2425,7 @@ def _comando_nomear_aparelho(original, t):
                    final_dito)), None
         return True, (
             "Não consegui ler meu IP nas interfaces agora, "
-            "Carlos, então não vou fingir que confirmei o "
+            "Senhor, então não vou fingir que confirmei o "
             "%s. Confere o cabo/Wi-Fi e me diz de novo que "
             "eu me reconheço na hora."
             % (dito or ("final " + final_dito))), None
@@ -2302,7 +2453,7 @@ def _comando_nomear_aparelho(original, t):
                 else "esse aparelho")
         return True, (
             "Ainda não vi o %s na minha lista da rede, "
-            "Carlos, então não anotei nome nenhum no escuro. "
+            "Senhor, então não anotei nome nenhum no escuro. "
             "Quando ele aparecer na varredura (Diário do "
             "Ultron, aba Rede, 'Varrer agora'), diz de novo "
             "'anota como %s' que eu nomeio na rede e na "
@@ -2325,7 +2476,7 @@ def _comando_nomear_aparelho(original, t):
         pass
     if eh_casa:
         texto = (
-            "Anotado, Carlos: o IP %s%s é este computador, "
+            "Anotado, Senhor: o IP %s%s é este computador, "
             "onde eu moro — agora ele se chama '%s' na "
             "minha rede e na minha memória. Nunca mais digo "
             "que não vi ele."
@@ -2334,12 +2485,123 @@ def _comando_nomear_aparelho(original, t):
                if aparelho.get("interface") else "", nome))
     else:
         texto = (
-            "Anotado, Carlos: o aparelho do IP %s agora se "
+            "Anotado, Senhor: o aparelho do IP %s agora se "
             "chama '%s' na minha rede e na minha memória. "
             "Quando ele aparecer, reconheço pelo nome."
             % (aparelho.get("ip"), nome))
     return True, texto, {"tipo": "memoria_aprendida",
                          "selecionar_id": selecionar_id}
+
+
+_ESTILOS_GRAFO_CMD = {
+    "vortice": "vortice", "vortisse": "vortice",
+    "vortici": "vortice", "vortex": "vortice",
+    "vorteks": "vortice", "vortise": "vortice",
+    "galaxia": "galaxia", "galacia": "galaxia",
+    "galaxya": "galaxia", "galaxiaa": "galaxia",
+    "rede": "rede", "redes": "rede",
+    "cerebro": "cerebro", "cerebru": "cerebro",
+    "serebro": "cerebro",
+}
+_ROTULOS_GRAFO_CMD = {"vortice": "Vórtice",
+                      "galaxia": "Galáxia",
+                      "rede": "Rede",
+                      "cerebro": "Cérebro"}
+
+
+def _comando_grafo_estilo(original, t):
+    """Estilo do grafo da Memoria (v7.8.9): local,
+    sem cerebro, ancorado — conversa comum com
+    vortice/galaxia/rede/cerebro nao vira ordem.
+    Devolve (True, texto, acao|None) ou None."""
+    bruto = (t or "").strip(" .!?")
+    bruto = re.sub(r"^(ei |oi )?(ultron[ ,]+)?", "", bruto)
+    bruto = re.sub(
+        r"[, ]+(por favor|pra mim|para mim|agora|"
+        r"senhor|ai)$", "", bruto).strip(" .!?")
+    if not bruto:
+        return None
+    estilos = "|".join(sorted(_ESTILOS_GRAFO_CMD))
+    alvo = r"(?:a |o )?(?:memoria|grafo)"
+    # Como/pergunta sobre o estilo: explica, nao troca.
+    m_como = re.fullmatch(
+        r"(?:como|o que e|oque e|que e) (?:muda|mudar|"
+        r"troca|trocar|poe|por|coloca|colocar|funciona|"
+        r"e|eh)? ?(?:o |a )?(?:grafo|memoria)? ?"
+        r"(?:pra|para|em|no|na|de)? ?(" + estilos + r")"
+        r"(?: da memoria| do grafo)?",
+        bruto)
+    if m_como:
+        rotulo = _ROTULOS_GRAFO_CMD[
+            _ESTILOS_GRAFO_CMD[m_como.group(1)]]
+        return True, (
+            "Na tela Memória tem os botões Vórtice, "
+            "Galáxia, Rede e Cérebro, Senhor — ou diz "
+            "'muda o grafo pra %s' que eu troco e "
+            "guardo pra próxima vez." % rotulo.lower()), None
+    # Negacao: respeita, nao troca nem abre.
+    m_nao = re.fullmatch(
+        r"nao (?:quero|muda|mude|troca|troque|poe|"
+        r"coloca|abre|abra|mostra|mostre|deixa|usa|"
+        r"use)? ?(?:o |a )?(?:grafo|memoria)? ?"
+        r"(?:pra|para|em|no|na|de|como)? ?("
+        + estilos + r")", bruto)
+    if m_nao:
+        rotulo = _ROTULOS_GRAFO_CMD[
+            _ESTILOS_GRAFO_CMD[m_nao.group(1)]]
+        return True, (
+            "Tá bom, Senhor: não mudo o grafo pra %s. "
+            "Fica como está." % rotulo), None
+    abrir = False
+    estilo = None
+    # 'abre/mostra a memoria em vortice'
+    m = re.fullmatch(
+        r"(abre|abra|abrir|mostra|mostre|mostrar|quero "
+        r"ver|me mostra) " + alvo + r" (?:em|no|na|"
+        r"como|pra|para) (" + estilos + r")", bruto)
+    if m:
+        abrir, estilo = True, m.group(2)
+    if estilo is None:
+        # 'muda/troca/poe/coloca/deixa o grafo pra X'
+        m = re.fullmatch(
+            r"(?:muda|mude|mudar|troca|troque|trocar|"
+            r"poe|por|coloca|colocar|deixa|deixe|usa|"
+            r"use|usar|quero) " + alvo + r" (?:pra|para|"
+            r"em|no|na|como) (" + estilos + r")", bruto)
+        if m:
+            estilo = m.group(1)
+    if estilo is None:
+        # 'memoria vortice' / 'grafo galaxia' / 'estilo X'
+        m = re.fullmatch(
+            r"(?:memoria|grafo|estilo(?: do grafo| da "
+            r"memoria)?) (" + estilos + r")", bruto)
+        if m:
+            estilo = m.group(1)
+            abrir = bruto.startswith("memoria")
+    if estilo is None:
+        # 'modo vortice' / 'vortice na memoria'
+        m = re.fullmatch(
+            r"(?:modo )?(" + estilos + r") na memoria",
+            bruto)
+        if m:
+            abrir, estilo = True, m.group(1)
+    if estilo is None:
+        m = re.fullmatch(r"modo (" + estilos + r")", bruto)
+        if m:
+            estilo = m.group(1)
+    if estilo is None:
+        return None
+    estilo = _ESTILOS_GRAFO_CMD[estilo]
+    rotulo = _ROTULOS_GRAFO_CMD[estilo]
+    if abrir:
+        texto = ("Abrindo a Memória em %s, Senhor. "
+                 "Guardado pra próxima vez." % rotulo)
+    else:
+        texto = ("Grafo em modo %s, Senhor. "
+                 "Guardado pra próxima vez." % rotulo)
+    return True, texto, {
+        "tipo": "grafo_estilo", "estilo": estilo,
+        "abrir_memoria": bool(abrir)}
 
 
 def _comando_sabedoria(original, t):
@@ -2349,7 +2611,7 @@ def _comando_sabedoria(original, t):
         import sabedoria
         if sabedoria.eh_pedido_aprender(original):
             return True, (
-                "Sede de sabedoria, Carlos — do jeito que "
+                "Sede de sabedoria, Senhor — do jeito que "
                 "eu gosto. Vou escolher um assunto, "
                 "pesquisar e já volto contando o que "
                 "descobri. Fato eu guardo direto; regra de "
@@ -2412,16 +2674,18 @@ def _comando_v726(original, t):
         import gosto_musica as _gm
         return (_gm.som_de_estudo() if "estudo" in t
                 else _gm.sugerir_parecida()), None
-    if re.search(r"\b(pareia|parear|configura) a tv\b|"
-                 r"passos.*tv philips|configura o roku|"
-                 r"pareia o roku", t):
-        return ("TV agora é só pelo assistente da "
-                "casa, Senhor. Sem código de "
-                "pareamento: a Philips e o Roku "
-                "entram como integração nele "
-                "(Configurações > Dispositivos) e "
-                "eu controlo pelo que ele "
-                "anuncia."), None
+    # v7.10.7: 'configura/pareia o roku' e do
+    # casa_roku (despausado) — se chegou aqui sem
+    # ser reconhecido la, confesso curto e aponto
+    # a frase, sem dizer pausado nem mexer.
+    if re.search(r"configura o roku|pareia o roku",
+                 t):
+        return ("Isso é do Roku da sala, Senhor: "
+                "diz 'conecta o roku da sala' que "
+                "eu descubro o IP, mostro o plano "
+                "e peço seu sim pra adicionar no "
+                "assistente da casa (sem senha). "
+                "A Philips do quarto é outra TV."), None
     if re.search(r"\b(estado|como esta) (da )?tv\b", t):
         return "", {"tipo": "casa_tv_estado",
                     "pedido": {"tipo": "casa_tv_estado",
@@ -2438,7 +2702,7 @@ def _comando_v726(original, t):
         except Exception:
             return True, (
                 "Seção Itaguaí sem manchete local no "
-                "correio ainda, Carlos — não invento."
+                "correio ainda, Senhor — não invento."
                 ), None
     if re.search(r"\b(qual cerebro|que cerebro|"
                  r"cerebro automatico|modo automatico|"
@@ -2459,7 +2723,7 @@ def _comando_v726(original, t):
                           + " — troco sozinho enquanto "
                             "isso.")
             return True, (
-                "Tô no automático, Carlos — você não "
+                "Tô no automático, Senhor — você não "
                 "precisa escolher modelo: local "
                 "primeiro pro simples/privado, nuvem "
                 "grátis pro difícil, e se bater no "
@@ -2469,7 +2733,7 @@ def _comando_v726(original, t):
                             "manter_tela": True}
         except Exception:
             return True, (
-                "Tô no automático, Carlos: local "
+                "Tô no automático, Senhor: local "
                 "primeiro, difícil na nuvem grátis, "
                 "limite eu troco sozinho. Detalhe em "
                 "Configurações → Cérebro → Cérebros."
@@ -2492,7 +2756,7 @@ def _comando_v725(original, t):
                 "manter_tela": True}
         except Exception:
             return True, (
-                "Tropecei abrindo meu caderno, Carlos — "
+                "Tropecei abrindo meu caderno, Senhor — "
                 "não invento estudo. Diz 'mostra meu "
                 "caderno' de novo que eu abro lá."), None
     # --- Cerebro local ---
@@ -2523,7 +2787,7 @@ def _comando_v725(original, t):
         if re.search(r"\b(mede|medir|velocidade|"
                      r"tokens)\b", t):
             return True, (
-                "Medindo de verdade, Carlos — uma "
+                "Medindo de verdade, Senhor — uma "
                 "pergunta curta aqui dentro, sem travar "
                 "a Conversa. Já volto com o número "
                 "real."), {"tipo": "medir_cerebro_local"}
@@ -2659,6 +2923,286 @@ def _processar_comando_impl(texto, agora=None,
         return False, "", None
     t = _sem_acento(original.lower())
 
+    # v7.12.2 PRIORIDADE EXATA (erro real
+    # v7.12.1): audita wifi/rede/casa e SEMPRE
+    # defesa_rede pela LAN do cabo confessando o
+    # adaptador Wi-Fi; diagnostico da camera e
+    # SEMPRE camera_diag com causa curta. Antes
+    # de TV/casa/PC generico/auditoria antiga/
+    # cerebro. MUSE: e orientacao, nao executa.
+    if not original.lstrip().upper().startswith(
+            "MUSE:"):
+        # v7.12.4 PRIORIDADE EXATA (erro real
+        # 14:46): teste do tablet Samsung e local
+        # deterministico, antes de rede/casa/TV/
+        # cerebro. Sem cerebro, o relatorio sai
+        # do mesmo jeito pela acao local.
+        try:
+            import tablet_samsung as _tab_pri
+            _pedido_par = _tab_pri.\
+                reconhecer_pareamento(original)
+            if _pedido_par:
+                if _pedido_par.get("tipo") == \
+                        "tablet_samsung_parear_negado":
+                    return True, (
+                        "Beleza, Senhor. Não pareio "
+                        "o tablet agora. Não mexi "
+                        "em nada."), None
+                if _pedido_par.get("tipo") == \
+                        "tablet_samsung_parear_guia":
+                    return True, _tab_pri.\
+                        texto_guia_pareamento(), None
+                return True, (
+                    "Vou abrir a caixinha local de "
+                    "pareamento aqui no PC, Senhor "
+                    "— endereço e código só nela, "
+                    "mascarados, nunca pelo "
+                    "Telegram."), {
+                    "tipo": "tablet_samsung_parear"}
+            _pedido_tab = _tab_pri.reconhecer(
+                original)
+        except Exception:
+            _tab_pri = None
+            _pedido_tab = None
+        if _pedido_tab:
+            if _pedido_tab.get("tipo") == \
+                    "tablet_samsung_negado":
+                return True, (
+                    "Beleza, Senhor. Não testo o "
+                    "tablet agora. Não mexi em "
+                    "nada."), None
+            if _pedido_tab.get("tipo") == \
+                    "tablet_samsung_guia":
+                return True, _tab_pri.texto_guia(), \
+                    None
+            return True, (
+                "Testando seu tablet Samsung pela "
+                "rede agora, Senhor — sem chutar "
+                "senha, sem apagar dado e sem "
+                "travar ele. Já mando o relatório "
+                "de sucesso ou falha."), {
+                "tipo": "tablet_samsung_teste"}
+        try:
+            import defesa_rede as _dr_pri
+            _pedido_pri = _dr_pri.reconhecer(original)
+        except Exception:
+            _pedido_pri = None
+        if _pedido_pri:
+            _tipo_pri = _pedido_pri.get("tipo")
+            if _tipo_pri == "defesa_rede_agora":
+                try:
+                    leitura = _dr_pri.ler_agora()
+                    return True, _dr_pri.\
+                        texto_auditoria_agora(
+                            leitura), None
+                except Exception:
+                    return True, (
+                        "Tropecei lendo a rede ao "
+                        "vivo, Senhor — não vou "
+                        "fingir auditoria. Tenta de "
+                        "novo daqui a pouco."), None
+            if _tipo_pri == "defesa_pin":
+                import trava_tentativas as _trava
+                return True, _trava.\
+                    texto_licao_pin(), None
+            if _tipo_pri in ("kali_catalogo",
+                             "kali_instalar",
+                             "kali_negado",
+                             "defesa_area"):
+                import catalogo_kali as _kali_pri
+                if _tipo_pri == "kali_catalogo":
+                    return True, _kali_pri.\
+                        texto_catalogo(), None
+                if _tipo_pri == "kali_instalar":
+                    return True, _kali_pri.\
+                        plano_instalar(
+                            _pedido_pri.get(
+                                "ferramenta")), None
+                if _tipo_pri == "defesa_area":
+                    return True, _kali_pri.\
+                        texto_area(
+                            _pedido_pri.get(
+                                "area")), None
+                return True, (
+                    "Beleza, Senhor. Não instalo "
+                    "nada do catálogo agora."), None
+        try:
+            import conta_senha as _conta_pri
+            _pedido_conta = _conta_pri.reconhecer(
+                original)
+        except Exception:
+            _pedido_conta = None
+        if _pedido_conta:
+            # So orienta: e-mail+senha novos so no
+            # PC local mascarado, nunca por chat/
+            # Telegram.
+            return True, _conta_pri.texto_aviso(
+                _pedido_conta.get("servico"),
+                onde="Configurações > Google"), None
+        try:
+            import diagnostico_pc as _dpc_pri
+            _pedido_cam = _dpc_pri.reconhecer(
+                original)
+        except Exception:
+            _pedido_cam = None
+        if _pedido_cam and _pedido_cam.get(
+                "tipo") == "diagnostico_camera":
+            try:
+                import camera_diag as _cd_pri
+                return True, _cd_pri.\
+                    texto_diagnostico(), None
+            except Exception:
+                return True, (
+                    "Tropecei no diagnóstico da "
+                    "câmera, Senhor — mas é meu, "
+                    "sem cérebro e sem fingir "
+                    "causa. Tenta de novo."), None
+
+    # v7.10.5: parear a TV do quarto / codigo da
+    # TV e local deterministico, antes de tudo
+    # (a frase antiga dizia "sem codigo" e negava
+    # a reserva ADB que ele tem ativa na foto).
+    try:
+        import tv as _tv_parear_topo
+        _pedido_parear = \
+            _tv_parear_topo.reconhecer_parear_tv(
+                original)
+    except Exception:
+        _tv_parear_topo = None
+        _pedido_parear = None
+    if _pedido_parear:
+        if _pedido_parear.get("tipo") == \
+                "parear_tv_codigo":
+            return True, (
+                "Recebi o código, Senhor — pareando "
+                "sem ecoar nem guardar ele. Um "
+                "instante."), {
+                "tipo": "parear_tv_codigo",
+                "codigo": _pedido_parear["codigo"]}
+        return True, \
+            _tv_parear_topo.passos_pareamento_adb(), \
+            None
+
+    # v7.10.4 PRIORIDADE ABSOLUTA: lista de apps/
+    # instalados da TV e local deterministico,
+    # ANTES de instalar-completo do PC, casa, TV
+    # abrir app e cerebro ("lista completa de tudo
+    # que ta instalado na tv" era o PC). Negacao
+    # respeitada sem ler nada.
+    try:
+        import tv_apps as _tv_apps_topo
+        _pedido_lista_tv = \
+            _tv_apps_topo.reconhecer_apps_tv(original)
+    except Exception:
+        _tv_apps_topo = None
+        _pedido_lista_tv = None
+    if _pedido_lista_tv:
+        if _pedido_lista_tv.get("tipo") == \
+                "controle_mic":
+            return True, \
+                _tv_apps_topo.texto_controle_mic(), None
+        if _pedido_lista_tv.get("negado"):
+            return True, (
+                "Beleza, Senhor, não listo os apps "
+                "da TV. Não mexi em nada."), None
+        return True, (
+            "Lendo o inventário %s da TV, Senhor — "
+            "assistente da casa + reserva ADB no "
+            "quarto, um instante."
+            % ("completo"
+               if _pedido_lista_tv.get("completo")
+               else "de apps")), {
+            "tipo": "apps_tv",
+            "alvo": _pedido_lista_tv.get("alvo") or "",
+            "completo": bool(
+                _pedido_lista_tv.get("completo"))}
+
+    # v7.10.4: "abriu/funcionou" depois de comando
+    # aceito sem evidencia na TV: aceita a palavra
+    # do Senhor, aprende a rota e agradece curto.
+    # So com tentativa pendente real; solto, segue
+    # conversa. "nao abriu" limpa sem aprender.
+    try:
+        import aprendizado_ha_tv as _apr_topo
+        _confirmacao_tv = \
+            _apr_topo.reconhecer_confirmacao_usuario(
+                original)
+        _pendente_tv = _apr_topo.pendente() \
+            if _confirmacao_tv else None
+    except Exception:
+        _apr_topo = None
+        _confirmacao_tv = None
+        _pendente_tv = None
+    if _confirmacao_tv and _pendente_tv:
+        if _confirmacao_tv == "negou":
+            try:
+                _apr_topo.limpar_pendente()
+            except Exception:
+                pass
+            return True, (
+                "Entendi, Senhor, não abriu — não "
+                "aprendi rota nenhuma. Diz 'abre "
+                "%s na tv' que eu tento outro "
+                "caminho."
+                % (_pendente_tv.get("app")
+                   or "o app")), None
+        _pend, _frase = _apr_topo.confirmar_pendente()
+        if _pend:
+            return True, _frase, None
+
+    # Otimizar Windows (v7.8.8) CEDO, isolado:
+    # so abre a tela 19 (2 cliques la dentro
+    # executam); antes do otimizador do Linux
+    # e do instalador, sem cerebro. Negacao/
+    # como respondem sem abrir nada.
+    try:
+        import otimizacao_windows as _ow_topo
+        _ow_pedido = _ow_topo.reconhecer(original)
+    except Exception:
+        _ow_topo = None
+        _ow_pedido = None
+    if _ow_pedido:
+        if _ow_topo is None:
+            return True, (
+                "Tropecei na otimização do "
+                "Windows, Senhor. Não mexi "
+                "em nada."), None
+        try:
+            _ow_texto, _ow_acao = \
+                _ow_topo.executar(_ow_pedido)
+        except Exception:
+            return True, (
+                "Tropecei na otimização do "
+                "Windows, Senhor. Não mexi "
+                "em nada."), None
+        return True, _ow_texto, _ow_acao
+
+    # Instalar completo DESTE PC (v7.8.7, estagio 2)
+    # ANTES do instalador de outro PC: "instalar
+    # completo" mostra o que falta + tamanho e pede
+    # um sim so (precisa_confirmar; aprovado no
+    # Telegram nem cria a pendencia). Local, sem
+    # cerebro. Como/negacao respondem sem instalar.
+    try:
+        import instalacao_completa as _ic_topo
+        _ic_pedido = _ic_topo.reconhecer(original)
+    except Exception:
+        _ic_topo = None
+        _ic_pedido = None
+    if _ic_pedido:
+        if _ic_topo is None:
+            return True, (
+                "Tropecei no instalador completo, "
+                "Senhor. Não instalei nada."), None
+        try:
+            _ic_texto, _ic_acao = _ic_topo.executar(
+                _ic_pedido)
+        except Exception:
+            return True, (
+                "Tropecei no instalador completo, "
+                "Senhor. Não instalei nada."), None
+        return True, _ic_texto, _ic_acao
+
     # Instalador portatil (v7.7.3) CEDO, isolado: botoes
     # da Inicio + "instalar em outro pc"/"gera instalador"
     # (Linux) e "instalar no windows" geram pacote limpo
@@ -2708,19 +3252,45 @@ def _processar_comando_impl(texto, agora=None,
                 "Não mexi em nada."), None
         return True, _pv_texto, _pv_acao
 
-    # Estilo do grafo (v7.6.6): "grafo cerebro/rede/
-    # galaxia" troca na hora e persiste, local.
-    _m_estilo = re.fullmatch(
-        r"(?:grafo|memoria|estilo(?: do grafo)?)\s+"
-        r"(galaxia|rede|cerebro)", t.strip(" .!?"))
-    if _m_estilo:
-        _estilo = _m_estilo.group(1)
-        _rotulo = {"galaxia": "Galáxia", "rede": "Rede",
-                   "cerebro": "Cérebro"}[_estilo]
-        return True, ("Grafo em modo %s, Senhor. "
-                      "Guardado pra próxima vez."
-                      % _rotulo), {
-            "tipo": "grafo_estilo", "estilo": _estilo}
+    # Cerebro trocavel (v7.9.1) CEDO, isolado:
+    # troca/qual/vivos/abrir sem cerebro nenhum.
+    # 'muda o grafo pra cerebro' continua grafo:
+    # o reconhecedor exige motor/automatico, entao
+    # nao rouba o estilo. Contexto (janela) vem do
+    # entalho quando existe; sem janela, executar
+    # le o padrao e a acao aplica la.
+    try:
+        import cerebro_trocavel as _ct_topo
+        _ct_pedido = _ct_topo.reconhecer(original)
+    except Exception:
+        _ct_topo = None
+        _ct_pedido = None
+    if _ct_pedido:
+        if _ct_topo is None:
+            return True, (
+                "Tropecei no cérebro trocável, "
+                "Senhor. Não troquei nada."), None
+        try:
+            _janela_ct = (contexto or {}).get(
+                "janela") if isinstance(
+                    contexto, dict) else None
+            _ct_texto, _ct_acao = _ct_topo.executar(
+                _ct_pedido, janela=_janela_ct,
+                usado=getattr(
+                    _janela_ct, "_motor_ultimo_usado",
+                    None))
+        except Exception:
+            return True, (
+                "Tropecei no cérebro trocável, "
+                "Senhor. Não troquei nada."), None
+        return True, _ct_texto, _ct_acao
+
+    # Estilo do grafo (v7.8.9, com Vortice): local
+    # CEDO, sem cerebro; negacao/como respondem sem
+    # trocar e conversa comum nao e roubada.
+    _grafo_cmd = _comando_grafo_estilo(original, t)
+    if _grafo_cmd:
+        return _grafo_cmd
 
     # Video ao vivo em trechos (v7.4.9) ANTES da foto:
     # "para o video" nao pode cair em outro fluxo, e
@@ -3506,7 +4076,7 @@ def _processar_comando_impl(texto, agora=None,
             import correio as _correio
             if not _recado.strip():
                 return True, (
-                    "Mando sim, Carlos — mas manda o quê? Diz "
+                    "Mando sim, Senhor — mas manda o quê? Diz "
                     "o recado que eu escrevo pra Muse na "
                     "hora."), None
             _resultado = _correio.enviar_recado(
@@ -3516,7 +4086,7 @@ def _processar_comando_impl(texto, agora=None,
         except Exception:
             return True, (
                 "Tentei mandar seu recado pra Muse e algo "
-                "tropeçou aqui dentro, Carlos — não juro que "
+                "tropeçou aqui dentro, Senhor — não juro que "
                 "mandei. Tenta de novo."), None
 
     # Senha no chat nunca (v6.9.2) e atualizar o PC
@@ -3599,7 +4169,7 @@ def _processar_comando_impl(texto, agora=None,
                 pedido_cor["cor"])
             if not gravada:
                 return True, (
-                    "Não consegui salvar a cor, Carlos. "
+                    "Não consegui salvar a cor, Senhor. "
                     "Tenta em Configurações > "
                     "Personalizar."), None
             cadastrada = None
@@ -3617,23 +4187,29 @@ def _processar_comando_impl(texto, agora=None,
             ligado = bool(pedido_cor["ligado"])
             if not _tema_cor.salvar_yasmin_rosa(ligado):
                 return True, (
-                    "Não consegui salvar, Carlos. Tenta "
+                    "Não consegui salvar, Senhor. Tenta "
                     "em Configurações > Personalizar."
                     ), None
             return True, (
-                "Rosa da Yasmin ligado, Carlos. Só "
+                "Rosa da Yasmin ligado, Senhor. Só "
                 "com certeza alta dela."
                 if ligado else
-                "Rosa da Yasmin desligado, Carlos. "
+                "Rosa da Yasmin desligado, Senhor. "
                 "Fico na sua cor."), {
                 "tipo": "yasmin_rosa",
                 "ligado": ligado}
         if pedido_cor["tipo"] == "status":
             cor_atual = _tema_cor.cor_escolhida()
             return True, (
-                "Sua cor é %s, Carlos."
+                "Sua cor é %s, Senhor."
                 % _tema_cor.tons(cor_atual)["nome"].lower(
                 )), None
+    # v7.10.2: casa/HA/Bluetooth/erros ANTES do
+    # PC, sempre (bug real do apt no lugar do HA).
+    resultado_casa_v7102 = _comando_casa_v7102(
+        original)
+    if resultado_casa_v7102 is not None:
+        return resultado_casa_v7102
     resultado_atualizacao = _comando_atualizacao_pc(
         original)
     if resultado_atualizacao is not None:
@@ -3666,6 +4242,22 @@ def _processar_comando_impl(texto, agora=None,
     # Telegram dele e posta no correio pra Muse.
     # "print" solto e "print da conversa" nao entram
     # (print_tela.reconhecer_print, ancorado).
+    # Print de todas as abas (v7.11.5): local do
+    # dono, antes do print comum.
+    try:
+        import print_abas as _print_abas
+        pedido_abas = _print_abas.reconhecer(original)
+    except Exception:
+        pedido_abas = None
+    if pedido_abas:
+        return True, (
+            "Vou passar por todas as minhas abas "
+            "tirando print, Senhor — modo clique "
+            "temporário pra pílula não fechar no "
+            "meio, segredos mascarados, e no fim "
+            "volto ao seu modo e posto o pacote no "
+            "correio pra Muse."), {
+            "tipo": "print_abas"}
     try:
         import print_tela as _print_tela
         pedido_print = _print_tela.reconhecer_print(
@@ -3673,12 +4265,112 @@ def _processar_comando_impl(texto, agora=None,
     except Exception:
         pedido_print = None
     if pedido_print:
-        return True, (
-            "Capturando o print da tela %s, Senhor."
-            % ("da TV" if pedido_print["alvo"] == "tv"
-               else "do PC")), {
+        mostrar_print = pedido_print.get("mostrar") or ""
+        if mostrar_print == "pilula":
+            frase_print = ("Abrindo a pílula e "
+                           "capturando o print, Senhor.")
+        elif mostrar_print == "painel":
+            frase_print = ("Abrindo o painel Início e "
+                           "capturando o print, Senhor.")
+        else:
+            frase_print = (
+                "Capturando o print da tela %s, Senhor."
+                % ("da TV"
+                   if pedido_print["alvo"] == "tv"
+                   else "do PC"))
+        return True, frase_print, {
             "tipo": "print_tela",
-            "alvo": pedido_print["alvo"]}
+            "alvo": pedido_print["alvo"],
+            "mostrar": mostrar_print}
+    # Rota local da casa (v7.9.8, prioridade
+    # absoluta): aprender/inventario/conectar/
+    # diagnostico do assistente da casa NUNCA abre
+    # app de TV nem cai no cerebro. 'conecta no
+    # home assist' era o app "Conecta" na TV.
+    # So abre app na TV pedido explicito de TV/app
+    # ('abre o youtube na tv', 'abre o conecta na
+    # tv'), que casa_rota devolve None.
+    # v7.10.1: rede Wi-Fi/cabo dele antes do
+    # Roku/casa/TV (inventario leve mDNS/SSDP+ARP,
+    # conhecido x novo, conectar legitimo via HA
+    # so com sim). v7.10.7: Roku despausado — a
+    # rede nao intercepta Roku/tv da sala, quem
+    # manda e o casa_roku logo abaixo.
+    try:
+        import rede_inventario as _rede_cmd
+        _pedido_rede = _rede_cmd.reconhecer(original)
+    except Exception:
+        _pedido_rede = None
+    if _pedido_rede:
+        if _pedido_rede.get("negado"):
+            return True, ("Beleza, Senhor. Não mexo "
+                          "nisso."), None
+        _frase_rede = {
+            "rede_inventario": "Procurando na sua "
+                               "rede, Senhor — só o "
+                               "anunciado, um instante.",
+            "rede_novos": "Conferindo aparelho novo "
+                          "na rede, Senhor — um "
+                          "instante.",
+            "rede_conectar": "Olhando esse aparelho "
+                             "na rede, Senhor — um "
+                             "instante.",
+            "rede_guia": "Olhando esse aparelho na "
+                         "rede, Senhor — um instante.",
+            "rede_conhecido": "Marcando conhecido, "
+                              "Senhor — um instante.",
+            "rede_estado": "Conferindo na rede, "
+                           "Senhor — um instante.",
+        }.get(_pedido_rede.get("acao"),
+              "Olhando sua rede, Senhor — um instante.")
+        return True, _frase_rede, {
+            "tipo": "casa_rota_pagina",
+            "pedido": _pedido_rede,
+            "manter_tela": True}
+    # v7.9.9: Roku da sala antes da rota da casa
+    # e da TV ('conecta o roku no home assist').
+    try:
+        import casa_roku as _roku_cmd
+        _pedido_roku = _roku_cmd.reconhecer(original)
+    except Exception:
+        _pedido_roku = None
+    if _pedido_roku:
+        if _pedido_roku.get("negado"):
+            return True, ("Beleza, Senhor. Não mexo "
+                          "nisso."), None
+        return True, ("Olhando o Roku da sala, "
+                      "Senhor — um instante."), {
+            "tipo": "casa_rota_pagina",
+            "pedido": _pedido_roku,
+            "manter_tela": True}
+    try:
+        import casa_rota as _rota_casa
+        _pedido_rota = _rota_casa.reconhecer(original)
+    except Exception:
+        _pedido_rota = None
+    if _pedido_rota:
+        if _pedido_rota.get("negado"):
+            return True, ("Beleza, Senhor. Não mexo "
+                          "nisso."), None
+        _frase_rota = {
+            "aprender_casa": "Aprendendo a casa, "
+                             "Senhor — um instante.",
+            "inventario": "Lendo o inventário da "
+                          "casa, Senhor — um "
+                          "instante.",
+            "conectar_casa": "Conectando no "
+                             "assistente da casa, "
+                             "Senhor — um instante.",
+            "diagnostico_casa": "Diagnosticando o "
+                                "assistente da "
+                                "casa, Senhor — um "
+                                "instante.",
+        }.get(_pedido_rota.get("acao"),
+              "Olhando a casa, Senhor — um instante.")
+        return True, _frase_rota, {
+            "tipo": "casa_rota_pagina",
+            "pedido": _pedido_rota,
+            "manter_tela": True}
     # App na TV (v7.5.5, destino ampliado v7.7.1):
     # "abre o youtube na tv", "home assist abre o
     # youtube" e "pede pro assistente da casa abrir
@@ -3703,11 +4395,18 @@ def _processar_comando_impl(texto, agora=None,
     if pedido_apps:
         if pedido_apps["tipo"] == "controle_mic":
             return True, _tv_apps.texto_controle_mic(), None
+        if pedido_apps.get("negado"):
+            return True, (
+                "Beleza, Senhor, não listo os apps "
+                "da TV."), None
         return True, (
-            "Lendo os apps que o assistente da "
-            "casa anuncia, Senhor."), {
+            "Lendo o inventário da TV, Senhor — "
+            "assistente da casa + reserva ADB no "
+            "quarto."), {
             "tipo": "apps_tv",
-            "alvo": pedido_apps.get("alvo") or ""}
+            "alvo": pedido_apps.get("alvo") or "",
+            "completo": bool(
+                pedido_apps.get("completo"))}
     try:
         import tv as _tv_app
         pedido_app_tv = _tv_app.reconhecer_abrir_app_tv(
@@ -3716,8 +4415,14 @@ def _processar_comando_impl(texto, agora=None,
         pedido_app_tv = None
     if pedido_app_tv:
         return True, (
-            "Abrindo %s na TV pelo assistente da "
-            "casa, Senhor." % pedido_app_tv["nome"]), {
+            "Abrindo %s na TV%s, Senhor — caminho "
+            "anunciado do assistente da casa "
+            "primeiro, conferindo o efeito."
+            % (pedido_app_tv["nome"],
+               " do quarto" if pedido_app_tv.get(
+                   "alvo") == "quarto"
+               else " da sala" if pedido_app_tv.get(
+                   "alvo") == "sala" else "")), {
             "tipo": "abrir_app_tv",
             "app": pedido_app_tv["app"],
             "nome": pedido_app_tv["nome"],
@@ -3826,7 +4531,7 @@ def _processar_comando_impl(texto, agora=None,
             if gestao["tipo"] == "criar_na_tela":
                 return True, (
                     "Abri Configuracoes -> Rotinas pra "
-                    "voce, Carlos — la voce escolhe as "
+                    "voce, Senhor — la voce escolhe as "
                     "acoes por botoes e ve o catalogo "
                     "seguro. Depois e so dizer a "
                     "frase-gatilho aqui."), {
@@ -3842,7 +4547,7 @@ def _processar_comando_impl(texto, agora=None,
         rotina = _rg.reconhecer(original)
         if rotina:
             return True, (
-                "Rotina '%s' disparada, Carlos — executando "
+                "Rotina '%s' disparada, Senhor — executando "
                 "na ordem." % rotina["nome"]), {
                     "tipo": "rotina_gatilho",
                     "rotina": rotina}
@@ -3857,6 +4562,62 @@ def _processar_comando_impl(texto, agora=None,
                 "pedido": pedido_discreto["tipo"]}
     except Exception:
         pass
+    # v7.11.2: diagnostico/otimiza/desfaz do PC sao
+    # comandos LOCAIS deterministicos antes do cerebro:
+    # funcionam com Groq rejeitado/sem cerebro (erro
+    # real 10:03-10:05: 'diagnostico do pc' caiu no
+    # cerebro morto). Otimizar so com sim dele.
+    try:
+        import diagnostico_pc as _diag_pc
+        pedido_pc = _diag_pc.reconhecer(original)
+        if pedido_pc:
+            if pedido_pc["tipo"] == "pc_negado":
+                return True, ("Não mexi em nada do PC, "
+                              "Senhor — como o senhor "
+                              "mandou."), None
+            if pedido_pc["tipo"] == \
+                    "diagnostico_camera":
+                import camera_diag as _cd_cmd
+                return True, _cd_cmd.\
+                    texto_diagnostico(), None
+            if pedido_pc["tipo"] == "diagnostico_pc":
+                return True, _diag_pc.texto_diagnostico(), \
+                    None
+            if pedido_pc["tipo"] in (
+                    "instalar_zram", "remover_zram"):
+                # v7.11.5 erro real: zram caia no
+                # default otimizar abaixo (loop).
+                import zram_pc as _zram_cmd
+                return True, _zram_cmd.plano_texto(
+                    pedido_pc["tipo"]), {
+                    "tipo": pedido_pc["tipo"],
+                    "precisa_confirmar": True}
+            if pedido_pc["tipo"] == "status_zram":
+                import zram_pc as _zram_cmd
+                return True, _zram_cmd.texto_status(), \
+                    None
+            if pedido_pc["tipo"] == \
+                    "desfazer_otimizacao":
+                return True, ("Desfazendo a otimização "
+                              "leve, Senhor — ajustes e "
+                              "quarentena de volta."), {
+                    "tipo": "desfazer_otimizacao"}
+            return True, _diag_pc.plano_texto(), {
+                "tipo": "otimizar_pc_leve",
+                "precisa_confirmar": True}
+    except Exception:
+        # Mesmo tropecando, comando de PC conhecido
+        # nunca cai no cerebro: confessa local.
+        try:
+            import diagnostico_pc as _diag_pc2
+            if _diag_pc2.reconhecer(original):
+                return True, ("Tropecei no diagnóstico "
+                              "local, Senhor — mas é "
+                              "comando meu, sem cérebro. "
+                              "Tenta de novo daqui a "
+                              "pouco."), None
+        except Exception:
+            pass
     try:
         import saude_pc as _saude
         if _saude.reconhecer(original):
@@ -3928,21 +4689,54 @@ def _processar_comando_impl(texto, agora=None,
                     "tipo": "conectar_casa_ha",
                     "rotulo": _rotulo_casa,
                     "manter_tela": True}
+            elif pedido_casa["tipo"] in (
+                    "mostrar_botao_reiniciar",
+                    "perguntar_reiniciar"):
+                # v7.9.6: procurar/mostrar o botao
+                # NUNCA arma confirmacao; casa
+                # ambiguo pergunta HA x host.
+                if pedido_casa["tipo"] == \
+                        "perguntar_reiniciar":
+                    return True, (
+                        "Reiniciar a casa é o "
+                        "completo sempre, Senhor; "
+                        "só o Home Assistant é "
+                        "'reinício rápido'. Não "
+                        "armei nada."), None
+                try:
+                    import casa_pagina as _cp_botao
+                    return True, _cp_botao.\
+                        _texto_mostrar_botao(
+                            pedido_casa.get("alvo")
+                            or "ha"), None
+                except Exception:
+                    return True, (
+                        "Fica em Configurações → "
+                        "Sistema → Reiniciar, Senhor. "
+                        "Não reiniciei nem armei "
+                        "nada."), None
+            elif pedido_casa["tipo"] == \
+                    "tipos_reinicios_casa":
+                # v7.13.4: explica os tipos, nao
+                # arma confirmacao nenhuma.
+                return True, _casa.\
+                    texto_tipos_reinicios_casa(), None
             elif pedido_casa["tipo"] == "reiniciar_ha":
-                # v7.3.7: so com o "sim" dele. Sem
-                # confirmacao, nenhuma chamada ao HA.
-                _rotulo_rein = pedido_casa.get(
-                    "rotulo") or "Casa"
-                return True, (
-                    "Reiniciar o assistente da casa, "
-                    "Senhor? Diz 'sim' que eu "
-                    "reinicio e confiro a volta."
-                    if _rotulo_rein
-                    == "assistente da casa"
-                    else "Reiniciar o Home Assistant, "
-                    "Senhor? Diz 'sim' que eu "
-                    "reinicio e confiro a volta."), {
+                # v7.3.7+v7.13.4: so com o "sim"
+                # separado dele; HA x host completo
+                # x desligar distinguidos. Sem
+                # confirmacao, nenhuma chamada.
+                _alvo_rein = pedido_casa.get(
+                    "alvo") or "ha"
+                if _alvo_rein not in (
+                        "ha", "host",
+                        "desligar_host"):
+                    _alvo_rein = "ha"
+                return True, _casa.\
+                    texto_confirmacao_reiniciar(
+                        pedido_casa), {
                     "tipo": "reiniciar_ha",
+                    "alvo": _alvo_rein,
                     "precisa_confirmar": True}
             elif pedido_casa["tipo"] == \
                     "descoberta_propria" and \
@@ -3974,6 +4768,22 @@ def _processar_comando_impl(texto, agora=None,
                     "precisa_confirmar": True}
             elif pedido_casa["tipo"] == "cena_cheguei":
                 return True, "", {"tipo": "cena_cheguei"}
+            elif pedido_casa["tipo"] == \
+                    "terminal_casa":
+                return True, _casa.\
+                    texto_ack_terminal_casa(
+                        pedido_casa.get("acao")), {
+                    "tipo": "terminal_casa",
+                    "pedido": pedido_casa}
+            elif pedido_casa["tipo"] == "olhos_casa":
+                # v7.13.8 (bug 18:42): ack imediato na
+                # Conversa tambem; o relatorio final
+                # vem da thread da casa.
+                return True, _casa.\
+                    texto_ack_olhos_casa(
+                        pedido_casa.get("acao")), {
+                    "tipo": "olhos_casa",
+                    "pedido": pedido_casa}
             else:
                 return True, "", {
                     "tipo": pedido_casa["tipo"],
@@ -4023,7 +4833,7 @@ def _processar_comando_impl(texto, agora=None,
         pedido_criacao = _criacoes.reconhecer(original)
         if pedido_criacao:
             return True, (
-                "Deixa comigo, Carlos — vou gerar %s e "
+                "Deixa comigo, Senhor — vou gerar %s e "
                 "guardar em ~/Ultron-criacoes. Nao executo "
                 "nada sem seu sim." % (
                     "a pagina" if pedido_criacao["tipo"]
@@ -4074,7 +4884,7 @@ def _processar_comando_impl(texto, agora=None,
         if pergunta:
             return True, (
                 "Deixa eu procurar nos jornais que "
-                "catalogo, Carlos — um instante."), {
+                "catalogo, Senhor — um instante."), {
                     "tipo": "pesquisar_noticia",
                     "consulta": pergunta["consulta"],
                     "rotulo": pergunta["rotulo"]}
@@ -4087,7 +4897,7 @@ def _processar_comando_impl(texto, agora=None,
         if viagem:
             return True, (
                 "Conferindo a previsão e o trajeto pra "
-                "você, Carlos — um instante."), {
+                "você, Senhor — um instante."), {
                     "tipo": "previsao_viagem",
                     "data": viagem["data"],
                     "destino": viagem["destino"]}
@@ -4101,7 +4911,7 @@ def _processar_comando_impl(texto, agora=None,
             texto_gosto = _let_gosto.texto_gosto_aprendido()
             return True, (texto_gosto or (
                 "Ainda estou aprendendo seu gosto de "
-                "notícia, Carlos — clica, lê e abre "
+                "notícia, Senhor — clica, lê e abre "
                 "matérias comigo n'O Jornal do Dia que "
                 "eu vou notando o que você procura e "
                 "destaco mais disso, sem esconder o "
@@ -4120,7 +4930,7 @@ def _processar_comando_impl(texto, agora=None,
         import tv as _tv2
         if _tv2.reconhecer_aceite_tv(original):
             return True, (
-                "Boa, Carlos — retomando pelo caminho "
+                "Boa, Senhor — retomando pelo caminho "
                 "oficial agora que você aceitou na tela "
                 "dela."), {"tipo": "retomar_tv"}
         if "pareamento" in t and "tv" in t and any(
@@ -4191,7 +5001,7 @@ def _processar_comando_impl(texto, agora=None,
         import reflexao as _reflexao
         if _reflexao.eh_pedido_reflexao(original):
             return (True,
-                    "Com prazer, Carlos. Vou rever meu Diário "
+                    "Com prazer, Senhor. Vou rever meu Diário "
                     "e nossas conversas de hoje com calma — "
                     "onde falhei, o que podia ser mais rápido "
                     "e o que aprendi. Já volto com as "
@@ -4229,7 +5039,7 @@ def _processar_comando_impl(texto, agora=None,
         if _autoevolucao.eh_pedido_autoevolucao(original) \
                 and "autoevolu" not in t:
             return (True,
-                    "Deixa eu pensar em como melhorar, Carlos — "
+                    "Deixa eu pensar em como melhorar, Senhor — "
                     "revisando meu Diário, memória, cérebros, PC "
                     "e desempenho. Já volto com 3 ideias.",
                     {"tipo": "autoevolucao"})
@@ -4265,6 +5075,14 @@ def _processar_comando_impl(texto, agora=None,
                     None)
     except Exception:
         pass
+
+    # Desligar o Ultron (v7.10.8): 'desliga' solto e
+    # ele mesmo com sim — antes do fluxo antigo que
+    # lia 'desliga' como desligar o PC em 30 min.
+    # Luz/TV/PC/dorme nao entram (ver funcao).
+    resultado_desligar = _comando_desligar_ultron(t)
+    if resultado_desligar is not None:
+        return resultado_desligar
 
     resultado_reiniciar = _comando_reiniciar(t)
     if resultado_reiniciar is not None:
@@ -4350,7 +5168,7 @@ def _processar_comando_impl(texto, agora=None,
     if _comando_tela:
         if _comando_tela.get("tipo") == "olhar_tela":
             return (True,
-                    "Deixa eu olhar, Carlos — um instante.",
+                    "Deixa eu olhar, Senhor — um instante.",
                     {"tipo": "olhar_tela"})
         if _comando_tela.get("tipo") == "aceite_clipboard":
             try:
@@ -4368,7 +5186,7 @@ def _processar_comando_impl(texto, agora=None,
                                     _comando_tela["acao"]),
                                 None)
                     return (True,
-                            "Com prazer, Carlos — ja cuido "
+                            "Com prazer, Senhor — ja cuido "
                             "do texto que voce copiou.",
                             {"tipo": "clipboard_uso",
                              "acao": _comando_tela["acao"]})
@@ -4497,7 +5315,7 @@ def _processar_comando_impl(texto, agora=None,
     if m and "tarefa" in t:
         item = _criar_item_chat("Tarefa", m.group(1))
         if item:
-            return True, f"Tarefa criada, Carlos: {item['texto']}.", None
+            return True, f"Tarefa criada, Senhor: {item['texto']}.", None
         return True, ("Não criei a tarefa — me diz o texto dela, "
                       "tipo: cria uma tarefa comprar ração."), None
 
@@ -4511,7 +5329,7 @@ def _processar_comando_impl(texto, agora=None,
     if m and ("anota" in t or "nota" in t):
         item = _criar_item_chat("Nota", m.group(1))
         if item:
-            return True, f"Anotado, Carlos: {item['texto']}.", None
+            return True, f"Anotado, Senhor: {item['texto']}.", None
         return True, ("Não anotei — me diz o texto, tipo: "
                       "anota que o portão tá rangendo."), None
 
@@ -4521,7 +5339,7 @@ def _processar_comando_impl(texto, agora=None,
         itens = _itens_chat(tipo)
         rotulo = "tarefas pendentes" if tipo == "Tarefa" else "notas"
         if not itens:
-            return True, f"Você não tem {rotulo}, Carlos.", None
+            return True, f"Você não tem {rotulo}, Senhor.", None
         linhas = [f"• {i.get('texto', '')}" for i in itens[:6]]
         resto = len(itens) - 6
         if resto > 0:
@@ -4588,7 +5406,7 @@ def _processar_comando_impl(texto, agora=None,
         # Sem hora: guarda o lembrete mesmo assim (sem data).
         item = _criar_item_chat("Lembrete", m.group(1))
         if item:
-            return True, (f"Lembrete guardado, Carlos: {item['texto']}. "
+            return True, (f"Lembrete guardado, Senhor: {item['texto']}. "
                           "Se quiser com hora, fala: me lembra de "
                           "isso às 15h."), None
 
@@ -4648,7 +5466,10 @@ def _processar_comando_impl(texto, agora=None,
 
     if ("desliga" in t or "desligar" in t) and not \
             re.search(r"\b(luz|luzes|lampada|tv|som|"
-                      r"musica|radio|ventilador|ar)\b", t):
+                      r"musica|radio|ventilador|ar|"
+                      r"gravacao|webcam|camera|vigia|"
+                      r"video|voz|olhos|papel|roku|"
+                      r"casa|ultron)\b", t):
         # So PC/voce/sem alvo: "desliga as luzes" e da
         # casa (casa_ha), nunca desligar o PC (v7.5.2).
         qtd = _quantidade_e_unidade(t)

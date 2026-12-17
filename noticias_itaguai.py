@@ -188,7 +188,7 @@ def adicionar_fonte(perfil, pasta_dados=None):
                        "ponto e underline, tipo "
                        "@itaguainewsoficial.")
     if nome in carregar_fontes(pasta_dados):
-        return False, ("@%s já tá na lista, Carlos."
+        return False, ("@%s já tá na lista, Senhor."
                        % nome)
     dados = _dados_fontes(pasta_dados)
     dados["personalizadas"].append({"id": nome})
@@ -516,7 +516,7 @@ def manchetes_locais(pasta_correio=None, pasta_dados=None):
 
 def texto_sem_manchete():
     return ("Seção Itaguaí: ainda não tenho manchete "
-            "local guardada, Carlos — não invento "
+            "local guardada, Senhor — não invento "
             "notícia da cidade. Aperta Olhar perfis "
             "públicos que eu olho direto (sem login, "
             "só a seu pedido), ou a Muse deixa no "
@@ -551,7 +551,7 @@ def pode_abrir_publica(fonte_id, agora=None,
         delta = INTERVALO_ABRIR_S + 1
     if delta < INTERVALO_ABRIR_S:
         return False, fonte["url"], (
-            "já abri essa página há pouco, Carlos — "
+            "já abri essa página há pouco, Senhor — "
             "frequência educada, sem martelar o site; "
             "usa as manchetes do correio/cache")
     aberturas[fonte_id] = agora.isoformat(
@@ -609,7 +609,7 @@ def texto_briefing_itaguai(manchetes=None,
 def _baixar_publico(url, timeout=10):
     """(status, texto). Sem cookie, sem login."""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Ultron/7.2.6 (leitura publica, "
+        "User-Agent": "Ultron/7.10.5 (leitura publica, "
                       "a pedido do dono)",
         "Accept-Language": "pt-BR,pt;q=0.9"})
     try:

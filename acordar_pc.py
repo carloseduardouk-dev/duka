@@ -517,7 +517,7 @@ def texto_estado(estado=None, home=None, env=None,
     estado = estado or estado_autostart(home, env, pasta)
     if estado["correto"]:
         return (
-            "Acordo sim, Carlos — conferi agora no disco: "
+            "Acordo sim, Senhor — conferi agora no disco: "
             "minha entrada de autostart esta certinha "
             "(%s, atraso de %ds pra tela ficar pronta e "
             "eu ainda espero a sessao grafica antes de "
@@ -528,7 +528,7 @@ def texto_estado(estado=None, home=None, env=None,
             % (estado["caminho"], int(estado["delay"] or 0)))
     if not preferencia_ligada(pasta):
         return (
-            "Hoje nao, Carlos — o \"acordar com o PC\" "
+            "Hoje nao, Senhor — o \"acordar com o PC\" "
             "esta desligado porque voce desligou (eu "
             "respeito e nao recrio sozinho). Quer que eu "
             "ligue? Diz \"liga o acordar com o pc\" ou "
@@ -536,7 +536,7 @@ def texto_estado(estado=None, home=None, env=None,
     problemas = "; ".join(estado["problemas"]) or \
         "algo esta fora do lugar"
     return (
-        "Era pra acordar, Carlos, mas conferi agora e "
+        "Era pra acordar, Senhor, mas conferi agora e "
         "achei problema: %s. Eu mesmo reparo isso na "
         "proxima abertura — ou diz \"liga o acordar com "
         "o pc\" que eu arrumo e confiro na hora."
@@ -563,7 +563,7 @@ def executar_comando_acordar(pedido, home=None, env=None,
                 "Entrada de autostart gravada e conferida "
                 "relendo o arquivo.", pasta=pasta)
             return (
-                "Ligado e conferido, Carlos: gravei minha "
+                "Ligado e conferido, Senhor: gravei minha "
                 "entrada em %s (atraso de %ds) e reli do "
                 "disco pra confirmar. No proximo boot eu "
                 "acordo sozinho na pilula."
@@ -579,12 +579,12 @@ def executar_comando_acordar(pedido, home=None, env=None,
                 "Entrada de autostart removida a pedido; "
                 "nao recrio sozinho.", pasta=pasta)
             return (
-                "Desligado, Carlos: removi minha entrada "
+                "Desligado, Senhor: removi minha entrada "
                 "de autostart e conferi que sumiu. Nao "
                 "recrio sozinho — quando quiser de volta, "
                 "diz \"liga o acordar com o pc\".")
         return (
-            "Tentei %s o acordar com o PC, Carlos, mas "
+            "Tentei %s o acordar com o PC, Senhor, mas "
             "nao consegui confirmar no disco (%s). Nao "
             "vou fingir que deu certo — me manda um "
             "print se repetir."

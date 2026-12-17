@@ -262,7 +262,7 @@ class SecaoSensores(QWidget):
                                  escolhido["limite_min"]))
         except Exception:
             self.lbl_estado.setText(
-                "Tropecei lendo os sensores, Carlos — a Casa "
+                "Tropecei lendo os sensores, Senhor — a Casa "
                 "continua de pé. Me manda um print.")
 
     def _selecionar(self, sid):
@@ -288,11 +288,11 @@ class SecaoSensores(QWidget):
         definicao = self._definicao_selecionada()
         if not nome or definicao is None:
             self.lbl_status.setText(
-                "Escreve o nome novo e aperta Renomear, Carlos.")
+                "Escreve o nome novo e aperta Renomear, Senhor.")
             return
         definicao["nome"] = nome[:40]
         self.input_nome.clear()
-        self._salvar_cfg("Sensor renomeado pra '%s', Carlos."
+        self._salvar_cfg("Sensor renomeado pra '%s', Senhor."
                          % definicao["nome"])
 
     def _alternar_critico(self):
@@ -318,7 +318,7 @@ class SecaoSensores(QWidget):
         definicao["limite_min"] = max(1, min(240, atual + delta))
         self._salvar_cfg(
             "Se %s ficar aberto além de %d min, repito o "
-            "aviso, Carlos." % (definicao["nome"].lower(),
+            "aviso, Senhor." % (definicao["nome"].lower(),
                                 definicao["limite_min"]))
 
     def _silenciar(self):
@@ -456,13 +456,13 @@ class SecaoSensores(QWidget):
         servico = self._servico()
         if cfg["ligado"]:
             ok = servico.reiniciar()
-            texto = ("Ouvindo os sensores na porta %s, Carlos."
+            texto = ("Ouvindo os sensores na porta %s, Senhor."
                      % cfg.get("porta")) if ok else (
                 "Não consegui ouvir: %s." % servico.erro)
         else:
             servico.parar()
             servico.recarregar_config()
-            texto = ("Parei de ouvir os sensores, Carlos — "
+            texto = ("Parei de ouvir os sensores, Senhor — "
                      "nenhum aviso sai até religar aqui.")
         self.lbl_status.setText(texto)
         self._atualizar_lista()
@@ -488,7 +488,7 @@ class SecaoSensores(QWidget):
         cfg = self._cfg()
         cfg["silencio_ligado"] = not cfg.get("silencio_ligado")
         self._salvar_cfg(
-            "Silêncio %s, Carlos." % (
+            "Silêncio %s, Senhor." % (
                 "ligado das %dh às %dh" % (
                     int(cfg.get("silencio_inicio") or 22),
                     int(cfg.get("silencio_fim") or 7))
@@ -498,7 +498,7 @@ class SecaoSensores(QWidget):
         cfg = self._cfg()
         cfg[chave] = (int(cfg.get(chave) or 0) + 1) % 24
         self._salvar_cfg(
-            "Silêncio das %dh às %dh, Carlos (crítico fura)."
+            "Silêncio das %dh às %dh, Senhor (crítico fura)."
             % (int(cfg.get("silencio_inicio") or 22),
                int(cfg.get("silencio_fim") or 7)))
 
@@ -523,7 +523,7 @@ class SecaoSensores(QWidget):
         self.input_token.selectAll()
         self.btn_mostrar_token.setText("Ocultar")
         self.lbl_status.setText(
-            "Token à mostra só aqui, Carlos — copia pro "
+            "Token à mostra só aqui, Senhor — copia pro "
             "config.h do ESP32 e aperta Ocultar. Nunca no chat.")
 
     def _regenerar(self):
@@ -539,7 +539,7 @@ class SecaoSensores(QWidget):
         sensores_casa.regenerar_token()
         self._esconder_token()
         self.lbl_status.setText(
-            "Token novo gerado e guardado só aqui, Carlos — "
+            "Token novo gerado e guardado só aqui, Senhor — "
             "o velho não vale mais. Atualiza o config.h de "
             "cada ESP32.")
         self._pintar_ajustes()
@@ -548,7 +548,7 @@ class SecaoSensores(QWidget):
         cfg = self._cfg()
         cfg["publicar_ha"] = not cfg.get("publicar_ha")
         self._salvar_cfg(
-            "Publicar no Home Assistant: %s, Carlos." % (
+            "Publicar no Home Assistant: %s, Senhor." % (
                 "ligado (só se ele estiver configurado)"
                 if cfg["publicar_ha"] else "desligado"))
 

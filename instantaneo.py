@@ -420,9 +420,9 @@ def _executar_brilho(acao):
         nivel = max(10, min(100, nivel))
     ok, conferido, tentativas = _aplicar_brilho(nivel)
     if ok:
-        return ("Pronto, Carlos: brilho em %d%% — conferi "
+        return ("Pronto, Senhor: brilho em %d%% — conferi "
                 "lendo de volta." % conferido)
-    return ("Tentei ajustar o brilho pra %d%%, Carlos, mas "
+    return ("Tentei ajustar o brilho pra %d%%, Senhor, mas "
             "não consegui conferir: %s. Não vou dizer que "
             "foi sem ter ido."
             % (nivel, "; ".join(tentativas) or "sem resposta"))

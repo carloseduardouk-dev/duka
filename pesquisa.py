@@ -77,7 +77,7 @@ def _sem_acento(texto):
 
 def _baixar(url, timeout=6, limite=1_500_000):
     req = urllib.request.Request(
-        url, headers={"User-Agent": "Ultron/7.1.3 "
+        url, headers={"User-Agent": "Ultron/7.10.5 "
                       "(pesquisa do Carlos)"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read(limite)
@@ -250,13 +250,13 @@ def pesquisar_noticias(consulta, baixador=None,
 def texto_resposta_noticias(rotulo, resultados):
     if not resultados:
         return ("Procurei nos jornais que catalogo e "
-                "numa busca rápida, Carlos, mas não "
+                "numa busca rápida, Senhor, mas não "
                 "achei notícia recente (últimos %d "
                 "dias) sobre %s. Não vou inventar — "
                 "se quiser, tento de novo mais tarde "
                 "ou você me diz outro termo."
                 % (RECENTE_DIAS, rotulo))
-    linhas = ["Achei notícia recente sobre %s, Carlos:"
+    linhas = ["Achei notícia recente sobre %s, Senhor:"
               % rotulo]
     for m in resultados:
         quando = _data_manchete(m)
@@ -425,17 +425,17 @@ def texto_previsao_viagem(destino, data_iso,
     try:
         alvo = date.fromisoformat(data_iso)
     except Exception:
-        return ("Não entendi a data, Carlos — me diz "
+        return ("Não entendi a data, Senhor — me diz "
                 "o dia certinho que eu confiro.")
     cidade = destino.get("cidade") or destino.get("rotulo")
     rotulo = destino.get("rotulo") or cidade
     dias = (alvo - hoje).days
     if dias < 0:
-        return ("Esse dia já passou, Carlos (%s) — me "
+        return ("Esse dia já passou, Senhor (%s) — me "
                 "diz a data da viagem que eu confiro a "
                 "previsão." % alvo.strftime("%d/%m"))
     if dias > 15:
-        return ("Pra %s ainda faltam %d dias, Carlos — "
+        return ("Pra %s ainda faltam %d dias, Senhor — "
                 "a previsão confiável do Open-Meteo vai "
                 "até 16 dias. Perto da data eu confiro "
                 "com número de verdade, sem chutar."
@@ -445,7 +445,7 @@ def texto_previsao_viagem(destino, data_iso,
     except Exception:
         lugar = None
     if not lugar:
-        return ("Não achei %s no mapa agora, Carlos "
+        return ("Não achei %s no mapa agora, Senhor "
                 "(pode ser a internet). Me confirma o "
                 "nome da cidade que eu tento de novo."
                 % cidade)
@@ -459,7 +459,7 @@ def texto_previsao_viagem(destino, data_iso,
         cabeca += (" (usei %s como referência — se for "
                    "outra cidade, me diz que refaço)"
                    % nome_lugar)
-    partes.append(cabeca + ", Carlos:")
+    partes.append(cabeca + ", Senhor:")
     chuva = None
     try:
         dados = _previsao(lat, lon, baixador)

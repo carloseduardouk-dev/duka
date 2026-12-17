@@ -36,10 +36,10 @@ except Exception:
     def saudacao_por_horario():
         hora = datetime.now().hour
         if hora < 12:
-            return "Bom dia, Carlos!"
+            return "Bom dia, Senhor!"
         if hora < 18:
-            return "Boa tarde, Carlos!"
-        return "Boa noite, Carlos!"
+            return "Boa tarde, Senhor!"
+        return "Boa noite, Senhor!"
 
 try:
     import gmail_organizar as gmail

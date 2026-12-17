@@ -1,4 +1,14 @@
-# upload_github.py — Ultron v7.8.4 (base v7.8.3)
+# upload_github.py — Ultron v7.9.2 (base v7.9.1)
+# v7.8.9: User-Agent acompanha; lista branca
+# (arquivos_do_pacote) ja inclui os modulos
+# novos otimizacao_windows*.py (.py raiz).
+# v7.8.7: User-Agent acompanha; lista branca ja
+# inclui os scripts da raiz e os modulos novos
+# (instancia_unica/instalacao_completa, .py).
+# v7.8.6: lista branca (instalador_portatil)
+# inclui instalar-ultron.sh/.bat/.ps1 da raiz;
+# varredura cobre .bat/.ps1. User-Agent acompanha.
+# upload diario/clique intactos.
 # v7.8.4 (Senhor: "faz o ultron fazer o upload
 # uma vez por dia ou eu clicar no upload e ele
 # manda"): 1) upload AUTOMATICO 1x/dia, padrao
@@ -382,7 +392,7 @@ def varrer_segredos(pasta=None, relativos=None):
     for rel in relativos:
         if not rel.lower().endswith(
                 (".py", ".md", ".txt", ".sh", ".h",
-                 ".ino", ".json")):
+                 ".ino", ".json", ".bat", ".ps1")):
             continue
         try:
             with open(os.path.join(
@@ -606,7 +616,7 @@ def enviar(pasta=None, confirmado=False,
     cabecalhos = {
         "Authorization": "Bearer " + token,
         "Accept": "application/vnd.github+json",
-        "User-Agent": "Ultron/7.8.4",
+        "User-Agent": "Ultron/7.10.5",
     }
     base_api = "https://api.github.com/repos/%s" \
         % repo

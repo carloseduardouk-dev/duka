@@ -731,6 +731,8 @@ class RegistroRede(object):
                     continue
                 voltou = not aparelho.get("presente")
                 ausente_desde = aparelho.get("ausente_desde") or ""
+                ultima_antes = aparelho.get("ultima_vez") or ""
+                avisado_antes = aparelho.get("avisado_em") or ""
                 aparelho["ip"] = visto.get("ip") \
                     or aparelho.get("ip", "")
                 if visto.get("nome"):
@@ -740,15 +742,26 @@ class RegistroRede(object):
                 aparelho["ausente_desde"] = ""
                 if voltou and not aparelho.get("conhecido") \
                         and not aparelho.get("ignorado"):
-                    reavisar = True
-                    if ausente_desde:
+                    # v7.12.4: sumir numa varredura e
+                    # voltar na seguinte nao realerta.
+                    # So ausencia longa (6 h) reavisa;
+                    # sem data confiavel, vale o ultimo
+                    # aviso (nunca avisado = avisa).
+                    reavisar = not avisado_antes
+                    for referencia in (ausente_desde,
+                                       ultima_antes,
+                                       avisado_antes):
+                        if not referencia:
+                            continue
                         try:
-                            ausencia = agora - datetime.fromisoformat(
-                                ausente_desde)
-                            reavisar = ausencia >= timedelta(
-                                seconds=AUSENCIA_PARA_REAVISAR_S)
+                            ausencia = agora - \
+                                datetime.fromisoformat(
+                                    referencia)
                         except Exception:
-                            reavisar = True
+                            continue
+                        reavisar = ausencia >= timedelta(
+                            seconds=AUSENCIA_PARA_REAVISAR_S)
+                        break
                     if reavisar:
                         eventos.append(
                             self._evento_novo(aparelho,
@@ -770,13 +783,13 @@ class RegistroRede(object):
             else aparelho["ip"]
         if voltou:
             mensagem = ("Aquele aparelho desconhecido voltou pra "
-                        "sua rede: %s, MAC %s — você conhece?"
-                        % (rotulo, aparelho["mac"]))
+                        "sua rede: %s — você conhece?"
+                        % rotulo)
         else:
-            mensagem = ("Aparelho novo na sua rede: %s, MAC %s "
+            mensagem = ("Aparelho novo na sua rede: %s "
                         "— você conhece? Dá pra nomear ou "
                         "ignorar em Configurações -> Diário, aba "
-                        "Rede Wi-Fi." % (rotulo, aparelho["mac"]))
+                        "Rede Wi-Fi." % rotulo)
         return {"tipo": "aparelho_desconhecido",
                 "aparelho": dict(aparelho), "mensagem": mensagem,
                 "importante": True}

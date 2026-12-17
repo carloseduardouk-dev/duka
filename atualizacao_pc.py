@@ -1,4 +1,13 @@
-# atualizacao_pc.py — Ultron v7.1.9
+# atualizacao_pc.py — Ultron v7.10.2 (base v7.10.1)
+# v7.10.2 (bug real: "atualiza Home Assistant"
+# conferiu apt/Flatpak do PC): HA/Core/OS/casa/
+# servidor/assistente da casa NUNCA e PC aqui.
+# Atualizar o PC so com alvo EXPLICITO (pc/
+# computador/linux/mint/sistema do pc, apt/
+# flatpak). Imperativo solto e "atualizacoes
+# pendentes" sem alvo nao capturam mais: viram
+# pergunta de esclarecimento (reconhecer_ambiguo)
+# em vez de chutar o PC.
 # v7.1.9 (prints do Carlos): ele disse sim pra 5
 # Flatpak, o Gerenciador ainda mostrava 6 (2 GB) e
 # nada tinha atualizado. Causa provavel na contagem:
@@ -110,9 +119,7 @@ class AnunciadorProgresso:
         return True
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def _limpo(texto):
@@ -122,54 +129,87 @@ def _limpo(texto):
 
 # --------------------------------------------------- reconhecer pedido --
 # Objetos que NAO sao o PC: "atualiza o mapa/ultron/..."
-# tem dono proprio e nao entra aqui.
+# tem dono proprio e nao entra aqui. v7.10.2: a casa
+# (Home Assistant/Core/OS/servidor/assistente) entrou
+# nesta lista E numa trava propria abaixo, porque o
+# imperativo solto capturava "atualiza Home Assistant"
+# e conferia apt/Flatpak do PC (bug real).
 _OBJETOS_OUTROS = (
     r"(mapa|ultron|memoria|papel de parede|musica|"
     r"spotify|navegador|celular|telefone|tv|televisao|"
     r"roteador|modem|instagram|whatsapp|jogo|lista|"
     r"nota|tarefa|lembrete|habito|diario|clima|tempo|"
     r"preco|estoque|agenda|email|e-mail|correio|"
-    r"briefing|zip)")
+    r"briefing|zip|casa|servidor|core|haos|"
+    r"bluetooth|assistente|home)")
+# Alvo da casa: nunca PC, em nenhuma parafrase.
+_ALVO_CASA = (
+    r"(home ?as+ist\w*|home ?assistant|assistente da "
+    r"(?:casa|cada)|cerebro da (?:casa|cada)|servidor"
+    r"(?: da (?:casa|cada))?|\bcasa\b|\bcore\b|"
+    r"\bhaos\b|\bos da (?:casa|cada)\b|sistema "
+    r"(?:operacional )?da (?:casa|cada)|bluetooth)")
 _VERBO_ATUALIZAR = (
     r"(atualiza|atualizar|atualize|atualizai|"
-    r"atualiza ai|atualiza-ai|atualizando)")
-_OBJETO_PC = (
-    r"(o |a |meu |minha |esse |este )?"
-    r"(pc|computador|sistema|linux|mint|notebook|"
-    r"maquina|tudo)")
+    r"atualisa|atualisar|atualza|atualzar|atuaiza|"
+    r"atuliza|atualiza ai|atualiza-ai|atualizando)")
+# Alvo EXPLICITO do PC (v7.10.2): so isto autoriza
+# conferir apt/Flatpak. "sistema" sozinho, "tudo",
+# "notebook" e imperativo solto NAO bastam mais.
+_ALVO_PC = (
+    r"(\bpc\b|\bp c\b|computador\w*|computado\b|"
+    r"\blinux\b|\bmint\b|sistema do (?:pc|"
+    r"computador|linux|mint)|\bapt\b|\bflatpak\b)")
+_OBJETO_PC = _ALVO_PC
+
+
+def _tem_alvo_casa(t):
+    return bool(re.search(_ALVO_CASA, t))
+
+
+def _tem_alvo_pc(t):
+    return bool(re.search(_ALVO_PC, t))
 
 
 def reconhecer_pedido(texto):
     """Pedido de atualizar/conferir atualizacao do PC.
 
-    Devolve None, ou dict {negacao: bool}. Tolera a
-    escrita do Carlos (sem acento, frase do print com o
-    numero na frente, 'pra mim' no fim)."""
+    Devolve None, ou dict {negacao: bool}. v7.10.2:
+    SO com alvo explicito do PC (pc/computador/linux/
+    mint/sistema do pc/apt/flatpak). Casa/Home
+    Assistant/Core/OS/servidor NUNCA entra, nem pelo
+    imperativo solto. Sem alvo explicito devolve
+    None (quem chama pergunta PC x casa)."""
     original = str(texto or "").strip()
     if not original:
         return None
     t = _limpo(original)
     t = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t)
     t = re.sub(r"^ultron[, ]+", "", t).strip()
-
-    # Instrucao permanente ("quando tiver atualizacao me
-    # avisa", "sempre atualiza sozinho") nao e ordem de
-    # agora: vira regra aprendida no fluxo normal.
+    if not t:
+        return None
+    # Trava da casa primeiro, antes de tudo: qualquer
+    # mencao a HA/Core/OS/casa/servidor/assistente da
+    # casa nao e o PC, mesmo se a frase tambem falar
+    # "sistema"/"atualizacao". Com PC E casa na mesma
+    # frase tambem nao chuto: casa_pagina pergunta
+    # qual dos dois, um de cada vez.
+    if _tem_alvo_casa(t):
+        return None
+    # Instrucao permanente ("quando tiver atualizacao
+    # me avisa", "sempre atualiza sozinho") nao e
+    # ordem de agora: vira regra/interruptor no fluxo
+    # normal.
     if any(marca in t for marca in (
             "sempre que", "quando tiver", "quando houver",
             "quando chegar", "se chegar",
             "toda vez", "de agora em diante",
             "a partir de agora", "me avisa quando",
-            "me avise quando")):
+            "me avise quando", "quando aparecer",
+            "automaticamente", "atualizacao automatica",
+            "atualizacoes automaticas")):
         return None
-    # Atualizacao automatica do Ultron (zip) nao e o PC.
-    if "atualizacao automatica" in t or \
-            "atualizacoes automaticas" in t:
-        return None
-    # "Se atualize" / "chegou sua nova versao" /
-    # "atualiza voce" (v7.1.2, print do Telegram) e o
-    # PROPRIO Ultron, nunca o PC — nem pelo imperativo
-    # solto daqui. O dono e o atualizador.py.
+    # Autoatualizacao do Ultron (zip) nao e o PC.
     try:
         import atualizador as _atualizador
         if _atualizador.reconhecer_pedido_autoatualizacao(
@@ -177,25 +217,18 @@ def reconhecer_pedido(texto):
             return None
     except Exception:
         pass
-    if re.search(r"\b(atualiza|atualizar|atualize)\b"
-                 r"[^.]{0,20}\b" + _OBJETOS_OUTROS + r"\b", t):
+    # Objeto de outro dono ("atualiza o mapa/papel de
+    # parede/celular..."): nao e o PC, mesmo com a
+    # palavra atualizacao na frase.
+    if re.search(r"\b" + _VERBO_ATUALIZAR + r"\b"
+                 r"[^.]{0,40}\b" + _OBJETOS_OUTROS +
+                 r"\b", t) and not _tem_alvo_pc(t):
         return None
-    # "atualizacoes do mapa/ultron/correio": dono outro.
     if re.search(r"\batualizac\w*\s+(do|da|de|no|na)\s+"
-                 + _OBJETOS_OUTROS + r"\b", t):
+                 + _OBJETOS_OUTROS + r"\b", t) \
+            and not _tem_alvo_pc(t):
         return None
-    # Verbo com objeto de outro dono mais longe na frase
-    # ("atualiza ai pra mim o papel de parede que..."):
-    # so escapa se a frase tambem falar do PC ou das
-    # atualizacoes do sistema.
-    if re.search(r"\b(atualiza|atualizar|atualize)\b"
-                 r"[^.]{0,60}\b" + _OBJETOS_OUTROS + r"\b", t) \
-            and not re.search(
-                r"\b(pc|computador|sistema|linux|mint|"
-                r"notebook|maquina)\b", t) \
-            and "atualizac" not in t:
-        return None
-    # Frase de terceiro / automatico, nao ordem pra mim:
+    # Frase de terceiro / automatico, nao ordem:
     # "o mint atualiza sozinho", "ele atualiza depois".
     if re.search(r"\b(atualiza|atualizar)\s+sozinho\b", t) \
             and "agora" not in t:
@@ -203,95 +236,116 @@ def reconhecer_pedido(texto):
     if re.search(r"\b(ele|ela|o mint|o sistema|o linux|"
                  r"o windows)\s+(atualiza|atualizou)\b", t):
         return None
-
-    # apt que o Carlos conhece: traduz pro caminho seguro
-    # (conferir + sim + sudo guardado/pkexec), sem sudo
-    # solto e sem shell.
+    # apt/flatpak que o Carlos conhece: alvo explicito
+    # do PC, traduz pro caminho seguro (conferir + sim
+    # + sudo guardado/pkexec), sem sudo solto/shell.
     if re.search(r"\b(?:sudo\s+)?apt(?:-get)?\s+"
                  r"(update|upgrade|dist-upgrade|"
-                 r"full-upgrade)\b", t):
+                 r"full-upgrade)\b", t) or re.search(
+                     r"\bflatpak\s+(update|upgrade)\b", t):
         return {"negacao": False}
-
-    # Negacao explicita: confirma e nao mexe em nada.
-    if re.search(r"\b(nao|nunca|jamais)\b[^.]{0,30}\b"
-                 + _VERBO_ATUALIZAR + r"\b", t) or \
-            re.search(r"^" + _VERBO_ATUALIZAR + r"\s+nao\b", t) \
-            or "nao quero atualizar" in t:
-        if re.search(r"\b(pc|computador|sistema|linux|"
-                     r"mint|atualizac)", t):
-            return {"negacao": True}
+    # Daqui pra baixo: sem alvo explicito do PC, nao
+    # capturo. E a correcao do bug: imperativo solto,
+    # "tem atualizacao pendente", "atualiza o sistema"
+    # e "instala as atualizacoes" nao chutam mais o
+    # PC (viram pergunta PC x casa em comandos.py).
+    if not _tem_alvo_pc(t):
         return None
-
-    # A frase do print e parentes: "(tem) N atualizacoes
-    # pendentes ..." / "tem atualizacao pendente" /
-    # "quantas atualizacoes tem" / "atualizacoes
-    # pendentes" -- com ou sem o "atualiza o pc" junto.
-    if re.search(r"\batualizac\w*\b[^.]{0,25}\bpendente", t) \
-            or re.search(r"\bpendente\w*\b[^.]{0,25}"
-                         r"\batualizac", t) \
-            or re.search(r"\b(tem|ha|existe|quantas?|"
-                         r"alguma|ter|parece|acho|chegou|"
-                         r"chegaram|saiu|sairam|novas?|"
-                         r"apareceu|apareceram)\b[^.]{0,30}"
-                         r"\batualizac", t) \
-            or re.search(r"\batualizac\w*\s+"
-                         r"(novas?|pendentes?)\b", t) \
-            or re.search(r"\b(verifica|verificar|confere|"
-                         r"conferir|checa|checar|olha|"
-                         r"ve|veja)\b[^.]{0,30}\batualizac", t):
-        return {"negacao": False}
-
-    # Imperativo em qualquer posicao (v6.9.3, frase do
-    # print): "parece ter novas atualizacoes atualize
-    # que vou reiniciar", "atualiza ai que depois eu
-    # reinicio", "quando der atualize". Negacao, objeto
-    # de outro dono e frase de terceiro ja sairam
-    # acima; "atualiza o mapa/ultron/papel de parede"
-    # nao entra. Condicional ("se atualizar me avisa")
-    # nao e ordem de agora.
-    if re.search(r"\b(atualiza|atualize|atualizai)\b", t) \
-            and not re.search(
-                r"\b(se|caso)\b[^.]{0,20}"
-                r"\b(atualiza|atualizar)\b", t) \
-            and not re.search(
-                r"\bquando\s+(atualiza|atualizar)\b", t):
-        return {"negacao": False}
-    # Infinitivo como ordem: no comeco da frase
-    # ("atualizar que vou reiniciar"), com modal
-    # ("precisa atualizar", "bora atualizar") ou com
-    # destino claro (objeto PC / atualizacoes).
-    if re.search(r"^atualizar\b", t) \
-            or re.search(r"\b(precisa|preciso|bora|vamos|"
-                         r"tem que|e pra|pra|para|quero|"
-                         r"pode|consegue|manda)\b[^.]{0,20}"
-                         r"\batualizar\b", t) \
-            or re.search(r"\batualizar\b[^.]{0,25}"
-                         r"\b(pc|computador|sistema|linux|"
-                         r"mint|atualizac)", t) \
-            or re.search(r"\bvai\s+atualizando\b", t):
-        return {"negacao": False}
-
-    # "atualiza o pc/sistema/...", "pode atualizar o pc",
-    # "quero atualizar o computador", "instala as
-    # atualizacoes", "baixa as atualizacoes".
-    if re.search(r"\b" + _VERBO_ATUALIZAR + r"\b"
-                 r"(\s+(ai|aqui|agora|logo))?"
-                 r"(\s+pra mim|\s+para mim)?"
-                 r"(\s+" + _OBJETO_PC + r")?"
-                 r"(\s+(pra mim|para mim|por favor|ai|"
-                 r"agora|logo))*\s*[.!?]*$", t) \
-            or re.search(r"\b" + _VERBO_ATUALIZAR + r"\s+"
-                         + _OBJETO_PC + r"\b", t) \
-            or re.search(r"\b(pode|consegue|da pra|"
-                         r"quero que voce|quero que vc|"
-                         r"manda|quero)\s+"
-                         r"(atualizar|atualiza|atualize)\b", t) \
-            or re.search(r"\b(instala|instalar|instale|"
-                         r"baixa|baixar|baixe|faz|fazer|"
-                         r"aplica|aplicar)\b[^.]{0,25}"
-                         r"\batualizac", t):
+    # Negacao explicita com alvo do PC: confirma e
+    # nao mexe em nada.
+    if re.search(r"\b(nao|nunca|jamais|nem)\b[^.]{0,30}\b"
+                 + _VERBO_ATUALIZAR + r"\b", t) or \
+            re.search(r"^" + _VERBO_ATUALIZAR +
+                      r"\s+nao\b", t) or \
+            "nao quero atualizar" in t or \
+            re.search(r"\bsem\s+" + _VERBO_ATUALIZAR +
+                      r"\b", t):
+        return {"negacao": True}
+    # Condicional/pergunta de informacao nao e ordem:
+    # "se atualizar o pc me avisa" ja saiu acima;
+    # "como atualiza o pc?" e pergunta, nao executa.
+    if re.search(r"^(como|onde|quando|por ?que|"
+                 r"porque|qual|o que)\b", t):
+        return None
+    if re.search(r"\b(se|caso)\b[^.]{0,20}\b"
+                 r"(atualiza|atualizar)\b", t):
+        return None
+    # Ordem/conferencia com alvo explicito: verbo de
+    # atualizar/instalar/conferir, ou "atualizacoes
+    # (pendentes) do/no pc", ou numero de pendentes
+    # falando do PC ("tem 33 atualizacoes pendentes
+    # atualiza o pc pra mim", frase do print).
+    if re.search(r"\b" + _VERBO_ATUALIZAR + r"\b", t) \
+            or re.search(
+                r"\b(instala|instalar|instale|baixa|"
+                r"baixar|baixe|aplica|aplicar|faz|fazer|"
+                r"confere|conferir|verifica|verificar|"
+                r"checa|checar|olha|olhar|ve|veja|tem|"
+                r"quantas?)\b[^.]{0,40}\batualizac", t) \
+            or re.search(
+                r"\batualizac\w*\b[^.]{0,30}"
+                r"\b(pendente\w*|novas?)\b", t) \
+            or re.search(r"\batualizac\w*\b", t):
         return {"negacao": False}
     return None
+
+
+def reconhecer_ambiguo(texto):
+    """Atualizar sem dizer O QUE: True pra quem chama
+    perguntar 'PC ou Home Assistant?' em vez de
+    chutar (v7.10.2). Nao rouba autoatualizacao do
+    Ultron, objeto de outro dono, instrucao
+    permanente/automatica, negacao nem pergunta de
+    informacao."""
+    original = str(texto or "").strip()
+    if not original or len(original) > 200:
+        return False
+    t = _limpo(original)
+    t = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t)
+    t = re.sub(r"^ultron[, ]+", "", t).strip()
+    if not t or _tem_alvo_casa(t) or _tem_alvo_pc(t):
+        return False
+    if any(marca in t for marca in (
+            "sempre que", "quando tiver", "quando houver",
+            "quando chegar", "se chegar", "toda vez",
+            "de agora em diante", "a partir de agora",
+            "me avisa quando", "me avise quando",
+            "atualizacao automatica",
+            "atualizacoes automaticas", "sozinho")):
+        return False
+    try:
+        import atualizador as _atualizador
+        if _atualizador.reconhecer_pedido_autoatualizacao(
+                original) is not None:
+            return False
+    except Exception:
+        pass
+    if re.search(r"\b(nao|nunca|jamais)\b", t):
+        return False
+    if re.search(r"^(como|onde|quando|por ?que|"
+                 r"porque|qual|quem|o que)\b", t):
+        return False
+    if re.search(r"\b" + _VERBO_ATUALIZAR + r"\b"
+                 r"[^.]{0,40}\b" + _OBJETOS_OUTROS +
+                 r"\b", t):
+        return False
+    if re.search(r"\batualizac\w*\s+(do|da|de|no|na)\s+"
+                 + _OBJETOS_OUTROS + r"\b", t):
+        return False
+    # Verbo solto com objeto vago (sistema/tudo) ou
+    # atualizacoes sem dono: ambiguo de verdade.
+    if re.search(r"\b" + _VERBO_ATUALIZAR + r"\b", t):
+        return True
+    if re.search(r"\b(instala|instalar|baixa|baixar|"
+                 r"aplica|aplicar|confere|conferir|"
+                 r"verifica|verificar|tem|quantas?|"
+                 r"parece|chegou|chegaram|saiu)\b"
+                 r"[^.]{0,40}\batualizac", t):
+        return True
+    if re.search(r"\batualizac\w*\s+"
+                 r"(pendentes?|novas?)\b", t):
+        return True
+    return False
 
 
 def eh_confirmacao(texto):
@@ -322,7 +376,11 @@ def reconhecer_interruptor_automatico(texto):
     desliga. Autoatualizacao do Ultron (zip) nao entra:
     precisa falar do PC/sistema/atualizacoes comuns."""
     t = _limpo(texto)
-    if not t or "ultron" in t and "pc" not in t:
+    if not t or _tem_alvo_casa(t):
+        # v7.10.2: automatica da casa/HA nunca liga a
+        # do PC.
+        return None
+    if "ultron" in t and "pc" not in t:
         return None
     fala_pc = any(p in t for p in (
         "atualizacao automatica", "atualizacoes automaticas",
@@ -619,7 +677,7 @@ def texto_conferencia(conferencia):
     instala. So diz em dia se olhou os dois."""
     if not conferencia.get("ok"):
         return (
-            "Tentei conferir as atualizações, Carlos, "
+            "Tentei conferir as atualizações, Senhor, "
             "mas não consegui olhar tudo (%s). Não mexi "
             "em nada e não vou jurar que tá em dia sem "
             "olhar apt e Flatpak. Se o Gerenciador de "
@@ -629,11 +687,11 @@ def texto_conferencia(conferencia):
     total = int(conferencia.get("total") or 0)
     if total == 0:
         return (
-            "Conferi apt e Flatpak, Carlos: nenhuma "
+            "Conferi apt e Flatpak, Senhor: nenhuma "
             "atualização pendente — seu PC tá tudo em "
             "dia. Não precisei mexer em nada.")
     return (
-        "Conferi, Carlos: tem %s no seu PC — %s. "
+        "Conferi, Senhor: tem %s no seu PC — %s. "
         "Atualização comum eu não fico pedindo 'sim' "
         "toda vez: já vou instalar e te aviso o que "
         "fiz, conferindo apt e Flatpak no fim. Se "
@@ -653,7 +711,7 @@ def texto_antes_de_atualizar(total=None, via_senha=False):
         "Vai abrir a janela do sistema pedindo sua "
         "senha — digita lá, nunca aqui no chat.")
     return (
-        "Deixa comigo, Carlos: vou instalar%s. %s Pode "
+        "Deixa comigo, Senhor: vou instalar%s. %s Pode "
         "demorar um pouco (baixar + instalar); eu aviso "
         "o progresso e confiro o resultado no fim, sem "
         "travar nossa conversa." % (quanto, senha_txt))
@@ -724,7 +782,7 @@ def _rodar_com_progresso(argv, timeout=TIMEOUT_ATUALIZAR_S,
             ultimo_anuncio = agora
             try:
                 progresso(
-                    "%s, Carlos: já baixei %d e concluí "
+                    "%s, Senhor: já baixei %d e concluí "
                     "%d item(ns) até agora. Segue firme "
                     "que eu confiro apt e Flatpak no fim."
                     % (rotulo, baixados, instalados))
@@ -760,7 +818,7 @@ def _rodar_com_progresso(argv, timeout=TIMEOUT_ATUALIZAR_S,
                         1, int((agora - inicio) // 60))
                     try:
                         progresso(
-                            "%s, Carlos: continuo aqui há "
+                            "%s, Senhor: continuo aqui há "
                             "%d min, processo vivo e sem "
                             "erro até agora. Não vou "
                             "interromper com frase solta; "
@@ -827,7 +885,7 @@ def atualizar(runner=None, which=None, progresso=None,
     if progresso:
         try:
             progresso(
-                "%s, Carlos: vi %s (%s) e já vou "
+                "%s, Senhor: vi %s (%s) e já vou "
                 "instalar sem ficar pedindo 'sim'. "
                 "Aviso o progresso e confiro apt e "
                 "Flatpak no fim; se pedir reinício, "
@@ -913,7 +971,7 @@ def atualizar(runner=None, which=None, progresso=None,
                     resultado["detalhe"] = (
                         "janela de senha cancelada")
                     resultado["mensagem"] = (
-                        "Sem problema, Carlos — a janela "
+                        "Sem problema, Senhor — a janela "
                         "de senha foi cancelada, então "
                         "não atualizei o sistema e não "
                         "vou insistir. Quando quiser, "
@@ -940,7 +998,7 @@ def atualizar(runner=None, which=None, progresso=None,
                         except Exception:
                             resultado["mensagem"] = (
                                 "A senha guardada não foi "
-                                "aceita, Carlos — não "
+                                "aceita, Senhor — não "
                                 "atualizei o sistema. "
                                 "Confere em Configurações "
                                 "→ Senha.")
@@ -967,7 +1025,7 @@ def atualizar(runner=None, which=None, progresso=None,
         if progresso:
             try:
                 progresso(
-                    "Agora os aplicativos Flatpak, Carlos "
+                    "Agora os aplicativos Flatpak, Senhor "
                     "(%d: %s)…"
                     % (antes_flat,
                        _lista_curta(
@@ -1015,7 +1073,7 @@ def atualizar(runner=None, which=None, progresso=None,
         resultado["detalhe"] = "; ".join(
             resumos + [depois_conf.get("erro", "")])
         resultado["mensagem"] = (
-            "Rodei a atualização, Carlos, mas não "
+            "Rodei a atualização, Senhor, mas não "
             "consegui conferir apt e Flatpak no fim "
             "(%s). Não juro que atualizou nem que tá "
             "em dia.%s"
@@ -1034,7 +1092,7 @@ def atualizar(runner=None, which=None, progresso=None,
             and not resultado["barreira_senha"]:
         resultado["estado"] = "atualizado"
         resultado["mensagem"] = (
-            "Pronto, Carlos: atualizei seu PC e "
+            "Pronto, Senhor: atualizei seu PC e "
             "conferi apt e Flatpak — eram %s (%s%s) "
             "e agora não sobrou nenhuma pendente. "
             "Tá tudo em dia.%s"
@@ -1046,7 +1104,7 @@ def atualizar(runner=None, which=None, progresso=None,
     if depois == 0:
         resultado["estado"] = "atualizado_com_aviso"
         resultado["mensagem"] = (
-            "Conferi apt e Flatpak no fim, Carlos: "
+            "Conferi apt e Flatpak no fim, Senhor: "
             "não sobrou nenhuma pendente (eram %s). "
             "Mas não escondo o aviso: %s.%s"
             % (_plural(antes),
@@ -1057,7 +1115,7 @@ def atualizar(runner=None, which=None, progresso=None,
         resultado["estado"] = "parcial"
         resultado["mensagem"] = (
             "Atualizei o que não precisava de senha, "
-            "Carlos, e conferi apt e Flatpak: eram "
+            "Senhor, e conferi apt e Flatpak: eram "
             "%s e sobraram %s (%s). O resto é do "
             "sistema e espera senha guardada ou seu "
             "'atualiza o pc' pra abrir a janela do "
@@ -1070,7 +1128,7 @@ def atualizar(runner=None, which=None, progresso=None,
     if resultado["barreira_senha"] and not fez_alguma_coisa:
         resultado["estado"] = "aguardando_senha"
         resultado["mensagem"] = (
-            "Vi %s ali embaixo, Carlos (%s), mas são "
+            "Vi %s ali embaixo, Senhor (%s), mas são "
             "do sistema e eu não tenho senha guardada "
             "pra atualizar sozinho sem abrir janela "
             "do nada. Guarda a senha em Configurações "
@@ -1084,7 +1142,7 @@ def atualizar(runner=None, which=None, progresso=None,
     if depois < antes:
         resultado["estado"] = "parcial"
         resultado["mensagem"] = (
-            "Atualizei parte, Carlos, e conferi apt "
+            "Atualizei parte, Senhor, e conferi apt "
             "e Flatpak: eram %s e sobraram %s (%s). "
             "Não zerou, então não juro que tá em "
             "dia.%s%s"
@@ -1105,7 +1163,7 @@ def atualizar(runner=None, which=None, progresso=None,
             "comandos terminaram sem erro aparente, "
             "mas a reconferencia continuou %d" % depois)
     resultado["mensagem"] = (
-        "Confesso, Carlos: rodei a atualização, mas "
+        "Confesso, Senhor: rodei a atualização, mas "
         "conferi apt e Flatpak no fim e continua %s "
         "(%s) — não atualizou de verdade, não vou "
         "dizer que fez. Motivo/resposta: %s.%s "

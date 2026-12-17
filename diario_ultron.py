@@ -85,11 +85,11 @@ except Exception:
 
 ESTILO_BOTAO = (
     "background-color: #27272a; color: #f4f4f5; border-radius: 6px; "
-    "font-size: 11px; padding: 2px 8px;")
+    "font-size: 12px; padding: 2px 8px;")
 ESTILO_BOTAO_ATIVO = (
     "background-color: #263318; color: #a3e635; "
     "border: 1px solid #365314; border-radius: 6px; "
-    "font-weight: bold; font-size: 11px; padding: 2px 8px;")
+    "font-weight: bold; font-size: 12px; padding: 2px 8px;")
 ESTILO_CARTAO = (
     "QFrame { background-color: #18191d; border: 1px solid "
     "#27272a; border-radius: 10px; }")
@@ -105,7 +105,7 @@ def _botao(texto):
     return b
 
 
-def _rotulo(texto, estilo="color: #a1a1aa; font-size: 11px; "
+def _rotulo(texto, estilo="color: #b8b8c2; font-size: 12px; "
                           "border: none;", quebra=True):
     lbl = QLabel(texto)
     lbl.setWordWrap(quebra)
@@ -162,8 +162,8 @@ class TelaDiarioUltron(QWidget):
     # ================= construcao =================
     def _construir(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 10, 14, 10)
-        layout.setSpacing(6)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(8)
 
         linha_titulo = QHBoxLayout()
         linha_titulo.setSpacing(8)
@@ -173,7 +173,7 @@ class TelaDiarioUltron(QWidget):
             % (self.tamanho_atual + 5))
         linha_titulo.addWidget(titulo)
         self.lbl_estado = _rotulo(
-            "", "color: #a3e635; font-size: 11px; "
+            "", "color: #a3e635; font-size: 12px; "
                 "font-weight: bold; border: none;", quebra=False)
         linha_titulo.addWidget(self.lbl_estado)
         linha_titulo.addStretch()
@@ -189,7 +189,7 @@ class TelaDiarioUltron(QWidget):
         self.btn_pausar.clicked.connect(self._alternar_pausa)
         linha_controles.addWidget(self.btn_pausar)
         linha_controles.addWidget(_rotulo(
-            "Ritmo:", "color: #a1a1aa; font-size: 11px; "
+            "Ritmo:", "color: #b8b8c2; font-size: 12px; "
                       "border: none;", quebra=False))
         self.botoes_intensidade = {}
         for intensidade, rotulo in (("calmo", "Calmo"),
@@ -252,7 +252,7 @@ class TelaDiarioUltron(QWidget):
         linha_presenca2.addWidget(self.btn_apagar_musica)
         rotulo_presenca = _rotulo(
             "Percepção, não vigilância (detalhes no mouse).",
-            "color: #a1a1aa; font-size: 11px; border: none;",
+            "color: #b8b8c2; font-size: 12px; border: none;",
             quebra=False)
         rotulo_presenca.setToolTip(
             "Papel: imagens válidas de ~/Imagens, máx. "
@@ -281,7 +281,7 @@ class TelaDiarioUltron(QWidget):
         self.lbl_percepcao.setFixedHeight(16)
         layout.addWidget(self.lbl_percepcao)
         self.lbl_desempenho = _rotulo(
-            "", "color: #a3e635; font-size: 11px; border: none;",
+            "", "color: #a3e635; font-size: 12px; border: none;",
             quebra=False)
         self.lbl_desempenho.setFixedHeight(16)
         layout.addWidget(self.lbl_desempenho)
@@ -346,7 +346,7 @@ class TelaDiarioUltron(QWidget):
         self.lbl_guardrail.setFixedHeight(28)
         lay.addWidget(self.lbl_guardrail)
         self.layout_diario = QVBoxLayout()
-        self.layout_diario.setSpacing(4)
+        self.layout_diario.setSpacing(6)
         lay.addLayout(self.layout_diario)
         linha = QHBoxLayout()
         linha.setSpacing(6)
@@ -540,7 +540,7 @@ class TelaDiarioUltron(QWidget):
                 resultado = self.servico.aprender_agora(
                     origem="manual")
                 texto = resultado.get("texto", "") or (
-                    "Não consegui aprender agora, Carlos.")
+                    "Não consegui aprender agora, Senhor.")
             except Exception as exc:
                 texto = ("Tropecei aprendendo agora, "
                          "Carlos: %s" % exc)
@@ -586,7 +586,7 @@ class TelaDiarioUltron(QWidget):
             self._pensando_melhoria = False
             self.btn_pensar_melhoria.setEnabled(True)
             texto = ("Demorei demais pensando em melhorias "
-                     "e parei por aqui, Carlos — nada foi "
+                     "e parei por aqui, Senhor — nada foi "
                      "aplicado. Tenta de novo que eu gero "
                      "localmente do Diário e do PC.")
             self.lbl_autoevolucao_status.setText(texto)
@@ -600,10 +600,10 @@ class TelaDiarioUltron(QWidget):
                     origem="manual")
                 texto = resultado.get("resposta", "") or (
                     "Pensei, mas não sobrou ideia "
-                    "aproveitável agora, Carlos.")
+                    "aproveitável agora, Senhor.")
             except Exception as exc:
                 texto = ("Não consegui pensar em melhorias "
-                         "agora, Carlos: %s" % exc)
+                         "agora, Senhor: %s" % exc)
             # Volta pra UI pelo sinal que ja existe.
             self.evento_modo_vivo.emit(
                 {"tipo": "autoevolucao_pronta",
@@ -1065,7 +1065,7 @@ class TelaDiarioUltron(QWidget):
                 import gosto_musica as _gm
                 texto = _gm.apagar()
         except Exception:
-            texto = "Tropecei apagando, Carlos."
+            texto = "Tropecei apagando, Senhor."
         try:
             self.lbl_percepcao.setText(texto)
         except Exception:
@@ -1154,7 +1154,7 @@ class TelaDiarioUltron(QWidget):
         lbl_titulo = _rotulo(
             met_titulo.elidedText(
                 titulo, Qt.ElideRight, int(largura_texto)),
-            "color: #f4f4f5; font-size: 11px; "
+            "color: #f4f4f5; font-size: 12px; "
             "font-weight: bold; border: none;", quebra=False)
         lbl_titulo.setFixedHeight(15)
         coluna.addWidget(lbl_titulo)
@@ -1162,7 +1162,7 @@ class TelaDiarioUltron(QWidget):
             met_det.elidedText(
                 detalhe, Qt.ElideRight, int(largura_texto))
             if detalhe else "",
-            "color: #a1a1aa; font-size: 11px; border: none;",
+            "color: #b8b8c2; font-size: 12px; border: none;",
             quebra=False)
         lbl_det.setFixedHeight(15)
         coluna.addWidget(lbl_det)
@@ -1178,7 +1178,7 @@ class TelaDiarioUltron(QWidget):
             lay.addWidget(b)
         elif entrada.get("desfeito"):
             lay.addWidget(_rotulo(
-                "desfeito", "color: #71717a; font-size: 11px; "
+                "desfeito", "color: #9c9ca8; font-size: 12px; "
                             "border: none;", quebra=False))
         return cartao
 
@@ -1278,7 +1278,7 @@ class TelaDiarioUltron(QWidget):
                 (" (%s)" % detalhe) if detalhe else "",
                 aparelho.get("ip", ""), aparelho["mac"],
                 estado, presente, primeira, ultima),
-            "color: #e4e4e7; font-size: 11px; border: none;")
+            "color: #e4e4e7; font-size: 12px; border: none;")
         lay.addWidget(lbl, stretch=1)
         campo = QLineEdit()
         campo.setPlaceholderText("nome (ex.: TV Philips)")
@@ -1287,7 +1287,7 @@ class TelaDiarioUltron(QWidget):
         campo.setStyleSheet(
             "background-color: #121316; color: #f4f4f5; "
             "border: 1px solid #27272a; border-radius: 6px; "
-            "font-size: 11px; padding: 2px 6px;")
+            "font-size: 12px; padding: 2px 6px;")
         # Rascunho reaplicado apos refresh (v6.8.2): o texto
         # digitado nunca some por tempo nem por varredura.
         mac = aparelho["mac"]

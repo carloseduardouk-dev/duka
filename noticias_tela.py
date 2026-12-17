@@ -39,7 +39,7 @@
 #   tamanho (titulo gigante de feed nao trava o
 #   layout).
 # - Qualquer erro vira texto NESTA tela ("Nao
-#   consegui mostrar as noticias agora, Carlos."
+#   consegui mostrar as noticias agora, Senhor."
 #   + motivo curto), nunca excecao escapando,
 #   nunca fechamento, nunca pulo pra Conversa.
 #   Cache estragado, cache ausente e sem internet
@@ -325,7 +325,7 @@ class TelaNoticias(QWidget):
         layout.addWidget(lbl_nome)
 
         lbl_subtitulo = _rotulo(
-            "Manchetes guardadas para o senhor, Carlos. "
+            "Manchetes guardadas para o senhor, Senhor. "
             "Clique em Comentar que eu leio com você na "
             "Conversa. Cinza é o que você já leu.",
             "color: %s; font-size: 12px;" % _COR_SUAVE)
@@ -512,7 +512,7 @@ class TelaNoticias(QWidget):
                 self.input_fonte_itaguai.clear()
         except Exception:
             self.lbl_resultado.setText(
-                "Tropecei adicionando a fonte, Carlos.")
+                "Tropecei adicionando a fonte, Senhor.")
         self.atualizar_manchetes()
 
     def _olhar_itaguai(self):
@@ -539,7 +539,7 @@ class TelaNoticias(QWidget):
             except Exception:
                 resultado = {"manchetes": [],
                              "aviso": "Tropecei olhando "
-                                      "os perfis, Carlos "
+                                      "os perfis, Senhor "
                                       "— mostro o "
                                       "correio/cache."}
             self.itaguai_pronto.emit(resultado)
@@ -631,10 +631,10 @@ class TelaNoticias(QWidget):
             else:
                 self.lbl_resultado.setText(
                     motivo or "Sem link original "
-                    "guardado pra essa manchete, Carlos.")
+                    "guardado pra essa manchete, Senhor.")
         except Exception:
             self.lbl_resultado.setText(
-                "Sem link original guardado, Carlos.")
+                "Sem link original guardado, Senhor.")
 
     # ----- dados (defensivo, sem rede) -----
     def _coletar(self):
@@ -937,7 +937,7 @@ class TelaNoticias(QWidget):
         lista = _normalizar([manchete])
         if not lista:
             self.lbl_resultado.setText(
-                "Essa manchete veio vazia, Carlos — "
+                "Essa manchete veio vazia, Senhor — "
                 "aperta Atualizar manchetes.")
             return False
         item = lista[0]
@@ -967,7 +967,7 @@ class TelaNoticias(QWidget):
             try:
                 if comentar(item):
                     self.lbl_resultado.setText(
-                        "Comentei na Conversa, Carlos — "
+                        "Comentei na Conversa, Senhor — "
                         "responde 'lê' ou 'abre' lá."
                         + recado_guardar)
                     return True
@@ -1036,7 +1036,7 @@ class TelaNoticias(QWidget):
             self.lbl_resultado.setText(
                 "Buscando manchetes novas…"
                 if pediu else
-                "Já estou buscando manchetes, Carlos — "
+                "Já estou buscando manchetes, Senhor — "
                 "um instante.")
         except Exception as exc:
             self._mostrar_erro(exc)

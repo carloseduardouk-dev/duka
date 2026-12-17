@@ -33,10 +33,10 @@
 # ser uma tela do stack do entalho, como era na v5.3/v5.4 — o item
 # "Configurações" no rodapé do menu lateral troca para esta tela,
 # e as 5 abas (Painel | Aparência | Cérebro | Habilidades |
-# Personalizar) vivem aqui dentro. A janela separada NÃO foi
-# apagada (config_window.py continua no pacote, sem ser importada
-# nem instanciada): se o Carlos quiser ela de volta, basta voltar
-# a abrir por ela.
+# Personalizar) vivem aqui dentro. A janela separada
+# (config_window.py) saiu do pacote na v7.12.9, na
+# auditoria de duplicados pedida pelo Senhor: era
+# codigo morto desde a v5.8, duplicando esta tela.
 #
 # O painel tem 840x540 e o menu lateral ocupa ~185 px, então as
 # abas cabem em ~605 px de largura e ~486 px de altura útil (520
@@ -66,14 +66,15 @@ from PyQt5.QtCore import Qt
 COR_FUNDO = "#121316"
 COR_TEXTO = "#f4f4f5"
 
+# v7.12.1: sub-abas legiveis (13 px, respiro).
 ESTILO_BOTAO_ABA_ATIVO = (
     "background-color: #263318; color: #a3e635; border: 1px solid #365314; "
-    "border-radius: 6px; font-weight: bold; font-size: 11px; "
-    "padding: 2px 4px;"
+    "border-radius: 8px; font-weight: bold; font-size: 13px; "
+    "padding: 3px 6px;"
 )
 ESTILO_BOTAO_ABA = (
-    "background-color: #18191d; color: #f4f4f5; border: 1px solid #27272a; "
-    "border-radius: 6px; font-size: 11px; padding: 2px 5px;"
+    "background-color: #1d1f24; color: #e4e4e7; border: 1px solid #2e3238; "
+    "border-radius: 8px; font-size: 13px; padding: 3px 6px;"
 )
 
 # (chave, rótulo, módulo, classe) — as mesmas 5 abas da janela

@@ -293,26 +293,26 @@ def salvar_senha(senha, pasta=None):
     senha = str(senha or "")
     if not senha:
         return False, "", (
-            "Digita a senha no campo primeiro, Carlos — "
+            "Digita a senha no campo primeiro, Senhor — "
             "campo vazio eu não guardo.")
     if _salvar_no_cofre(senha):
         # Uma copia so: se tinha arquivo antigo, apaga.
         _apagar_arquivo(pasta)
         return True, "cofre", (
             "Senha guardada no cofre do sistema (GNOME "
-            "Keyring), Carlos. Instalar pacote e atualizar "
+            "Keyring), Senhor. Instalar pacote e atualizar "
             "o PC agora usam ela sem abrir a janela de "
             "senha. Pra apagar, é só o botão aqui do lado.")
     if _salvar_no_arquivo(senha, pasta):
         return True, "arquivo", (
             "Senha guardada em arquivo local cifrado com "
             "permissão 600 (o cofre do sistema não "
-            "respondeu aqui), Carlos. Instalar pacote e "
+            "respondeu aqui), Senhor. Instalar pacote e "
             "atualizar o PC agora usam ela sem abrir a "
             "janela de senha. Pra apagar, é só o botão "
             "aqui do lado.")
     return False, "", (
-        "Não consegui guardar a senha, Carlos — nem o "
+        "Não consegui guardar a senha, Senhor — nem o "
         "cofre do sistema nem o arquivo local aceitaram. "
         "Nada ficou guardado; instalar e atualizar "
         "continuam pela janela de senha do sistema.")
@@ -324,11 +324,11 @@ def apagar_senha(pasta=None):
     do_arquivo = _apagar_arquivo(pasta)
     if do_cofre or do_arquivo:
         return True, (
-            "Senha guardada apagada, Carlos. Daqui pra "
+            "Senha guardada apagada, Senhor. Daqui pra "
             "frente, instalar pacote e atualizar o PC "
             "voltam a pedir a senha na janela do sistema.")
     return True, (
-        "Não tinha senha guardada, Carlos — nada pra "
+        "Não tinha senha guardada, Senhor — nada pra "
         "apagar. Instalar e atualizar pedem a senha na "
         "janela do sistema, como antes.")
 
@@ -396,7 +396,7 @@ def parece_senha_errada(saida, erro):
 
 def texto_senha_errada(o_que="fazer isso"):
     return (
-        "A senha guardada não foi aceita, Carlos — então "
+        "A senha guardada não foi aceita, Senhor — então "
         "não consegui %s e não vou ficar insistindo. "
         "Confere em Configurações → Senha: apaga a senha "
         "guardada ou salva a certa por cima. Enquanto "
@@ -412,14 +412,14 @@ def salvar_token_ha(token, pasta=None):
     token = str(token or "").strip()
     if not token:
         return False, "", (
-            "Cola o token no campo primeiro, Carlos — "
+            "Cola o token no campo primeiro, Senhor — "
             "campo vazio eu não guardo.")
     if _salvar_no_cofre(token, ATRIBUTOS_COFRE_HA,
                         ROTULO_COFRE_HA):
         _apagar_arquivo(pasta, ARQUIVO_COFRE_HA)
         return True, "cofre", (
             "Token do Home Assistant guardado no cofre "
-            "do sistema (GNOME Keyring), Carlos — nunca "
+            "do sistema (GNOME Keyring), Senhor — nunca "
             "no chat, no Diário ou no correio.")
     if _salvar_no_arquivo(token, pasta, ARQUIVO_COFRE_HA):
         return True, "arquivo", (
@@ -429,7 +429,7 @@ def salvar_token_ha(token, pasta=None):
             "Carlos — nunca no chat, no Diário ou no "
             "correio.")
     return False, "", (
-        "Não consegui guardar o token, Carlos — nem o "
+        "Não consegui guardar o token, Senhor — nem o "
         "cofre do sistema nem o arquivo local "
         "aceitaram. Nada ficou guardado.")
 
@@ -448,7 +448,7 @@ def apagar_token_ha(pasta=None):
     do_arquivo = _apagar_arquivo(pasta, ARQUIVO_COFRE_HA)
     if do_cofre or do_arquivo:
         return True, (
-            "Token do Home Assistant apagado, Carlos. "
+            "Token do Home Assistant apagado, Senhor. "
             "Pra conectar de novo, gera/cola um token "
             "novo aqui na tela Casa.")
     return True, (
@@ -468,3 +468,45 @@ def onde_token_ha(pasta=None):
 
 def tem_token_ha(pasta=None):
     return bool(onde_token_ha(pasta))
+
+
+# ------------------------------------------------- segredo de conta (generico) --
+# v7.12.2: e-mail+senha de conta (Gmail etc.) no
+# cofre, entrada propria por servico. So campo
+# mascarado no PC; nunca Telegram/print/log.
+def _conta_slug(servico):
+    slug = re.sub(r"[^a-z0-9]+", "_",
+                  str(servico or "conta").lower())
+    return slug.strip("_") or "conta"
+
+
+def salvar_segredo_conta(servico, valor,
+                         pasta=None):
+    """(ok, onde) sem o valor em texto nenhum."""
+    valor = str(valor or "")
+    if not valor:
+        return False, ""
+    slug = _conta_slug(servico)
+    atributos = {"application": "ultron",
+                 "tipo": "conta_" + slug}
+    arquivo = "conta_%s.cofre" % slug
+    if _salvar_no_cofre(
+            valor, atributos,
+            "Ultron - conta %s" % servico):
+        _apagar_arquivo(pasta, arquivo)
+        return True, "cofre"
+    if _salvar_no_arquivo(valor, pasta, arquivo):
+        return True, "arquivo"
+    return False, ""
+
+
+def obter_segredo_conta(servico, pasta=None):
+    """Uso interno. Nunca mostrar."""
+    slug = _conta_slug(servico)
+    atributos = {"application": "ultron",
+                 "tipo": "conta_" + slug}
+    valor = _obter_do_cofre(atributos)
+    if valor:
+        return valor
+    return _obter_do_arquivo(
+        pasta, "conta_%s.cofre" % slug) or ""

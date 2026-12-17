@@ -227,7 +227,7 @@ class SecaoSkillsAprendidas(QWidget):
         url = self.campo_github.text().strip()
         if not url:
             self.lbl_status.setText(
-                "Cola o link do GitHub primeiro, Carlos.")
+                "Cola o link do GitHub primeiro, Senhor.")
             return
         if _skills is None:
             self.lbl_status.setText(

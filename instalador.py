@@ -180,9 +180,11 @@ CATALOGO = {
     "xdotool": {
         "rotulo": "xdotool",
         "binarios": ("xdotool",),
-        "para": "perceber o programa/janela em foco",
-        "proximo": ("ja consigo perceber qual programa "
-                    "esta em foco, sem gravar nada")},
+        "para": "perceber a janela em foco e escrever "
+                "o ditado no navegador",
+        "proximo": ("ja consigo escrever no navegador "
+                    "quando voce ditar; manda o comando "
+                    "de novo")},
     "wmctrl": {
         "rotulo": "wmctrl",
         "binarios": ("wmctrl",),
@@ -453,9 +455,7 @@ _APARELHOS_FISICOS = {
 }
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def _limpo(texto):
@@ -992,7 +992,7 @@ def instalar(pacote, runner=None, which=None,
     if not validar_nome_pacote(pacote):
         resultado["estado"] = "recusado"
         resultado["mensagem"] = (
-            "Esse nome eu não instalo, Carlos: '%s' não é "
+            "Esse nome eu não instalo, Senhor: '%s' não é "
             "nome simples de pacote. Por segurança eu só "
             "instalo nome limpo do apt, um de cada vez, sem "
             "comando encadeado — nada foi executado."
@@ -1013,7 +1013,7 @@ def instalar(pacote, runner=None, which=None,
         resultado["estado"] = "ja_instalado"
         resultado["detalhe"] = como
         resultado["mensagem"] = (
-            "O %s já está instalado, Carlos — conferi aqui "
+            "O %s já está instalado, Senhor — conferi aqui "
             "(%s) e não mexi em nada."
             % (rotulo(pacote), como or "conferido"))
         return resultado
@@ -1032,7 +1032,7 @@ def instalar(pacote, runner=None, which=None,
     if not apt_get or not (sudo or pkexec):
         faltando = "apt-get" if not apt_get else "pkexec"
         resultado["mensagem"] = (
-            "Não consegui instalar o %s, Carlos: não achei "
+            "Não consegui instalar o %s, Senhor: não achei "
             "o %s neste PC, então não tenho o caminho seguro "
             "de pedir sua senha. Não instalei "
             "nada e não vou pedir sua senha no chat nunca."
@@ -1054,7 +1054,7 @@ def instalar(pacote, runner=None, which=None,
         via_senha = False
     if progresso:
         try:
-            progresso("Instalando o %s pelo apt, Carlos — "
+            progresso("Instalando o %s pelo apt, Senhor — "
                       "pode demorar um pouco; eu confiro "
                       "no fim e te conto." % rotulo(pacote))
         except Exception:
@@ -1092,7 +1092,7 @@ def instalar(pacote, runner=None, which=None,
     if not via_senha and codigo in (126, 127):
         resultado["estado"] = "cancelado"
         resultado["mensagem"] = (
-            "Sem problema, Carlos — a janela de senha foi "
+            "Sem problema, Senhor — a janela de senha foi "
             "cancelada, então não instalei o %s e não vou "
             "insistir. Quando quiser, diz 'instala o %s' "
             "que eu tento de novo."
@@ -1114,7 +1114,7 @@ def instalar(pacote, runner=None, which=None,
         pacote, runner=runner, which=which)
     if not instalado:
         resultado["mensagem"] = (
-            "O apt terminou sem erro, Carlos, mas conferi "
+            "O apt terminou sem erro, Senhor, mas conferi "
             "depois e o %s não aparece instalado — então "
             "não vou jurar que deu certo. Diz 'instala o "
             "%s' que eu tento de novo conferindo."
@@ -1125,7 +1125,7 @@ def instalar(pacote, runner=None, which=None,
     info = CATALOGO.get(pacote) or {}
     proximo = info.get("proximo") or ""
     resultado["mensagem"] = (
-        "Pronto, Carlos: instalei o %s e conferi — está "
+        "Pronto, Senhor: instalei o %s e conferi — está "
         "no PC de verdade (%s).%s"
         % (rotulo(pacote), como or "conferido",
            (" Agora %s." % proximo) if proximo else ""))
@@ -1157,7 +1157,7 @@ def texto_confirmacao(pacotes):
     nomes = ", ".join(pacotes or [])
     return (
         "O %s não está no meu catálogo de ferramentas "
-        "conhecidas, Carlos. Quer que eu instale mesmo "
+        "conhecidas, Senhor. Quer que eu instale mesmo "
         "assim? Diz 'sim, instala' ou 'não'. Na hora de "
         "instalar, %s." % (nomes, texto_caminho_senha()))
 
@@ -1179,7 +1179,7 @@ def texto_antes_de_instalar(pacotes):
     nomes = ", ".join(rotulo(p) for p in pacotes)
     github = [p for p in pacotes if eh_github(p)]
     apt = [p for p in pacotes if not eh_github(p)]
-    partes = ["Deixa comigo, Carlos: vou instalar o %s."
+    partes = ["Deixa comigo, Senhor: vou instalar o %s."
               % nomes]
     for pacote in github:
         partes.append("O %s eu %s."
@@ -1208,14 +1208,14 @@ def texto_proposta(pacote, aparelho=""):
     }.get(aparelho, "pra %s" % para)
     if eh_github(pacote):
         return (
-            "Carlos, %s falta o %s aqui no PC. Quer que "
+            "Senhor, %s falta o %s aqui no PC. Quer que "
             "eu instale? Diz 'sim, instala' que eu cuido "
             "— eu %s. Se não quiser, diz 'não' que eu "
             "não insisto."
             % (contexto, rotulo(pacote),
                _texto_fonte_github(pacote)))
     return (
-        "Carlos, %s falta o %s aqui no PC. Quer que eu "
+        "Senhor, %s falta o %s aqui no PC. Quer que eu "
         "instale? Diz 'sim, instala' que eu cuido — na "
         "hora da senha, %s. Se não quiser, diz 'não' "
         "que eu não insisto."
@@ -1226,7 +1226,7 @@ def texto_proposta(pacote, aparelho=""):
 def texto_aprender():
     nomes = ", ".join(sorted(CATALOGO))
     return (
-        "Já aprendi, Carlos: quando falta ferramenta, eu "
+        "Já aprendi, Senhor: quando falta ferramenta, eu "
         "instalo sozinho — pelo apt oficial (na hora da "
         "senha, " + texto_caminho_senha() + ") e, pro "
         "Ventoy e pro balenaEtcher, da fonte oficial no "
@@ -1287,7 +1287,7 @@ def _baixar_arquivo(url, destino, tamanho, rotulo_app,
     baixado = 0
     proximo_aviso = 0.25
     _avisar(progresso,
-            "Baixando o %s%s, Carlos..."
+            "Baixando o %s%s, Senhor..."
             % (rotulo_app,
                (" (%s)" % _fmt_mb(tamanho)) if tamanho
                else ""))
@@ -1545,7 +1545,7 @@ def _instalar_github(pacote, progresso=None, abridor=None,
         resultado["estado"] = "ja_instalado"
         resultado["detalhe"] = como
         resultado["mensagem"] = (
-            "O %s já está instalado, Carlos — conferi "
+            "O %s já está instalado, Senhor — conferi "
             "aqui (%s)%s e não baixei nada de novo. %s"
             % (rotulo_app, como,
                ", atalho no menu conferido" if atalho
@@ -1556,7 +1556,7 @@ def _instalar_github(pacote, progresso=None, abridor=None,
     if not re.match(r"^[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+$",
                     repo):
         resultado["mensagem"] = (
-            "Não instalei o %s, Carlos: a fonte dele no "
+            "Não instalei o %s, Senhor: a fonte dele no "
             "meu catálogo não passou na minha conferência "
             "de segurança." % rotulo_app)
         return resultado
@@ -1566,7 +1566,7 @@ def _instalar_github(pacote, progresso=None, abridor=None,
         os.makedirs(base, exist_ok=True)
         _avisar(progresso,
                 "Procurando a versão mais nova do %s no "
-                "%s, Carlos..." % (rotulo_app,
+                "%s, Senhor..." % (rotulo_app,
                                    info.get("fonte")))
         dados = _ler_tudo(
             "https://api.github.com/repos/%s/releases/"
@@ -1581,7 +1581,7 @@ def _instalar_github(pacote, progresso=None, abridor=None,
                      None)
         if not asset:
             resultado["mensagem"] = (
-                "Não consegui instalar o %s, Carlos: a "
+                "Não consegui instalar o %s, Senhor: a "
                 "release mais nova do %s não trouxe o "
                 "arquivo Linux que eu reconheço, então "
                 "não baixei nada por chute. Me avisa que "
@@ -1595,7 +1595,7 @@ def _instalar_github(pacote, progresso=None, abridor=None,
                 "https://github.com/%s/releases/download/"
                 % repo):
             resultado["mensagem"] = (
-                "Não instalei o %s, Carlos: o endereço de "
+                "Não instalei o %s, Senhor: o endereço de "
                 "download não era o oficial do %s, então "
                 "parei por segurança."
                 % (rotulo_app, info.get("fonte")))
@@ -1607,7 +1607,7 @@ def _instalar_github(pacote, progresso=None, abridor=None,
             livre = 0
         if tamanho and livre and livre < tamanho * 3:
             resultado["mensagem"] = (
-                "Não instalei o %s, Carlos: o download é "
+                "Não instalei o %s, Senhor: o download é "
                 "de %s e só tem %s livres aqui — ia "
                 "apertar o disco. Libera um espaço e me "
                 "chama de novo."
@@ -1665,7 +1665,7 @@ def _instalar_github(pacote, progresso=None, abridor=None,
                                       _fmt_mb(baixado)))
             if _sha256_arquivo(parcial) != esperado:
                 resultado["mensagem"] = (
-                    "Parei, Carlos: o checksum do %s não "
+                    "Parei, Senhor: o checksum do %s não "
                     "bateu com o publicado pelo %s. "
                     "Apaguei o download e NÃO instalei "
                     "nada — arquivo adulterado ou "
@@ -1681,7 +1681,7 @@ def _instalar_github(pacote, progresso=None, abridor=None,
             _avisar(progresso,
                     "Download do %s completo (%s). A "
                     "release não trouxe checksum "
-                    "conferível, Carlos — sigo só porque "
+                    "conferível, Senhor — sigo só porque "
                     "veio da fonte oficial, e te conto "
                     "isso no fim."
                     % (rotulo_app, _fmt_mb(baixado)))
@@ -1698,7 +1698,7 @@ def _instalar_github(pacote, progresso=None, abridor=None,
         raiz = _raiz_do_app(pacote, staging)
         if not raiz:
             resultado["mensagem"] = (
-                "Baixei o %s, Carlos, mas o executável "
+                "Baixei o %s, Senhor, mas o executável "
                 "não apareceu dentro do pacote — não "
                 "vou jurar que instalou. Apaguei o "
                 "temporário e não mexi em mais nada."
@@ -1711,7 +1711,7 @@ def _instalar_github(pacote, progresso=None, abridor=None,
             pacote, raiz, runner=runner)
         if not ok:
             resultado["mensagem"] = (
-                "Baixei e descompactei o %s, Carlos, mas "
+                "Baixei e descompactei o %s, Senhor, mas "
                 "a verificação falhou (%s) — então não "
                 "considero instalado e apaguei o "
                 "temporário. Diz 'preciso instalar o %s' "
@@ -1741,7 +1741,7 @@ def _instalar_github(pacote, progresso=None, abridor=None,
             % (versao_final or "?", integridade,
                detalhe_verificacao, destino))
         resultado["mensagem"] = (
-            "Pronto, Carlos: instalei o %s%s e conferi "
+            "Pronto, Senhor: instalei o %s%s e conferi "
             "— %s, %s. Ficou em %s%s, sem senha e sem "
             "mexer no sistema. Agora %s."
             % (rotulo_app,
@@ -1755,7 +1755,7 @@ def _instalar_github(pacote, progresso=None, abridor=None,
         return resultado
     except urllib.error.HTTPError as exc:
         resultado["mensagem"] = (
-            "Não consegui instalar o %s, Carlos: o %s "
+            "Não consegui instalar o %s, Senhor: o %s "
             "respondeu erro %s. Não instalei nada — "
             "tenta de novo daqui a pouco."
             % (rotulo_app, info.get("fonte"), exc.code))
@@ -1764,7 +1764,7 @@ def _instalar_github(pacote, progresso=None, abridor=None,
             ConnectionError) as exc:
         motivo = getattr(exc, "reason", exc)
         resultado["mensagem"] = (
-            "Não consegui instalar o %s, Carlos: a rede "
+            "Não consegui instalar o %s, Senhor: a rede "
             "não respondeu (%s). Não instalei nada — "
             "confere a internet e diz 'preciso instalar "
             "o %s' que eu tento de novo."
@@ -1772,7 +1772,7 @@ def _instalar_github(pacote, progresso=None, abridor=None,
         return resultado
     except Exception as exc:
         resultado["mensagem"] = (
-            "Tropecei instalando o %s, Carlos (%s) — "
+            "Tropecei instalando o %s, Senhor (%s) — "
             "não juro que instalei e apaguei o "
             "temporário. Diz 'preciso instalar o %s' "
             "que eu tento de novo conferindo."
@@ -2070,7 +2070,7 @@ def abrir_programa(nome, pacote="", pasta=None,
         return {"estado": "nao_instalado",
                 "pacote": pacote, "rotulo": nome_rotulo,
                 "mensagem": (
-                    "Não achei o %s instalado, Carlos — "
+                    "Não achei o %s instalado, Senhor — "
                     "quer que eu instale? Diz 'sim, "
                     "instala' que eu cuido, ou 'não' que "
                     "eu deixo quieto." % nome_rotulo)}
@@ -2079,7 +2079,7 @@ def abrir_programa(nome, pacote="", pasta=None,
         return {"estado": "sem_janela", "pacote": pacote,
                 "rotulo": nome_rotulo,
                 "mensagem": (
-                    "O %s tá instalado, Carlos (%s), mas "
+                    "O %s tá instalado, Senhor (%s), mas "
                     "ele é ferramenta de terminal, sem "
                     "janela pra abrir — eu uso ele aqui "
                     "por dentro quando você pedir. Não "
@@ -2095,7 +2095,7 @@ def abrir_programa(nome, pacote="", pasta=None,
         return {"estado": "falhou", "pacote": pacote,
                 "rotulo": nome_rotulo,
                 "mensagem": (
-                    "Achei o %s (%s), Carlos, mas ele não "
+                    "Achei o %s (%s), Senhor, mas ele não "
                     "abriu (%s). Não vou fingir que abriu "
                     "— me manda um print se aparecer "
                     "algum aviso aí."
@@ -2112,7 +2112,7 @@ def abrir_programa(nome, pacote="", pasta=None,
         return {"estado": "falhou", "pacote": pacote,
                 "rotulo": nome_rotulo,
                 "mensagem": (
-                    "Tentei abrir o %s, Carlos, mas ele "
+                    "Tentei abrir o %s, Senhor, mas ele "
                     "fechou na hora com erro (código %s) "
                     "— não vou fingir que abriu. Se "
                     "apareceu algum aviso aí, me manda "
@@ -2126,7 +2126,7 @@ def abrir_programa(nome, pacote="", pasta=None,
     return {"estado": "aberto", "pacote": pacote,
             "rotulo": nome_rotulo,
             "mensagem": (
-                "Abri o %s pra você, Carlos — conferi "
+                "Abri o %s pra você, Senhor — conferi "
                 "que ele nasceu aqui (%s), deve aparecer "
                 "aí na tela.%s"
                 % (nome_rotulo, achado["onde"], aviso))}
@@ -2225,7 +2225,7 @@ def conectar_celular(runner=None, which=None):
     cli = which("kdeconnect-cli")
     if not cli:
         return {"estado": "sem_ferramenta", "mensagem": (
-            "Ainda não tenho o KDE Connect aqui, Carlos. "
+            "Ainda não tenho o KDE Connect aqui, Senhor. "
             "Diz 'instala o kdeconnect' que eu instalo com "
             "a janela de senha do sistema e já tento o "
             "pareamento em seguida.")}
@@ -2256,12 +2256,12 @@ def conectar_celular(runner=None, which=None):
     nome = ap["nome"]
     if ap["pareado"] and ap["alcancavel"]:
         return {"estado": "conectado", "mensagem": (
-            "Conectado, Carlos — conferi agora: o %s está "
+            "Conectado, Senhor — conferi agora: o %s está "
             "pareado e respondendo aqui do PC. Já enxergo "
             "ele de verdade." % nome)}
     if ap["pareado"]:
         return {"estado": "pareado_fora", "mensagem": (
-            "O %s já é conhecido meu, Carlos, mas não está "
+            "O %s já é conhecido meu, Senhor, mas não está "
             "respondendo agora — app fechado ou fora da "
             "rede da casa, o mais provável. Abre o KDE "
             "Connect nele que eu retomo." % nome)}
@@ -2273,7 +2273,7 @@ def conectar_celular(runner=None, which=None):
             if novo["id"] == ap["id"] and novo["pareado"] \
                     and novo["alcancavel"]:
                 return {"estado": "conectado", "mensagem": (
-                    "Conectado, Carlos — o %s aceitou e já "
+                    "Conectado, Senhor — o %s aceitou e já "
                     "está respondendo aqui do PC." % nome)}
         return {"estado": "aguardando", "mensagem": (
             "Achei o %s na rede e pedi o pareamento, "
@@ -2281,7 +2281,7 @@ def conectar_celular(runner=None, which=None):
             "que apareceu no celular e me avisa, que eu "
             "confiro daqui." % nome)}
     return {"estado": "nao_achei", "mensagem": (
-        "Vi o %s na lista, Carlos, mas ele não está "
+        "Vi o %s na lista, Senhor, mas ele não está "
         "alcançável agora — app fechado ou outra rede, o "
         "mais provável. Abre o KDE Connect nele e me "
         "chama de novo." % nome)}
@@ -2303,7 +2303,7 @@ def conectar_adb(aparelho="tablet", runner=None, which=None):
     seu = "sua" if aparelho == "tv" else "seu"
     if not adb:
         return {"estado": "sem_ferramenta", "mensagem": (
-            "Ainda não tenho o ADB aqui, Carlos. Diz "
+            "Ainda não tenho o ADB aqui, Senhor. Diz "
             "'instala o adb' que eu instalo e já procuro "
             "seu %s em seguida." % rotulo)}
     _cod, saida, _err = runner([adb, "devices"], timeout=20)
@@ -2317,15 +2317,15 @@ def conectar_adb(aparelho="tablet", runner=None, which=None):
                 esperando.append(partes[0])
     if prontos:
         return {"estado": "conectado", "mensagem": (
-            "Conectado, Carlos — conferi no ADB e %s %s "
+            "Conectado, Senhor — conferi no ADB e %s %s "
             "está respondendo (%s)." % (seu, rotulo, prontos[0]))}
     if esperando:
         return {"estado": "aguardando", "mensagem": (
-            "Achei %s %s no ADB, Carlos, mas ele está "
+            "Achei %s %s no ADB, Senhor, mas ele está "
             "esperando sua autorização na tela dele. Aceita "
             "lá e me chama de novo." % (seu, rotulo))}
     return {"estado": "nao_achei", "mensagem": (
-        "Procurei no ADB e não achei %s %s, Carlos. O "
+        "Procurei no ADB e não achei %s %s, Senhor. O "
         "provável: depuração desligada nele ou fora da "
         "rede da casa. Liga a depuração sem fio nele e me "
         "chama de novo." % (seu, rotulo))}

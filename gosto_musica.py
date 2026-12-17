@@ -69,11 +69,11 @@ def definir_ligado(ligado, pasta_dados=None):
     estado = carregar(pasta_dados)
     estado["ligado"] = bool(ligado)
     salvar(estado, pasta_dados)
-    return ("Aprendizado de música ligado, Carlos: "
+    return ("Aprendizado de música ligado, Senhor: "
             "anoto só música/artista/pausado do "
             "playerctl, sem gravar áudio, aqui neste PC."
             if ligado else
-            "Aprendizado de música desligado, Carlos — "
+            "Aprendizado de música desligado, Senhor — "
             "não anoto mais o que toca. Os olhos são "
             "outra coisa e não mudaram.")
 
@@ -162,19 +162,19 @@ def sugerir_parecida(contexto="", pasta_dados=None):
     if contexto and contextos.get(contexto):
         melhor = max(contextos[contexto],
                      key=contextos[contexto].get)
-        return ("Pro seu momento de %s, Carlos, o som "
+        return ("Pro seu momento de %s, Senhor, o som "
                 "que você mais repete é '%s'. Quer que "
                 "eu coloque? Só com seu sim."
                 % (contexto, melhor))
     faixas = estado.get("faixas") or {}
     if not faixas:
-        return ("Ainda não aprendi seu gosto, Carlos — "
+        return ("Ainda não aprendi seu gosto, Senhor — "
                 "toca umas músicas no PC que eu anoto "
                 "artista/contexto e sugiro parecida "
                 "depois, sem gravar áudio.")
     melhor = max(faixas, key=faixas.get)
     artista = melhor.split(" — ")[-1]
-    return ("Pelo seu histórico local, Carlos, "
+    return ("Pelo seu histórico local, Senhor, "
             "parecida com o que você ouve: mais de "
             "%s — sua mais repetida é '%s'. Quer que "
             "eu coloque? Só com seu sim."
@@ -191,7 +191,7 @@ def apagar(pasta_dados=None):
     estado["ligado"] = ligado
     salvar(estado, pasta_dados)
     return ("Apaguei seu histórico/gosto musical "
-            "local, Carlos. Começo do zero.")
+            "local, Senhor. Começo do zero.")
 
 
 def resumo_para_cerebro(provedor, pasta_dados=None):

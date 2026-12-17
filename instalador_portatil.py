@@ -1,7 +1,23 @@
-# instalador_portatil.py — Ultron v7.8.4 (base v7.8.3)
-# v7.8.4: fallback de versao acompanha.
+# instalador_portatil.py — Ultron v7.9.3 (base v7.9.2)
+# v7.8.9: fallback de versao acompanha;
+# lista branca ja inclui os modulos novos
+# (otimizacao_windows*.py, .py da raiz).
+# v7.8.7 (dois estagios + comando ultron): o script
+# instala LEVE (Linux: python3+venv+PyQt5 via apt, so
+# se faltar; Windows: Python via winget se faltar +
+# PyQt5 via pip no venv), cria atalho + comando
+# `ultron` (Linux ~/.local/bin sem sudo; Windows
+# ultron.cmd + PATH do usuario sem admin), testa e
+# ABRE a Inicio conferindo a janela de pe (confessa
+# se nao confirmar). O resto entra pelo botao
+# "Instalar completo" na Inicio (instalacao_completa).
+# v7.8.6: scripts instalar-ultron.sh/.bat/.ps1
+# tambem na raiz do repositorio GitHub (zip do
+# repo instalavel direto); gerados desta mesma
+# fonte, detectam codigo ao lado ou em ultron/.
+# v7.8.5: fallback de versao acompanha.
 # v7.8.1: versao do pacote segue o cabecalho do
-# entalho (fallback v7.8.4); voz manual/modelo
+# entalho (fallback v7.8.5); voz manual/modelo
 # continua fora do pacote limpo por construcao.
 # Pedido do Senhor (print da tela Inicio): no lugar de
 # "Que horas sao" e "Toca Spotify", botoes "Instalar em
@@ -29,22 +45,31 @@ PASTA_PADRAO = os.path.dirname(os.path.abspath(__file__))
 # (cofre Linux, opcional com fallback cifrado),
 # google-api/auth (Gmail OAuth, import preguiçoso),
 # edge-tts (voz nuvem descoberta por subprocesso).
-APT_LINUX = (
+# Estagio 1 (leve, o instalador): so o essencial pra
+# abrir a Inicio. Estagio 2 (completo, botao dentro do
+# Ultron): o resto — catalogo em instalacao_completa.py.
+APT_LEVE_LINUX = (
     "python3", "python3-venv", "python3-pyqt5",
+)
+PIP_LEVE_WINDOWS = ("PyQt5",)
+APT_COMPLETO_LINUX = (
     "python3-opencv", "python3-numpy", "python3-pil",
     "python3-psutil", "python3-secretstorage",
     "ffmpeg", "pulseaudio-utils", "alsa-utils",
     "libnotify-bin", "xdg-utils",
 )
-PIP_LINUX = (
+PIP_COMPLETO = (
     "google-api-python-client", "google-auth-oauthlib",
     "edge-tts",
 )
-PIP_WINDOWS = (
-    "PyQt5", "opencv-contrib-python-headless", "numpy",
-    "Pillow", "psutil", "google-api-python-client",
-    "google-auth-oauthlib", "edge-tts",
-)
+PIP_COMPLETO_WINDOWS = (
+    "opencv-contrib-python-headless", "numpy",
+    "Pillow", "psutil",
+) + PIP_COMPLETO
+# Compatibilidade com quem lia os nomes antigos:
+APT_LINUX = APT_LEVE_LINUX + APT_COMPLETO_LINUX
+PIP_LINUX = PIP_COMPLETO
+PIP_WINDOWS = PIP_LEVE_WINDOWS + PIP_COMPLETO_WINDOWS
 
 # Lista branca: so codigo e material do pacote. Qualquer
 # .json de dados, .cofre, log, foto pessoal, memoria,
@@ -53,7 +78,8 @@ PIP_WINDOWS = (
 _RAIZ_OK = (
     "LEIA-ME.md", "icone-ultron.png", "mapa_itaguai.png",
     "google_config.exemplo.json", "instalar-lancador.sh",
-    "atualizar-icone.sh",
+    "atualizar-icone.sh", "instalar-ultron.sh",
+    "instalar-ultron.bat", "instalar-ultron.ps1",
 )
 _PASTAS_OK = {
     "oculto": (".py", ".txt"),
@@ -184,7 +210,10 @@ def texto_explicacao(sistema):
             "nos Downloads, sem segredo nenhum. No outro "
             "PC, extrai o zip e clica duas vezes em "
             "instalar-ultron.bat: um sim só e ele instala "
-            "tudo que o núcleo precisa, testa e abre. "
+            "o LEVE (Python + PyQt5), testa e abre a "
+            "Início; o resto entra pelo botão 'Instalar "
+            "completo' na Início. Depois, comando "
+            "'ultron' no terminal abre a Início. "
             "Não gerei nada agora porque o senhor só "
             "perguntou como faz.")
     return (
@@ -193,7 +222,10 @@ def texto_explicacao(sistema):
         "eu gero o pacote nos Downloads, sem segredo "
         "nenhum. No outro PC Linux, extrai o zip e roda "
         "./instalar-ultron.sh: um sim só e ele instala "
-        "tudo que o núcleo precisa, testa e abre. "
+        "o LEVE (Python + PyQt5), testa e abre a "
+        "Início; o resto entra pelo botão 'Instalar "
+        "completo' na Início. Depois, comando "
+        "'ultron' no terminal abre a Início. "
         "Não gerei nada agora porque o senhor só "
         "perguntou como faz.")
 
@@ -257,14 +289,14 @@ def _versao(pasta):
         cabecalho = ""
     m = re.search(r"Ultron\s+(v\d+\.\d+(?:\.\d+)?)",
                   cabecalho)
-    return m.group(1) if m else "v7.8.4"
+    return m.group(1) if m else "v7.11.9"
 
 
 def _conferir_sem_segredo(pasta, relativos):
     for rel in relativos:
         if not rel.lower().endswith(
                 (".py", ".md", ".txt", ".sh", ".h",
-                 ".ino", ".json")):
+                 ".ino", ".json", ".bat", ".ps1")):
             continue
         try:
             with open(os.path.join(
@@ -330,6 +362,10 @@ def gerar_pacote(sistema, pasta=None, destino=None):
                     else 0o644) << 16
                 zf.writestr(info, conteudo)
             for rel in relativos:
+                if rel in ("instalar-ultron.sh",
+                           "instalar-ultron.bat",
+                           "instalar-ultron.ps1"):
+                    continue  # extra fresco na raiz
                 zf.write(
                     os.path.join(pasta, *rel.split("/")),
                     "ultron/" + rel)
@@ -365,13 +401,18 @@ def texto_pronto(resultado):
         passo = ("No outro PC: extrai o zip e clica "
                  "duas vezes em instalar-ultron.bat, "
                  "confirma uma vez e espera — ele "
-                 "instala tudo, testa e abre.")
+                 "instala o leve, testa e abre a "
+                 "Início; o completo é o botão "
+                 "'Instalar completo' lá dentro.")
     else:
         passo = ("No outro PC Linux: extrai o zip, "
                  "abre o terminal na pasta e roda "
                  "./instalar-ultron.sh, confirma uma "
-                 "vez e espera — ele instala tudo, "
-                 "testa e abre.")
+                 "vez e espera — ele instala o leve, "
+                 "testa e abre a Início; o completo "
+                 "é o botão 'Instalar completo' lá "
+                 "dentro. Depois, 'ultron' no "
+                 "terminal abre a Início.")
     return (
         "Pronto, Senhor: instalador %s %s em %s "
         "(~%s MB, sem segredo/cofre/dado pessoal). %s "
@@ -397,69 +438,85 @@ def _extras_do_pacote(sistema, versao):
 
 
 def _leia_me_linux(versao):
-    return """# Instalar o Ultron %s em outro PC Linux
+    return """# Instalar o Ultron %s em outro PC Linux (dois estágios)
 
-Senhor, é um sim só:
+Senhor, é um sim só no estágio 1 (leve):
 
 1. Extrai este zip numa pasta qualquer.
 2. Abre o terminal nessa pasta e roda: `./instalar-ultron.sh`
-3. Ele mostra tudo que vai instalar e pergunta uma vez.
-   Diz `s` e espera: dependências oficiais (apt + pip no
-   venv), cópia pra `~/jarvis`, atalho no menu, acordar
-   com o PC, teste e abertura no fim.
-4. No fim ele diz: "Pronto, Senhor. Ultron instalado e
-   testado." Se algo falhar, diz o erro e o próximo passo;
-   rodar de novo não quebra (já instalado ele confere e
-   segue; dado/cofre que já existir é preservado, código
-   antigo ganha backup em `backups-instalador/`).
+3. Ele mostra o que vai instalar e pergunta uma vez.
+   Diz `s` e espera: só o essencial pra abrir a Início
+   (Python + PyQt5 pelo apt oficial, só se faltar),
+   cópia pra `~/jarvis`, atalho no menu, comando
+   `ultron` no terminal (`~/.local/bin`, sem sudo),
+   acordar com o PC, teste e **abre a Início** no fim
+   (conferindo; se não abrir, ele confessa).
+4. Depois, pra abrir é só digitar `ultron` no terminal:
+   se ele já estiver de pé (pílula/painel), acorda a
+   janela que existe e mostra a Início, sem segunda cópia.
+5. **Estágio 2 (completo):** na Início, botão
+   **Instalar completo** (ou diz "instalar completo"):
+   mostra o que falta e o tamanho, um `sim` só e ele
+   instala câmera/rosto, voz Piper, áudio, Google e o
+   resto de fonte oficial, com progresso. O que já
+   existe no PC ele aproveita.
 
-Honesto: o núcleo roda. Piper/Ollama/modelos de voz e
-cérebro, câmera, Home Assistant, TV e chaves são
-opcionais — configura depois dentro do Ultron. Este
-pacote não traz segredo, cofre, memória, foto, Diário
-nem conversa do outro PC.
-
-Só Mint/Ubuntu/Debian (apt). Sem sudo antes do seu sim.
+Rodar o instalador de novo não quebra (dado/cofre que
+já existir é preservado, código antigo ganha backup em
+`backups-instalador/`). Só Mint/Ubuntu/Debian (apt).
+Sem sudo antes do seu sim. Este pacote não traz
+segredo, cofre, memória, foto, Diário nem conversa.
 """ % versao
 
 
 def _leia_me_windows(versao):
-    return """# Instalar o Ultron %s no Windows
+    return """# Instalar o Ultron %s no Windows (dois estágios)
 
-Senhor, é um sim só:
+Senhor, é um sim só no estágio 1 (leve):
 
 1. Extrai este zip numa pasta qualquer.
 2. Clica duas vezes em `instalar-ultron.bat`.
-3. Ele mostra tudo que vai instalar e pergunta uma vez.
-   Diz `S` e espera: Python oficial (winget/python.org,
-   só se faltar), dependências pelo pip oficial no venv,
-   cópia pra `%%USERPROFILE%%\\Ultron`, atalho na Área de
-   Trabalho, acordar com o Windows, teste e abertura.
-4. No fim ele diz: "Pronto, Senhor. Ultron instalado e
-   testado." Se algo falhar, diz o erro e o próximo passo;
-   rodar de novo não quebra (dado/cofre que já existir é
-   preservado, código antigo ganha backup em
-   `backups-instalador\\`).
+3. Ele mostra o que vai instalar e pergunta uma vez.
+   Diz `S` e espera: só o essencial pra abrir a Início
+   (Python oficial via winget, só se faltar; PyQt5 pelo
+   pip oficial no venv), cópia pra `%%USERPROFILE%%\\Ultron`,
+   atalho na Área de Trabalho, comando `ultron` no
+   terminal (sem admin), acordar com o Windows, teste
+   e **abre a pílula/Início** no fim (conferindo; se
+   não abrir, ele confessa).
+4. Depois, pra abrir é só digitar `ultron` num terminal
+   novo: se ele já estiver de pé, acorda a janela que
+   existe e mostra a Início, sem segunda cópia.
+5. **Estágio 2 (completo):** na Início, botão
+   **Instalar completo** (ou diz "instalar completo"):
+   mostra o que falta e o tamanho, um `sim` só e ele
+   instala câmera/rosto, voz Piper, áudio, Google e o
+   resto de fonte oficial (pip/winget), com progresso.
+   O que já existe no PC ele aproveita.
 
-Honesto: o núcleo roda. Piper/Ollama/modelos de voz e
-cérebro, câmera, Home Assistant, TV e chaves são
-opcionais — configura depois dentro do Ultron (parte
-disso nasceu pro Linux e pode pedir ajuste). Este pacote
+Rodar de novo não quebra (dado/cofre preservado,
+backup em `backups-instalador\\`). Nada é baixado antes
+do seu sim; se o Windows pedir permissão de
+administrador pro Python, ele avisa antes. Este pacote
 não traz segredo, cofre, memória, foto, Diário nem
 conversa do outro PC.
-
-Nada é baixado antes do seu sim; se o Windows pedir
-permissão de administrador pro Python, ele avisa antes.
 """ % versao
 
 
 _SH_LINUX = r'''#!/usr/bin/env bash
-# Instalar o Ultron em outro PC Linux (Mint/Ubuntu/Debian).
-# Um sim instala tudo que o nucleo precisa, de fonte
-# oficial (apt + pip no venv), copia, atalho, teste, abre.
+# Instalar o Ultron LEVE no Linux (Mint/Ubuntu/Debian).
+# Estagio 1 de 2: um sim instala so o essencial pra
+# abrir a Inicio (Python + PyQt5, fonte oficial apt),
+# copia, cria atalho + comando `ultron`, testa e ABRE
+# a Inicio. O resto (camera/rosto, voz Piper, audio,
+# Google...) entra depois, pelo botao "Instalar
+# completo" dentro do Ultron, com um sim so.
 set -u
 AQUI="$(cd "$(dirname "$0")" && pwd)"
-ORIGEM="$AQUI/ultron"
+# Zip/clone do GitHub: codigo ao lado do script.
+# Pacote dos botoes: codigo em ultron/. Os dois servem.
+if [ -f "$AQUI/entalho.py" ]; then ORIGEM="$AQUI";
+else ORIGEM="$AQUI/ultron"; fi
 DESTINO="${ULTRON_DESTINO:-$HOME/jarvis}"
 DRY=0; ABRIR=1
 for arg in "$@"; do
@@ -477,37 +534,42 @@ rodar() {
   "$@" || parar "o comando acima falhou." "confere a internet e roda ./instalar-ultron.sh de novo (nao quebra o que ja fez)."
 }
 
-echo "Ultron em outro PC Linux, Senhor."
-echo "Vou instalar TUDO que o nucleo precisa, de fonte oficial:"
-echo "  apt: python3 python3-venv python3-pyqt5 python3-opencv"
-echo "       python3-numpy python3-pil python3-psutil"
-echo "       python3-secretstorage ffmpeg pulseaudio-utils"
-echo "       alsa-utils libnotify-bin xdg-utils"
-echo "       (pode baixar algumas centenas de MB)"
-echo "  pip no venv: google-api-python-client"
-echo "       google-auth-oauthlib edge-tts (dezenas de MB)"
-echo "Depois: copio pra $DESTINO, atalho no menu, acordar"
-echo "com o PC, testo e abro. Se ja houver Ultron la, faco"
-echo "backup do codigo e preservo dados/cofres."
-echo "Opcional depois, dentro do Ultron: Piper/Ollama,"
-echo "camera, Casa/HA, TV e chaves (nao finjo que veio)."
-printf "Instalar tudo agora? [s/N] "
+echo "Ultron LEVE no Linux, Senhor (estagio 1 de 2)."
+echo "Um sim instala so o essencial pra abrir a Inicio:"
+echo "  apt oficial: python3 python3-venv python3-pyqt5"
+echo "  (se ja tiver, nem baixo; sudo so se faltar)"
+echo "Depois: copio pra $DESTINO, atalho no menu, comando"
+echo "ultron no terminal (~/.local/bin, sem sudo), acordar"
+echo "com o PC, testo e abro a Inicio."
+echo "O completo (camera/rosto, voz Piper, audio, Google)"
+echo "entra depois pelo botao 'Instalar completo' na"
+echo "Inicio do Ultron, com um sim so e tamanho na tela."
+echo "Se ja houver Ultron em $DESTINO, faco backup do"
+echo "codigo e preservo dados/cofres."
+printf "Instalar o leve agora? [s/N] "
 read -r RESPOSTA || RESPOSTA=""
 case "$RESPOSTA" in
   s|S|sim|SIM|Sim) ;;
   *) echo "Sem o seu sim nao instalo nada, Senhor."; exit 0 ;;
 esac
 
-echo "[1/6] Conferindo o sistema..."
+echo "[1/5] Conferindo o sistema..."
+[ -f "$ORIGEM/entalho.py" ] || parar "nao achei o codigo do Ultron junto do script." "extrai o zip/clone inteiro e roda de dentro da pasta."
 command -v apt-get >/dev/null 2>&1 || parar "nao achei o apt (so Mint/Ubuntu/Debian)." "usa um PC Mint/Ubuntu/Debian ou me pede outro caminho."
-[ -f "$ORIGEM/entalho.py" ] || parar "nao achei a pasta ultron/ do pacote." "extrai o zip inteiro e roda de dentro da pasta extraida."
 
-echo "[2/6] Dependencias do sistema (apt oficial; sudo so agora, com o seu sim)..."
-if [ "$(id -u)" = "0" ]; then SUDO=""; else SUDO="sudo"; fi
-rodar $SUDO apt-get update
-rodar $SUDO apt-get install -y python3 python3-venv python3-pyqt5 python3-opencv python3-numpy python3-pil python3-psutil python3-secretstorage ffmpeg pulseaudio-utils alsa-utils libnotify-bin xdg-utils
+echo "[2/5] Essencial leve (Python + PyQt5; so se faltar)..."
+if [ "$DRY" = "0" ] && command -v python3 >/dev/null 2>&1 \
+    && python3 -c "import PyQt5" >/dev/null 2>&1 \
+    && python3 -m venv --help >/dev/null 2>&1; then
+  echo "  Python + PyQt5 ja estao no PC; nao baixo nada."
+else
+  if [ "$(id -u)" = "0" ]; then SUDO=""; else SUDO="sudo"; fi
+  echo "  (apt oficial; sudo so agora, com o seu sim)"
+  rodar $SUDO apt-get update
+  rodar $SUDO apt-get install -y python3 python3-venv python3-pyqt5
+fi
 
-echo "[3/6] Copiando o Ultron pra $DESTINO..."
+echo "[3/5] Copiando o Ultron pra $DESTINO..."
 if [ "$DRY" = "1" ]; then
   echo "  + mkdir -p $DESTINO && cp -a $ORIGEM/. $DESTINO/"
 else
@@ -518,28 +580,35 @@ else
     for f in "$DESTINO"/*.py; do [ -e "$f" ] && cp -a "$f" "$BACKUP/"; done
     echo "  backup do codigo antigo em $BACKUP (dados/cofres preservados)"
   fi
-  cp -a "$ORIGEM/." "$DESTINO/" || parar "a copia falhou." "confere espaco e roda de novo."
+  if [ "$ORIGEM" = "$DESTINO" ]; then
+    echo "  ja estou na pasta destino; sem copia."
+  else
+    (cd "$ORIGEM" && tar --exclude=./venv --exclude=./backups-instalador --exclude=./__pycache__ -cf - .) | (cd "$DESTINO" && tar -xf -) || parar "a copia falhou." "confere espaco e roda de novo."
+  fi
 fi
 
-echo "[4/6] Ambiente proprio (venv) + pip oficial..."
+echo "[4/5] Ambiente proprio (venv leve, sem baixar o resto) + teste..."
 if [ "$DRY" = "1" ]; then
   echo "  + python3 -m venv --system-site-packages $DESTINO/venv"
-  echo "  + $DESTINO/venv/bin/python -m pip install google-api-python-client google-auth-oauthlib edge-tts"
+  echo "  + $DESTINO/venv/bin/python -m py_compile $DESTINO/entalho.py"
+  echo "  + $DESTINO/venv/bin/python -c 'import PyQt5'"
 else
   [ -x "$DESTINO/venv/bin/python" ] || python3 -m venv --system-site-packages "$DESTINO/venv" || parar "nao consegui criar o venv." "confere o python3-venv e roda de novo."
-  "$DESTINO/venv/bin/python" -m pip install google-api-python-client google-auth-oauthlib edge-tts || parar "o pip falhou (internet?)." "confere a internet e roda de novo; o que ja instalou fica."
+  "$DESTINO/venv/bin/python" -m py_compile "$DESTINO/entalho.py" || parar "o codigo nao compilou." "manda print desta tela pro Ultron/Muse."
+  "$DESTINO/venv/bin/python" -c "import PyQt5" || parar "o PyQt5 nao importou." "roda de novo; se repetir, manda print."
 fi
 PY="$DESTINO/venv/bin/python"
 [ "$DRY" = "1" ] || [ -x "$PY" ] || PY="/usr/bin/python3"
 
-echo "[5/6] Atalho no menu + acordar com o PC..."
+echo "[5/5] Atalho no menu + comando ultron + acordar com o PC..."
 if [ "$DRY" = "1" ]; then
-  echo "  + atalho ~/.local/share/applications/ultron.desktop"
+  echo "  + atalho ~/.local/share/applications/ultron.desktop (abre a Inicio)"
   echo "  + autostart ~/.config/autostart/ultron.desktop"
+  echo "  + comando ~/.local/bin/ultron (sem sudo; abre a Inicio, instancia unica)"
 else
-  mkdir -p "$HOME/.local/share/applications" "$HOME/.config/autostart"
+  mkdir -p "$HOME/.local/share/applications" "$HOME/.config/autostart" "$HOME/.local/bin" || parar "nao consegui criar as pastas de atalho." "confere permissao na sua pasta e roda de novo."
   for ALVO in "$HOME/.local/share/applications/ultron.desktop" "$HOME/.config/autostart/ultron.desktop"; do
-    EXTRA=""; [ "$ALVO" = "$HOME/.config/autostart/ultron.desktop" ] && EXTRA=" --autostart"
+    EXTRA=" --inicio"; [ "$ALVO" = "$HOME/.config/autostart/ultron.desktop" ] && EXTRA=" --autostart"
     cat > "$ALVO" <<EOF
 [Desktop Entry]
 Version=1.0
@@ -556,27 +625,70 @@ StartupNotify=false
 EOF
     chmod +x "$ALVO"
   done
+  cat > "$HOME/.local/bin/ultron" <<EOF
+#!/usr/bin/env bash
+# Comando ultron: abre a Inicio do Ultron. Se ele ja
+# estiver de pe (pilula/painel), acorda a janela que
+# existe em vez de abrir segunda copia.
+exec "$PY" "$DESTINO/entalho.py" --inicio "\$@"
+EOF
+  chmod +x "$HOME/.local/bin/ultron"
+  case ":$PATH:" in
+    *":$HOME/.local/bin:"*)
+      echo "  comando ultron pronto: e so digitar ultron no terminal." ;;
+    *)
+      echo "  comando criado em ~/.local/bin/ultron."
+      echo "  Neste terminal ele ainda nao esta no PATH:"
+      echo "  fecha e abre o terminal (ou loga de novo) e digita ultron."
+      if [ -f "$HOME/.profile" ] && ! grep -q "ultron: ~/.local/bin" "$HOME/.profile" 2>/dev/null; then
+        printf '\n# ultron: ~/.local/bin no PATH\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$HOME/.profile"
+        echo "  deixei o PATH arrumado no ~/.profile pros proximos terminais."
+      fi ;;
+  esac
 fi
 
-echo "[6/6] Testando (compila e importa o nucleo)..."
+echo "Pronto, Senhor. Ultron leve instalado e testado."
+echo "Pra o resto: botao 'Instalar completo' na Inicio (um sim so)."
+if [ "$ABRIR" = "0" ]; then
+  echo "Nao abri porque voce pediu --nao-abrir. Digita ultron quando quiser."
+  exit 0
+fi
 if [ "$DRY" = "1" ]; then
-  echo "  + $PY -m py_compile $DESTINO/entalho.py"
-  echo "  + $PY -c 'import PyQt5, cv2, numpy, PIL, psutil'"
+  echo "  + abrir a Inicio: $PY $DESTINO/entalho.py --inicio"
+  exit 0
+fi
+if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${ULTRON_ABRIDOR:-}" ]; then
+  echo "Confesso, Senhor: sem tela grafica aqui nao consigo abrir a Inicio agora."
+  echo "Quando estiver na area de trabalho, digita ultron no terminal."
+  exit 0
+fi
+echo "Abrindo a Inicio do Ultron..."
+if [ -n "${ULTRON_ABRIDOR:-}" ]; then
+  "$ULTRON_ABRIDOR" "$PY" "$DESTINO/entalho.py" --inicio >/dev/null 2>&1 &
 else
-  "$PY" -m py_compile "$DESTINO/entalho.py" || parar "o codigo nao compilou." "manda print desta tela pro Ultron/Muse."
-  "$PY" -c "import PyQt5, cv2, numpy, PIL, psutil" || parar "faltou biblioteca do nucleo." "roda de novo; se repetir, manda print."
+  nohup "$PY" "$DESTINO/entalho.py" --inicio >/dev/null 2>&1 &
 fi
-
-echo "Pronto, Senhor. Ultron instalado e testado."
-echo "Opcional depois, dentro do Ultron: Piper/Ollama, camera, Casa, TV, chaves."
-if [ "$ABRIR" = "1" ] && [ "$DRY" = "0" ] && [ -n "${DISPLAY:-}" ]; then
-  echo "Abrindo o Ultron..."
-  nohup "$PY" "$DESTINO/entalho.py" >/dev/null 2>&1 &
-fi
+# Confere de verdade: a janela de pe responde (instancia
+# unica). Nao respondeu, confesso — nao finjo sucesso.
+ESPERA="${ULTRON_ABRIR_ESPERA_S:-15}"
+TENTATIVAS=$((ESPERA * 2)); [ "$TENTATIVAS" -lt 1 ] && TENTATIVAS=1
+I=0
+while [ "$I" -lt "$TENTATIVAS" ]; do
+  if ULTRON_PASTA_CHECK="$DESTINO" python3 -c 'import os,sys; sys.path.insert(0, os.environ["ULTRON_PASTA_CHECK"]); import instancia_unica; sys.exit(0 if instancia_unica.existente_vivo() else 1)' >/dev/null 2>&1; then
+    echo "Abri a Inicio, Senhor. Da proxima, e so digitar ultron."
+    exit 0
+  fi
+  I=$((I + 1)); sleep 0.5
+done
+echo "Confesso, Senhor: instalei o leve, mas nao consegui confirmar a Inicio aberta."
+echo "Proximo passo: digita ultron no terminal; se nao abrir, manda print desta tela."
+exit 1
 '''
 
 _BAT_WINDOWS = r'''@echo off
-rem Instalar o Ultron no Windows: um clique, um sim.
+rem Instalar o Ultron LEVE no Windows: dois cliques, um sim.
+rem Abre a pilula/Inicio ao terminar; o completo entra
+rem depois pelo botao "Instalar completo" na Inicio.
 setlocal
 cd /d "%~dp0"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0instalar-ultron.ps1" %*
@@ -589,15 +701,21 @@ if not "%CODIGO%"=="0" (
 exit /b %CODIGO%
 '''
 
-_PS1_WINDOWS = r'''# Instalar o Ultron no Windows. Um sim instala tudo que
-# o nucleo precisa, de fonte oficial (winget/python.org
-# pro Python se faltar; pip oficial no venv), copia,
-# atalho, autostart, teste e abertura.
+_PS1_WINDOWS = r'''# Instalar o Ultron LEVE no Windows (estagio 1 de 2).
+# Dois cliques no instalar-ultron.bat + um sim: instala
+# so o essencial pra abrir a Inicio (Python oficial se
+# faltar, via winget; PyQt5 pelo pip oficial no venv),
+# copia, atalho, comando `ultron` sem admin, testa e
+# ABRE a pilula/Inicio. O resto (camera/rosto, voz
+# Piper, audio, Google...) entra depois, pelo botao
+# "Instalar completo" dentro do Ultron, com um sim so.
 param([switch]$DryRun, [switch]$NaoAbrir)
 $ErrorActionPreference = "Stop"
 if ($env:ULTRON_INSTALADOR_DRY_RUN -eq "1") { $DryRun = $true }
 $Aqui = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Origem = Join-Path $Aqui "ultron"
+# Zip do GitHub: codigo ao lado. Pacote: em ultron.
+if (Test-Path (Join-Path $Aqui "entalho.py")) { $Origem = $Aqui }
+else { $Origem = Join-Path $Aqui "ultron" }
 if ($env:ULTRON_DESTINO) { $Destino = $env:ULTRON_DESTINO }
 else { $Destino = Join-Path $env:USERPROFILE "Ultron" }
 
@@ -615,29 +733,28 @@ function Rodar($exe, $args_) {
   }
 }
 
-Write-Host "Ultron no Windows, Senhor."
-Write-Host "Vou instalar TUDO que o nucleo precisa, de fonte oficial:"
+Write-Host "Ultron LEVE no Windows, Senhor (estagio 1 de 2)."
+Write-Host "Um sim instala so o essencial pra abrir a Inicio:"
 Write-Host "  Python 3.12 (winget oficial, so se faltar; pode"
 Write-Host "       pedir permissao de administrador - eu aviso)"
-Write-Host "  pip no venv: PyQt5 opencv-contrib-python-headless"
-Write-Host "       numpy Pillow psutil google-api-python-client"
-Write-Host "       google-auth-oauthlib edge-tts"
-Write-Host "       (pode baixar ~250-400 MB)"
+Write-Host "  pip oficial no venv: PyQt5 (so ele, por enquanto)"
 Write-Host "Depois: copio pra $Destino, atalho na Area de"
-Write-Host "Trabalho, acordar com o Windows, testo e abro."
+Write-Host "Trabalho, comando ultron no terminal (sem admin),"
+Write-Host "acordar com o Windows, testo e abro a Inicio."
+Write-Host "O completo (camera/rosto, voz Piper, audio, Google)"
+Write-Host "entra depois pelo botao 'Instalar completo' na"
+Write-Host "Inicio do Ultron, com um sim so e tamanho na tela."
 Write-Host "Se ja houver Ultron la, faco backup do codigo e"
 Write-Host "preservo dados/cofres."
-Write-Host "Opcional depois, dentro do Ultron: Piper/Ollama,"
-Write-Host "camera, Casa/HA, TV e chaves (nao finjo que veio)."
-$Resposta = Read-Host "Instalar tudo agora? [S/N]"
+$Resposta = Read-Host "Instalar o leve agora? [S/N]"
 if ($Resposta -notmatch '^(s|sim)$') {
   Write-Host "Sem o seu sim nao instalo nada, Senhor."
   exit 0
 }
 
-Write-Host "[1/6] Conferindo o sistema..."
+Write-Host "[1/5] Conferindo o sistema..."
 if (-not (Test-Path (Join-Path $Origem "entalho.py"))) {
-  Parar "nao achei a pasta ultron do pacote." "extrai o zip inteiro e clica de dentro da pasta extraida."
+  Parar "nao achei o codigo do Ultron junto do script." "extrai o zip inteiro e clica de dentro da pasta extraida."
 }
 $Python = $null
 foreach ($cand in @("py", "python")) {
@@ -645,7 +762,7 @@ foreach ($cand in @("py", "python")) {
   if ($cmd) { $Python = $cand; break }
 }
 
-Write-Host "[2/6] Python oficial (so se faltar)..."
+Write-Host "[2/5] Python oficial (so se faltar)..."
 if ($DryRun) {
   Write-Host "  + (se faltar) winget install --id Python.Python.3.12 -e --source winget"
 } elseif (-not $Python) {
@@ -666,7 +783,7 @@ if ($DryRun) {
 $PyArgs = @()
 if ($Python -eq "py") { $PyArgs = @("-3") }
 
-Write-Host "[3/6] Copiando o Ultron pra $Destino..."
+Write-Host "[3/5] Copiando o Ultron pra $Destino..."
 if ($DryRun) {
   Write-Host "  + copiar $Origem pra $Destino (backup do codigo, dados preservados)"
 } else {
@@ -678,29 +795,36 @@ if ($DryRun) {
     Copy-Item (Join-Path $Destino "*.py") $Backup -ErrorAction SilentlyContinue
     Write-Host "  backup do codigo antigo em $Backup (dados/cofres preservados)"
   }
-  Copy-Item (Join-Path $Origem "*") $Destino -Recurse -Force
+  if ($Origem -ne $Destino) {
+    Get-ChildItem $Origem -Force | Where-Object {
+      $_.Name -notin @("venv", "backups-instalador", "__pycache__")
+    } | Copy-Item -Destination $Destino -Recurse -Force
+  } else { Write-Host "  ja estou na pasta destino; sem copia." }
 }
 
-Write-Host "[4/6] Ambiente proprio (venv) + pip oficial..."
+Write-Host "[4/5] Ambiente proprio (venv) + PyQt5 leve + teste..."
 $VenvPy = Join-Path $Destino "venv\Scripts\python.exe"
 $VenvPyw = Join-Path $Destino "venv\Scripts\pythonw.exe"
 if ($DryRun) {
   Write-Host "  + $Python $($PyArgs -join ' ') -m venv $Destino\venv"
-  Write-Host "  + $VenvPy -m pip install PyQt5 opencv-contrib-python-headless numpy Pillow psutil google-api-python-client google-auth-oauthlib edge-tts"
+  Write-Host "  + $VenvPy -m pip install PyQt5"
+  Write-Host "  + $VenvPy -m py_compile $Destino\entalho.py"
+  Write-Host "  + $VenvPy -c 'import PyQt5'"
 } else {
   if (-not (Test-Path $VenvPy)) {
     Rodar $Python ($PyArgs + @("-m", "venv", (Join-Path $Destino "venv")))
   }
   Rodar $VenvPy @("-m", "pip", "install", "--upgrade", "pip")
-  Rodar $VenvPy @("-m", "pip", "install", "PyQt5",
-    "opencv-contrib-python-headless", "numpy", "Pillow",
-    "psutil", "google-api-python-client",
-    "google-auth-oauthlib", "edge-tts")
+  Rodar $VenvPy @("-m", "pip", "install", "PyQt5")
+  Rodar $VenvPy @("-m", "py_compile", (Join-Path $Destino "entalho.py"))
+  Rodar $VenvPy @("-c", "import PyQt5")
 }
 
-Write-Host "[5/6] Atalho na Area de Trabalho + acordar com o Windows..."
+Write-Host "[5/5] Atalho + comando ultron (sem admin) + acordar com o Windows..."
+$PastaBin = Join-Path $env:LOCALAPPDATA "Ultron\bin"
 if ($DryRun) {
-  Write-Host "  + atalho Ultron.lnk na Area de Trabalho e na pasta Inicializar"
+  Write-Host "  + atalho Ultron.lnk na Area de Trabalho (abre a Inicio) e na pasta Inicializar"
+  Write-Host "  + comando $PastaBin\ultron.cmd + PATH do usuario (HKCU, sem admin)"
 } else {
   $shell = New-Object -ComObject WScript.Shell
   $desktop = [Environment]::GetFolderPath("Desktop")
@@ -712,26 +836,89 @@ if ($DryRun) {
     $atalho.Arguments = '"' + (Join-Path $Destino "entalho.py") + '"'
     if ($alvo -like "*Startup*") {
       $atalho.Arguments += " --autostart"
+    } else {
+      $atalho.Arguments += " --inicio"
     }
     $atalho.WorkingDirectory = $Destino
     $atalho.IconLocation = Join-Path $Destino "icone-ultron.png"
     $atalho.Save()
   }
+  # Comando `ultron` sem admin: ultron.cmd na pasta do
+  # usuario + essa pasta no PATH do usuario (HKCU).
+  try {
+    New-Item -ItemType Directory -Force -Path $PastaBin | Out-Null
+    $cmdUltron = Join-Path $PastaBin "ultron.cmd"
+    $linhas = @(
+      "@echo off",
+      "rem Comando ultron: abre a Inicio. Se ja estiver de pe,",
+      "rem acorda a janela que existe (sem segunda copia).",
+      ('start "" "' + $VenvPyw + '" "' +
+        (Join-Path $Destino "entalho.py") + '" --inicio %*')
+    )
+    Set-Content -Path $cmdUltron -Value $linhas -Encoding Ascii
+    $pathUsuario = [Environment]::GetEnvironmentVariable(
+      "Path", "User")
+    if (-not $pathUsuario) { $pathUsuario = "" }
+    $partes = $pathUsuario -split ";" | Where-Object { $_ }
+    if ($partes -notcontains $PastaBin) {
+      $novoPath = (@($partes) + $PastaBin) -join ";"
+      [Environment]::SetEnvironmentVariable(
+        "Path", $novoPath, "User")
+      Write-Host "  comando ultron criado e PATH do usuario arrumado (sem admin)."
+      Write-Host "  Abre um terminal novo e digita ultron."
+    } else {
+      Write-Host "  comando ultron pronto: digita ultron num terminal novo."
+    }
+  } catch {
+    Write-Host "  Confesso, Senhor: nao consegui criar o comando ultron ($($_.Exception.Message))."
+    Write-Host "  O atalho da Area de Trabalho abre a Inicio do mesmo jeito."
+  }
 }
 
-Write-Host "[6/6] Testando (compila e importa o nucleo)..."
+Write-Host "Pronto, Senhor. Ultron leve instalado e testado."
+Write-Host "Pra o resto: botao 'Instalar completo' na Inicio (um sim so)."
+if ($NaoAbrir) {
+  Write-Host "Nao abri porque voce pediu -NaoAbrir. Digita ultron quando quiser."
+  exit 0
+}
 if ($DryRun) {
-  Write-Host "  + $VenvPy -m py_compile $Destino\entalho.py"
-  Write-Host "  + $VenvPy -c 'import PyQt5, cv2, numpy, PIL, psutil'"
-} else {
-  Rodar $VenvPy @("-m", "py_compile", (Join-Path $Destino "entalho.py"))
-  Rodar $VenvPy @("-c", "import PyQt5, cv2, numpy, PIL, psutil")
+  Write-Host "  + abrir a Inicio: $VenvPyw $Destino\entalho.py --inicio"
+  exit 0
 }
-
-Write-Host "Pronto, Senhor. Ultron instalado e testado."
-Write-Host "Opcional depois, dentro do Ultron: Piper/Ollama, camera, Casa, TV, chaves."
-if ((-not $NaoAbrir) -and (-not $DryRun)) {
-  Write-Host "Abrindo o Ultron..."
-  Start-Process $VenvPyw -ArgumentList ('"' + (Join-Path $Destino "entalho.py") + '"') -WorkingDirectory $Destino
+Write-Host "Abrindo a Inicio do Ultron..."
+try {
+  if ($env:ULTRON_ABRIDOR) {
+    Start-Process $env:ULTRON_ABRIDOR -ArgumentList @(
+      $VenvPyw, (Join-Path $Destino "entalho.py"),
+      "--inicio") -WorkingDirectory $Destino
+  } else {
+    Start-Process $VenvPyw -ArgumentList (
+      '"' + (Join-Path $Destino "entalho.py") +
+      '" --inicio') -WorkingDirectory $Destino
+  }
+} catch {
+  Write-Host "Confesso, Senhor: instalei o leve, mas nao consegui abrir a Inicio ($($_.Exception.Message))."
+  Write-Host "Proximo passo: clica no atalho Ultron da Area de Trabalho ou digita ultron num terminal novo."
+  exit 1
 }
+# Confere de verdade: a janela de pe responde (instancia
+# unica). Nao respondeu, confesso — nao finjo sucesso.
+$espera = 15
+if ($env:ULTRON_ABRIR_ESPERA_S) {
+  $espera = [int]$env:ULTRON_ABRIR_ESPERA_S
+}
+$limite = (Get-Date).AddSeconds($espera)
+$confirmou = $false
+while ((Get-Date) -lt $limite) {
+  & $VenvPy -c "import sys; sys.path.insert(0, r'$Destino'); import instancia_unica; sys.exit(0 if instancia_unica.existente_vivo() else 1)" 2>$null
+  if ($LASTEXITCODE -eq 0) { $confirmou = $true; break }
+  Start-Sleep -Milliseconds 500
+}
+if ($confirmou) {
+  Write-Host "Abri a Inicio, Senhor. Da proxima, e so digitar ultron."
+  exit 0
+}
+Write-Host "Confesso, Senhor: instalei o leve, mas nao consegui confirmar a Inicio aberta."
+Write-Host "Proximo passo: clica no atalho Ultron ou digita ultron num terminal novo; se nao abrir, manda print."
+exit 1
 '''

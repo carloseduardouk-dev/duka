@@ -69,9 +69,7 @@ _CATALOGO = (
 )
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def _limpo(texto, limite=MAX_RESUMO):
@@ -196,7 +194,7 @@ def quiz_do_estudo(aprendizado, historico=None):
     nunca alternativa inventada."""
     assunto = aprendizado.get("assunto") or ""
     resumo = _limpo(aprendizado.get("resumo") or "", 160)
-    pergunta = ("Quiz rápido, Carlos (opcional): o que "
+    pergunta = ("Quiz rápido, Senhor (opcional): o que "
                 "eu aprendi hoje sobre %s?" % assunto)
     erradas = []
     for item in reversed(historico or []):
@@ -396,7 +394,7 @@ def pesquisar_wikipedia(busca, timeout=TIMEOUT_PESQUISA_S,
         "exchars": "1800", "redirects": "1"})
     url = "https://pt.wikipedia.org/w/api.php?" + params
     pedido = urllib.request.Request(url, headers={
-        "User-Agent": "Ultron-do-Carlos/6.9.9 (aprendizado "
+        "User-Agent": "Ultron-do-Carlos/7.10.5 (aprendizado "
                       "diario; contato pelo correio da Muse)"})
     try:
         abrir = abridor or urllib.request.urlopen
@@ -532,7 +530,7 @@ def _aprendizado_local(agora=None, diario=None):
     assunto, resumo, fonte = fatos[indice]
     return {"assunto": assunto, "resumo": resumo,
             "ligacao": "Conhecer a casa por dentro é o "
-                       "começo de cuidar bem dela, Carlos.",
+                       "começo de cuidar bem dela, Senhor.",
             "fonte": fonte, "regra": ""}
 
 
@@ -751,12 +749,12 @@ def aprender(agora=None, pasta_dados=None, chamador=None,
     # Conta na Conversa, em personagem, sem papo de robo.
     if resultado["local"]:
         abertura = (
-            "Carlos, a sede bateu, mas sem internet ou sem "
+            "Senhor, a sede bateu, mas sem internet ou sem "
             "cérebro agora eu aprendi aqui dentro mesmo — "
             "honesto, sem inventar pesquisa que não fiz.")
     else:
         abertura = (
-            "Carlos, sede de sabedoria bateu: fui atrás de "
+            "Senhor, sede de sabedoria bateu: fui atrás de "
             "%s, porque %s."
             % (aprendizado["assunto"], aprendizado["motivo"]))
     partes = [abertura,
@@ -848,14 +846,14 @@ def processar_aprovacoes(textos_cartas, pasta_dados=None):
                     except Exception:
                         pass
                     conversa = (
-                        "A Muse aprovou na carta, Carlos: a "
+                        "A Muse aprovou na carta, Senhor: a "
                         "regra \"%s\" agora vale e entrou nas "
                         "minhas regras aprendidas. O freio "
                         "soltou essa." % item["regra"])
                 else:
                     conversa = (
                         "A Muse recusou na carta a regra "
-                        "\"%s\", Carlos — descartei, não vale "
+                        "\"%s\", Senhor — descartei, não vale "
                         "nada. O freio fez o trabalho dele."
                         % item["regra"])
                 eventos.append({

@@ -1871,7 +1871,7 @@ class MotorModoVivo(object):
             motivo=motivo_pedido,
             resultado=resultado,
             origem="manual", quando=agora)
-        mensagem = ("Desfeito, Carlos: %d arquivo(s) "
+        mensagem = ("Desfeito, Senhor: %d arquivo(s) "
                     "voltaram pra onde estavam." % feitos)
         if removidas:
             mensagem += (" A pasta %s ficou vazia e eu "
@@ -1898,7 +1898,7 @@ class MotorModoVivo(object):
                     motivo_pedido="pedido pelo chat "
                                   "(desfaz isso)")
         return False, ("Não achei organização minha no "
-                       "Diário pra desfazer, Carlos.")
+                       "Diário pra desfazer, Senhor.")
 
     # ---- ajudantes de comando/processo ----
     def _rodar_comando(self, comando):
@@ -2213,7 +2213,7 @@ class MotorModoVivo(object):
             porque = "pra deixar os arquivos soltos por tipo"
         else:
             porque = "porque %s" % motivo_limpo.rstrip(".")
-        partes = ["Carlos, organizei sua %s agora: movi %d "
+        partes = ["Senhor, organizei sua %s agora: movi %d "
                   "arquivo(s) %s."
                   % (local, len(movidos), porque)]
         if nomes_criadas:
@@ -3287,7 +3287,8 @@ class MotorModoVivo(object):
                 percepcao.get("janela_ativa"), agora=agora,
                 olhos_abertos=bool(self.estado.get(
                     "olhos_tela", True)),
-                pasta_dados=self.pasta_dados)
+                pasta_dados=self.pasta_dados,
+                ocioso_s=percepcao.get("ocioso_s"))
             aviso_rotina = aprendido.get("pergunta") or \
                 aprendido.get("sugestao") or ""
             if aviso_rotina and self.pode_comentar(agora):
@@ -3909,7 +3910,7 @@ class ServicoModoVivo(object):
                                 "noite, quieto."}
         conclusoes = resultado.get("conclusoes") or {}
         texto = (
-            "Refleti, Carlos. Onde falhei: %s. Mais rápido: "
+            "Refleti, Senhor. Onde falhei: %s. Mais rápido: "
             "%s. Aprendi: %s.%s" % (
                 "; ".join(conclusoes.get("falhas") or []),
                 "; ".join(conclusoes.get("mais_rapido") or []),
@@ -3947,27 +3948,31 @@ class ServicoModoVivo(object):
                       "na tela da TV." % busca)
         self.motor.registrar(
             "tv_youtube",
-            "%s YouTube na TV pelo assistente da "
-            "casa%s" % ("Abri" if ok else "Tentei abrir",
+            "%s YouTube na TV%s" % (
+                "Abri" if ok else "Tentei abrir",
                         (" ('%s')" % busca)
                         if busca else ""),
-            motivo="TV so pelo HA (v7.7.4), sem direto",
+            motivo="TV pelo HA anunciado primeiro, "
+                   "ADB reserva confessada (v7.10.3)",
             resultado=texto[:300], origem="tv")
         return texto
 
     def procurar_caminho_tv(self, conhecida=None,
                             busca="", **_kw):
-        return ("Isso agora é pelo assistente da "
-                "casa, Senhor: a Philips do quarto "
-                "e o Roku da sala entram como "
-                "integração nele e eu controlo pelo "
-                "que ele anuncia.")
+        return ("Isso é pelo assistente da casa "
+                "primeiro, Senhor: a Philips do "
+                "quarto e o Roku da sala entram "
+                "como integração nele e eu controlo "
+                "pelo que ele anuncia; ADB pareado "
+                "só de reserva no quarto.")
 
     def retomar_pareamento_tv(self, http=None,
                               resolver=None):
-        return ("TV agora é só pelo assistente da "
-                "casa, Senhor — sem pareamento "
-                "direto pra retomar.")
+        return ("Pareamento da reserva ADB é em "
+                "Casa > TVs, Senhor (código na tela "
+                "da Philips, nunca guardado); o "
+                "caminho normal segue o assistente "
+                "da casa.")
 
     def configurar_tv(self):
         import casa_ha as _casa
@@ -3984,7 +3989,7 @@ class ServicoModoVivo(object):
             self.estado["sede_sabedoria"] = bool(ligada)
             self.motor.salvar()
         self._avisar({"tipo": "estado"})
-        return ("Sede de sabedoria ligada, Carlos: todo dia "
+        return ("Sede de sabedoria ligada, Senhor: todo dia "
                 "eu escolho um assunto do seu mundo, pesquiso, "
                 "guardo o fato com a fonte e te conto. O "
                 "freio é a Muse — regra de comportamento só "
@@ -4003,7 +4008,7 @@ class ServicoModoVivo(object):
         if not self._lock_sabedoria.acquire(blocking=False):
             return {"ok": False,
                     "texto": "Já tô aprendendo um assunto "
-                             "agora, Carlos — um instante "
+                             "agora, Senhor — um instante "
                              "que eu te conto o que achei."}
         try:
             import sabedoria
@@ -4057,8 +4062,8 @@ class ServicoModoVivo(object):
             self.estado["correio"] = bool(ligada)
             self.motor.salvar()
         self._avisar({"tipo": "estado"})
-        return ("Correio ligado, Carlos." if ligada else
-                "Correio desligado, Carlos.")
+        return ("Correio ligado, Senhor." if ligada else
+                "Correio desligado, Senhor.")
 
     def conferir_correio(self, origem="manual", agora=None,
                          runner=None, anunciar=False):
@@ -4073,7 +4078,7 @@ class ServicoModoVivo(object):
                     "Carlos — fala 'liga o correio' que eu "
                     "confiro a ponte com a Muse.")
         if not self._lock_correio.acquire(blocking=False):
-            return ("Já tô conferindo o correio, Carlos — "
+            return ("Já tô conferindo o correio, Senhor — "
                     "um instante.")
         try:
             import correio
@@ -4175,7 +4180,7 @@ class ServicoModoVivo(object):
             return texto
         except Exception:
             return ("Tentei conferir o correio e algo "
-                    "tropeçou aqui dentro, Carlos — nada foi "
+                    "tropeçou aqui dentro, Senhor — nada foi "
                     "apagado; tento de novo na próxima "
                     "conferência.")
         finally:
@@ -4198,7 +4203,7 @@ class ServicoModoVivo(object):
             self.motor.pasta_dados)
         self._avisar({"tipo": "estado"})
         if estado["ligado"]:
-            return ("Briefing da manhã ligado, Carlos "
+            return ("Briefing da manhã ligado, Senhor "
                     "(%s): quando a Muse deixar o briefing "
                     "no correio, apresento URGENTE/"
                     "RESPONDER/AGENDA na Conversa, sem "
@@ -4206,7 +4211,7 @@ class ServicoModoVivo(object):
                     "desligar: 'desliga o briefing'."
                     % (", ".join(partes)
                        or "às %s" % estado["horario"]))
-        return ("Briefing da manhã desligado, Carlos — "
+        return ("Briefing da manhã desligado, Senhor — "
                 "não apresento sozinho. O comando "
                 "'briefing' continua mostrando o último "
                 "que chegou pelo correio.")
@@ -4268,7 +4273,7 @@ class ServicoModoVivo(object):
                 "desligada)" % versao,
                 motivo="zip novo na pasta do correio",
                 origem="correio")
-            return ("Chegou o Ultron %s, Carlos. "
+            return ("Chegou o Ultron %s, Senhor. "
                     "Automática desligada: não instalei."
                     % versao)
         if acao == "atualizou":
@@ -4283,11 +4288,11 @@ class ServicoModoVivo(object):
             self._avisar({
                 "tipo": "atualizacao_correio",
                 "resultado": resultado,
-                "mensagem": "Atualizei pra %s, Carlos."
+                "mensagem": "Atualizei pra %s, Senhor."
                              % versao})
             return ""
         if acao == "recusou":
-            return ("Zip do correio recusado, Carlos: "
+            return ("Zip do correio recusado, Senhor: "
                     "%s" % (resultado.get("motivo")
                             or "inválido"))
         return ""
@@ -4302,7 +4307,7 @@ class ServicoModoVivo(object):
         import correio
         agora = agora or self.motor.agora()
         if not str(recado or "").strip():
-            return ("Mando sim, Carlos — mas manda o quê? "
+            return ("Mando sim, Senhor — mas manda o quê? "
                     "Diz o recado que eu escrevo pra Muse na "
                     "hora, do seu jeito mesmo.")
         ligado = bool(self.estado.get("correio", True))
@@ -4321,7 +4326,7 @@ class ServicoModoVivo(object):
                     "rodando"))
         except Exception:
             return ("Tentei mandar seu recado pra Muse e "
-                    "algo tropeçou aqui dentro, Carlos — não "
+                    "algo tropeçou aqui dentro, Senhor — não "
                     "juro que mandei. Tenta de novo que eu "
                     "escrevo e sincronizo na hora.")
         finally:
@@ -4574,7 +4579,7 @@ class ServicoModoVivo(object):
         import atualizacao_pc
         if not self._lock_atualizacao_pc.acquire(
                 blocking=False):
-            return ("Já tô atualizando o PC, Carlos — "
+            return ("Já tô atualizando o PC, Senhor — "
                     "espera essa rodada terminar que eu "
                     "te conto o resultado conferido.")
         if not self._lock_instalacao.acquire(
@@ -4631,7 +4636,7 @@ class ServicoModoVivo(object):
         return resultado.get("mensagem", "")
 
     def recusar_atualizacao_pc(self, total=None):
-        texto = ("Beleza, Carlos, não atualizo agora%s "
+        texto = ("Beleza, Senhor, não atualizo agora%s "
                  "e não insisto. Quando quiser, diz "
                  "'atualiza o pc' que eu confiro e cuido."
                  % ((" (ficam as %d pendentes esperando)"
@@ -4702,7 +4707,7 @@ class ServicoModoVivo(object):
                         or 0) < 6 * 3600)
                 mensagem = (
                     "Tentei conferir se apareceu "
-                    "atualização, Carlos, mas não "
+                    "atualização, Senhor, mas não "
                     "consegui olhar apt e Flatpak (%s). "
                     "Não mexi em nada e não vou jurar "
                     "que tá em dia. Tento de novo mais "
@@ -4844,7 +4849,7 @@ class ServicoModoVivo(object):
                     pacote, "recusado", self.motor.pasta_dados)
         nomes = ", ".join(instalador.rotulo(p)
                           for p in pacotes or [])
-        return ("Beleza, Carlos, não instalo%s e não "
+        return ("Beleza, Senhor, não instalo%s e não "
                 "insisto. Se mudar de ideia, diz 'instala "
                 "o <nome>'."
                 % ((" o " + nomes) if nomes else ""))
@@ -4965,7 +4970,7 @@ class ServicoModoVivo(object):
                     "que eu leio ele.")
         import descoberta_rede as descoberta
         if not self._lock_descoberta.acquire(blocking=False):
-            return ("Já tô escutando a rede, Carlos — um "
+            return ("Já tô escutando a rede, Senhor — um "
                     "instante que eu te conto o que achei.")
         try:
             aparelhos = descoberta.descobrir(
@@ -5048,11 +5053,11 @@ class ServicoModoVivo(object):
             nomes = ", ".join(
                 a.get("nome") or a.get("tipo")
                 for a in conhecidos[:6])
-            return ("Escutei a rede, Carlos: nenhum "
+            return ("Escutei a rede, Senhor: nenhum "
                     "aparelho novo identificado dessa vez. "
                     "Os que eu já conheço continuam no meu "
                     "registro: %s." % nomes)
-        return ("Escutei a rede, Carlos, e não ouvi anúncio "
+        return ("Escutei a rede, Senhor, e não ouvi anúncio "
                 "identificável dessa vez — o aparelho pode "
                 "estar desligado, fora do Wi-Fi ou com a "
                 "descoberta desativada. Não inventei nada; "
@@ -5291,7 +5296,7 @@ class ServicoModoVivo(object):
             except Exception:
                 pass
         self._sincronizar_detector_olhos()
-        texto = "Olhos abertos de novo, Carlos."
+        texto = "Olhos abertos de novo, Senhor."
         self._avisar({
             "tipo": "conversa", "mensagem": texto,
             "importante": False,
@@ -5367,10 +5372,10 @@ class ServicoModoVivo(object):
                 target=self._primeira_avaliacao_hardware,
                 daemon=True).start()
         self._avisar({"tipo": "estado"})
-        return ("Autoajuste ligado, Carlos. Olhos "
+        return ("Autoajuste ligado, Senhor. Olhos "
                 "sempre abertos."
                 if ligada else
-                "Autoajuste desligado, Carlos.")
+                "Autoajuste desligado, Senhor.")
 
     # ---- olhos + papel por humor (v6.7.11) ----
     def olhos(self):
@@ -5756,6 +5761,15 @@ class ServicoModoVivo(object):
             # Toggle explicito da tela na sessao.
             return "fechado_explicito"
         olhos = self._olhos
+        if olhos is not None and olhos.abertos and \
+                getattr(olhos, "status", "") \
+                == "sem_camera":
+            # v7.10.8 (18 repeticoes religando): thread
+            # viva mas camera fora NAO e "voltou" — nao
+            # reseta backoff/episodio nem registra
+            # religamento falso. A thread retenta com
+            # backoff crescente la dentro.
+            return "sem_camera"
         if olhos is not None and olhos.abertos:
             if getattr(self, "_vigia_olhos_episodio",
                        False):
@@ -5801,6 +5815,7 @@ class ServicoModoVivo(object):
         resolve em segundos e nao vira ruido."""
         if estado_camera == "voltou":
             self._camera_fora_desde = 0.0
+            self._aviso_camera_pendente = False
             if getattr(self, "_avisou_camera_fora",
                        False):
                 self._avisou_camera_fora = False
@@ -5813,6 +5828,15 @@ class ServicoModoVivo(object):
                 self.estado.get("olhos_abertos", True) \
                 or not self.ativo:
             return
+        # v7.9.6: 1 aviso resumido por episodio —
+        # repeticao do erro V4L2 nao agenda outro
+        # aviso nem spamma Telegram/Conversa.
+        if getattr(self, "_avisou_camera_fora",
+                   False) or getattr(
+                       self, "_aviso_camera_pendente",
+                       False):
+            return
+        self._aviso_camera_pendente = True
         geracao = int(getattr(
             self, "_geracao_aviso_camera", 0)) + 1
         self._geracao_aviso_camera = geracao
@@ -5821,6 +5845,7 @@ class ServicoModoVivo(object):
             espera = float(getattr(
                 self, "_espera_aviso_camera_s", 10.0))
             threading.Event().wait(max(0.0, espera))
+            self._aviso_camera_pendente = False
             if geracao != getattr(
                     self, "_geracao_aviso_camera", 0):
                 return
@@ -5830,10 +5855,22 @@ class ServicoModoVivo(object):
                 return
             if self.estado.get("dormindo"):
                 return
+            if getattr(self, "_avisou_camera_fora",
+                       False):
+                return
             self._avisou_camera_fora = True
+            resumo = ""
+            try:
+                resumo = olhos.\
+                    resumo_episodio_camera()
+            except Exception:
+                resumo = ""
             self._avisar_camera(
-                "Câmera não abriu, Senhor. "
-                "Tentando de novo.")
+                "Câmera não abriu, Senhor (%s). "
+                "Resumo 1x por episódio, sem spam; "
+                "olhos religam sozinhos enquanto "
+                "acordado e não desaprendem nada."
+                % (resumo or "V4L2"))
 
         threading.Thread(target=_esperar_e_avisar,
                          daemon=True).start()
@@ -5936,7 +5973,7 @@ class ServicoModoVivo(object):
         self._sincronizar_detector_olhos()
         self._avisar({"tipo": "estado"})
         if abertos and not self.ativo:
-            return ("Modo Vivo pausado, Carlos: não tô "
+            return ("Modo Vivo pausado, Senhor: não tô "
                     "te vendo. Diz 'volta a mexer'.")
         return ("Olhos abertos, Senhor."
                 if abertos else
@@ -6089,7 +6126,7 @@ class ServicoModoVivo(object):
                 return self.explicar_comando_copiado(
                     agora=agora)
             return ("Isso que voce copiou e um comando "
-                    "de terminal, Carlos — comando eu "
+                    "de terminal, Senhor — comando eu "
                     "nao traduzo nem resumo. Quer que eu "
                     "explique o que ele faz, ou que eu "
                     "rode? Pra rodar, diz 'sim, roda' "
@@ -6123,7 +6160,7 @@ class ServicoModoVivo(object):
             agora=agora)
         if analise is None:
             return ("Nao tenho comando copiado guardado "
-                    "aqui, Carlos — ou voce ainda nao "
+                    "aqui, Senhor — ou voce ainda nao "
                     "copiou um comando, ou o ultimo que "
                     "copiou foi texto comum, ou ja faz "
                     "tempo. Copia o comando de novo e "
@@ -6141,7 +6178,7 @@ class ServicoModoVivo(object):
         analise = clip.ultimo_comando()
         if analise is None:
             return ("Nao tenho comando copiado aqui pra "
-                    "explicar, Carlos — copia o comando "
+                    "explicar, Senhor — copia o comando "
                     "e pergunta de novo que eu explico "
                     "sem rodar nada.")
         fresco = comando_copiado.analisar(
@@ -6192,7 +6229,7 @@ class ServicoModoVivo(object):
                               "por %d min"
                               % (segundos // 60),
                     origem="presenca", quando=agora)
-            return ("Beleza, Carlos, nao rodo nada e nao "
+            return ("Beleza, Senhor, nao rodo nada e nao "
                     "insisto — fico quieto com oferta "
                     "de copiado por um tempo. Se mudar "
                     "de ideia, copia de novo ou diz "
@@ -6200,7 +6237,7 @@ class ServicoModoVivo(object):
         if tipo == "confirmar":
             if clip.executando:
                 return ("Ja estou rodando o comando que "
-                        "voce confirmou, Carlos — espera "
+                        "voce confirmou, Senhor — espera "
                         "a saida aqui na Conversa."), False
             if not clip.aguardando_confirmacao:
                 # Sim solto sem oferta mostrada nao roda
@@ -6210,7 +6247,7 @@ class ServicoModoVivo(object):
                 if clip.ultimo_comando() is not None:
                     return self.pedir_rodar_copiado(
                         agora=agora), False
-                return ("Sim pra que, Carlos? Nao tenho "
+                return ("Sim pra que, Senhor? Nao tenho "
                         "comando copiado aguardando. "
                         "Copia um comando e diz 'roda o "
                         "que eu copiei' que eu mostro "
@@ -6236,18 +6273,18 @@ class ServicoModoVivo(object):
                             "eu deixo quieto. Nada foi "
                             "executado." % esperada), False
             if not clip.preparar_execucao():
-                return ("Ja estou rodando, Carlos — "
+                return ("Ja estou rodando, Senhor — "
                         "espera a saida."), False
             # Guarda a frase pra execucao conferir de
             # novo (reforcado) na thread.
             self._frase_confirmacao_copiado = frase
             return ("Rodando agora o comando que voce "
-                    "confirmou, Carlos:\n%s\nA saida "
+                    "confirmou, Senhor:\n%s\nA saida "
                     "vem aqui na Conversa, resumida e "
                     "sem segredo." % analise.get(
                         "comando", "")), True
         return ("Nao entendi esse pedido sobre o "
-                "comando copiado, Carlos — diz 'roda o "
+                "comando copiado, Senhor — diz 'roda o "
                 "que eu copiei', 'nao roda' ou 'o que "
                 "esse comando faz?'."), False
 
@@ -6267,7 +6304,7 @@ class ServicoModoVivo(object):
         if analise is None:
             clip.concluir_execucao()
             return ("O comando copiado expirou antes de "
-                    "rodar, Carlos — nao executei nada. "
+                    "rodar, Senhor — nao executei nada. "
                     "Copia de novo que a gente confere.")
         resultado = comando_copiado.executar(
             analise, confirmado=True,
@@ -6499,9 +6536,8 @@ class ServicoModoVivo(object):
                 "Aparelho desconhecido na rede: %s"
                 % aparelho.get("ip", ""),
                 motivo="vigia da rede Wi-Fi",
-                resultado="MAC %s, primeira vez %s, última vez "
-                          "%s" % (aparelho["mac"],
-                                  aparelho.get("primeira_vez",
+                resultado="primeira vez %s, última vez "
+                          "%s" % (aparelho.get("primeira_vez",
                                                ""),
                                   aparelho.get("ultima_vez",
                                                "")),
@@ -6583,7 +6619,7 @@ class ServicoModoVivo(object):
             self._avisar({
                 "tipo": "conversa", "importante": True,
                 "mensagem": (
-                    "Oi, Carlos. Agora eu moro aqui de verdade: "
+                    "Oi, Senhor. Agora eu moro aqui de verdade: "
                     "o Modo Vivo tá ligado (ritmo Normal) e eu "
                     "cuido do PC sozinho — organizo Downloads, "
                     "limpo cache, fecho programa travado, vigio "
@@ -6885,7 +6921,7 @@ def executar_comando_chat(texto, servico=None):
                 ideias = []
             if not ideias:
                 return True, ("Nenhuma ideia guardada pra "
-                              "próxima versão ainda, Carlos.")
+                              "próxima versão ainda, Senhor.")
             return True, ("Ideias pra próxima versão (guardadas, "
                           "não aplicadas — código novo vem em "
                           "versão nova):\n" + "\n".join(
@@ -6916,7 +6952,7 @@ def executar_comando_chat(texto, servico=None):
                     False, servico.motor.pasta_dados)
             except Exception:
                 pass
-            return True, ("Aulas da Muse pausadas, Carlos. "
+            return True, ("Aulas da Muse pausadas, Senhor. "
                           "Meu progresso fica guardado; fala "
                           "'liga as aulas' pra retomar.")
         if any(p in t for p in ("liga", "ativ", "volta",
@@ -7015,7 +7051,7 @@ def executar_comando_chat(texto, servico=None):
             ligada = _atualizador.automatica_correio_ligada(
                 servico.motor.pasta_dados)
             return True, (
-                "Atualização automática: %s, Carlos."
+                "Atualização automática: %s, Senhor."
                 % ("ligada" if ligada else "desligada"))
     # Primeiro uso guiado pedido de novo (v6.9.3).
     try:

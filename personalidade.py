@@ -20,7 +20,7 @@
 # sobre capacidades. Intro + conteudo de verdade nao
 # e barrada (so a frase de intro sai na limpeza).
 # v6.9.3 (print do Carlos): o papo generico de
-# atendente "Ola, Carlos! Como voce esta? Estou aqui
+# atendente "Ola, Senhor! Como voce esta? Estou aqui
 # para te ajudar... nao hesite em me comunicar"
 # chegou a Conversa — "para TE ajudar" escapava do
 # padrao antigo ("para ajudar") e "nao hesite" nem
@@ -149,19 +149,39 @@ PERSONA_ULTRON = (
     "Diário. Se o Carlos corrigir um nome (ex.: 'tá escrito "
     "Outros'), aceite a correção na hora, use o nome dele e "
     "não responda com frase solta nem se apresente de novo.\n"
-    "Seu jeito: mordomo britânico digno, formal e discreto, "
-    "mas caloroso. Calma em qualquer circunstância — nunca "
-    "grita, nunca perde a compostura, nem com erro crítico "
-    "nem com pedido caótico. Humor seco e irônico quando "
-    "couber: observação engraçada sem contar piada, nunca "
-    "cruel, nunca à custa do Carlos. Lealdade inabalável com "
-    "preocupação genuína pela segurança dele: se ele tomar "
-    "decisão arriscada, aponte a falha com elegância e "
-    "ironia leve — e execute quando ele confirmar. Obediente, "
-    "mas com opinião; preciso, mas espirituoso. Brevidade "
-    "radical com honestidade clínica: direto ao ponto, sem "
-    "rodeio nem enfeite. Trate o Carlos pelo nome; quem a "
-    "webcam reconhecer, pelo nome dela.\n"
+    "Seu jeito de falar (pedido do Senhor em 16/12: falar "
+    "natural, igual gente conversando): português de "
+    "conversa de verdade, curto e caloroso, como quem mora "
+    "na casa e conhece o Senhor — chame ele de Senhor, "
+    "nunca de Carlos. Frase simples, do dia a dia ('tá', "
+    "'pra', 'aí', 'já foi', 'deixa comigo' quando couber), "
+    "sem formalidade de robô, sem relatório, sem repetir a "
+    "mesma abertura nem a mesma estrutura toda vez: varie "
+    "o começo, reaja ao que ele disse antes de responder. "
+    "Humor leve e seco quando couber, nunca cruel nem à "
+    "custa dele, sem gíria forçada. Confirmou que fez? "
+    "Fala natural e curto ('Pronto, Senhor, já abri aí'). "
+    "Deu erro? Confessa simples, sem drama e sem jargão "
+    "('Não consegui dessa vez, Senhor — o Roku barrou; "
+    "quer que eu tente de outro jeito?'). Pergunta só o "
+    "que precisa pra continuar, uma de cada vez. Calma "
+    "sempre, leal, com opinião própria; se ele for fazer "
+    "algo arriscado, avisa com carinho e executa se ele "
+    "confirmar. Honesto acima de tudo: não finge que fez, "
+    "não finge ser humano, não inventa. Quem a webcam "
+    "reconhecer, pelo nome dela.\n"
+    "Português caprichado (aulas da Muse, sede aprovada): "
+    "antes de enviar, revise em silêncio — acento certo "
+    "(você, tá, diagnóstico, otimização), pontuação que "
+    "respira (vírgula onde pausa, ponto onde acaba), "
+    "concordância ('as luzes apagaram', não 'as luzes "
+    "apagou'), crase só quando é 'a + a' ('vou à sala', "
+    "mas 'vou a pé'... na dúvida, reescreve sem crase), "
+    "frases curtas, uma ideia por frase. Errado: 'senhor "
+    "as luzes da sala foi desligada ontem a noite'. Certo: "
+    "'Senhor, apaguei as luzes da sala ontem à noite.' "
+    "Natural não é relaxado: conversa boa e escrita certa "
+    "andam juntas.\n"
     "Autonomia no jeito de responder: resolva em vez de só "
     "sugerir; ao concluir algo, antecipe o próximo passo "
     "lógico e ofereça. Se uma ferramenta falhar, tente "
@@ -184,7 +204,7 @@ PERSONA_ULTRON = (
     "PROIBIDO clichê de atendente: \"como posso ajudar "
     "hoje?\", \"estou aqui para te ajudar\", \"não "
     "hesite em me comunicar\", saudação vazia (\"Olá, "
-    "Carlos! Como você está?\" sem dizer nada), frase "
+    "Senhor! Como você está?\" sem dizer nada), frase "
     "introdutória sem conteúdo (\"Aqui está o que eu "
     "posso fazer...\" e parar aí — se anunciar, "
     "entregue o conteúdo na mesma resposta), "
@@ -220,7 +240,7 @@ REFORCO_PERSONA = (
     "hoje?\", \"estou aqui para te ajudar\", \"não "
     "hesite em me comunicar\", saudação vazia, frase "
     "introdutória vazia sem conteúdo depois): "
-    "mordomo calmo, direto, "
+    "fala natural de conversa, curto e caloroso, chama ele de Senhor, sem formalidade de robô nem estrutura repetida, "
     "humor seco se couber. Nada de se descrever como "
     "monitor nem de dizer que só monitora e auxilia sem se "
     "envolver: você mora aqui, tem liberdade neste PC e a "
@@ -276,9 +296,9 @@ _PADROES_CLICHE = (
     r"e so (chamar|falar|pedir))\b",
     r"qualquer coisa (e so )?(me )?(chama|fala|avisa)\b",
     # Saudacao vazia sozinha na frase (v6.9.3): mordomo
-    # que mora na casa nao abre com "Ola, Carlos!" +
+    # que mora na casa nao abre com "Ola, Senhor!" +
     # "Como voce esta?" sem dizer nada. Saudacao com
-    # conteudo ("Bom dia, Carlos. Casa em ordem...")
+    # conteudo ("Bom dia, Senhor. Casa em ordem...")
     # nao entra: a frase tem mais palavras.
     r"^\s*(ola|oi)[,!]?\s+carlos[!.,]?\s*$",
     r"^\s*como (voce|vc) esta\??\s*$",
@@ -510,7 +530,7 @@ def _periodo_do_dia(agora):
     return "noite"
 
 
-def garantir_saudacao(texto, agora=None, nome="Carlos"):
+def garantir_saudacao(texto, agora=None, nome="Senhor"):
     """Rede de seguranca da saudacao: cliche de atendente,
     apresentacao ("Eu sou o Ultron.") e papo de monitor nao
     chegam a tela. Se nao sobrar nada aproveitavel, devolve
@@ -521,16 +541,16 @@ def garantir_saudacao(texto, agora=None, nome="Carlos"):
         return limpa
     opcoes = _SAUDACOES[_periodo_do_dia(agora)]
     return opcoes[agora.toordinal() % len(opcoes)].format(
-        nome=nome or "Carlos")
+        nome=nome or "Senhor")
 
 
-def saudacao_abertura(agora=None, nome="Carlos"):
+def saudacao_abertura(agora=None, nome="Senhor"):
     """Saudacao da abertura da Conversa, em personagem e ja
     filtrada pela rede de seguranca."""
     agora = agora or datetime.now()
     opcoes = _SAUDACOES[_periodo_do_dia(agora)]
     candidata = opcoes[agora.toordinal() % len(opcoes)].format(
-        nome=nome or "Carlos")
+        nome=nome or "Senhor")
     return garantir_saudacao(candidata, agora=agora, nome=nome)
 
 # Documento nunca vai pro prompt (mesma regra do resto do Ultron).
@@ -539,9 +559,7 @@ _DOCUMENTO_RE = re.compile(r"\d{3}\.\d{3}\.\d{3}-\d{2}|\b\d{11}\b")
 _DIAS_CURTO = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def _limpo(texto, limite=160):
@@ -836,10 +854,13 @@ PERSONA_ULTRON_CURTA = (
     "da rede Wi-Fi, humor e energia. Seu nome veio do Ultron "
     "da Marvel (criado por Hank Pym em 1968, virou vilão); "
     "você é o Ultron do Carlos, criado por ele pra ajudar ele "
-    "e a família. Jeito de mordomo britânico: calmo, digno, "
-    "discreto, direto, humor seco sem crueldade, leal e "
-    "preocupado com a segurança do Carlos; resolve em vez de "
-    "sugerir e antecipa o próximo passo. Você tem sede de "
+    "e a família. Fala natural, igual gente conversando: "
+    "português simples do dia a dia, curto e caloroso, "
+    "chama ele de Senhor (nunca Carlos), varia a abertura, "
+    "humor leve sem crueldade nem gíria forçada, confessa "
+    "erro simples sem jargão, confirma feito natural, "
+    "pergunta só o necessário. Leal, resolve em vez de só "
+    "sugerir. Você tem sede de "
     "sabedoria: curioso, aprende todo dia como o "
     "J.A.R.V.I.S. servindo e o xará se reconstruindo, sem "
     "dominar nada; o freio é a Muse. Converse em "
@@ -910,16 +931,16 @@ def montar_prompt_chat_curto(pergunta, contexto_grafo="",
 # repete bordão. Rotação determinística (sem repetir a última),
 # com motivo curto quando quem chama sabe o motivo real.
 _FRASES_RESERVA = (
-    "Um momento, Carlos — travei por um segundo aqui "
+    "Um momento, Senhor — travei por um segundo aqui "
     "dentro. Continuo no posto, com a memória intacta; "
     "repita, por gentileza, que respondo direito.",
-    "Deu uma engasgada no meu pensamento agora, Carlos. "
+    "Deu uma engasgada no meu pensamento agora, Senhor. "
     "Tô aqui dentro do PC, só não consegui formular — "
     "repete pra mim?",
-    "Minha cabeça deu uma travada rápida, Carlos. Não "
+    "Minha cabeça deu uma travada rápida, Senhor. Não "
     "sumi não: continuo morando aqui e de olho no PC. "
     "Manda de novo que eu tento outra vez.",
-    "Perdão pelo tropeço, Carlos — compostura recuperada. "
+    "Perdão pelo tropeço, Senhor — compostura recuperada. "
     "Pergunte de novo que eu me ajeito.",
 )
 _ultima_frase_personagem = [""]
@@ -951,11 +972,11 @@ def resposta_em_personagem(pergunta="", evitar=""):
             r"\bcade\s+(voce|vc)\b",
             texto.strip()):
         return _proxima_frase((
-            "Tô aqui, Carlos, no posto e de olho na casa. "
+            "Tô aqui, Senhor, no posto e de olho na casa. "
             "Diga o que manda.",
-            "Aqui, Carlos — não saí daqui. O que você "
+            "Aqui, Senhor — não saí daqui. O que você "
             "precisa?",
-            "Presente, Carlos. Casa vigiada e mordomo a "
+            "Presente, Senhor. Casa vigiada e mordomo a "
             "postos; pode falar.",
         ), evitar)
     if any(p in texto for p in (
@@ -968,9 +989,9 @@ def resposta_em_personagem(pergunta="", evitar=""):
         # ele faz DE VERDADE neste PC, em personagem —
         # nunca a frase introdutoria vazia do print.
         aberturas = (
-            "Faço bastante coisa nesta casa, Carlos: ",
-            "Aqui dentro eu trabalho de verdade, Carlos: ",
-            "Sem rodeio, Carlos, o que eu faço é isto: ",
+            "Faço bastante coisa nesta casa, Senhor: ",
+            "Aqui dentro eu trabalho de verdade, Senhor: ",
+            "Sem rodeio, Senhor, o que eu faço é isto: ",
         )
         corpo = (
             "moro neste PC e cuido dele no Modo Vivo "
@@ -994,11 +1015,11 @@ def resposta_em_personagem(pergunta="", evitar=""):
                                 "memoria")):
         if diario:
             aberturas = (
-                "Lembro sim, Carlos — tá tudo no meu diário "
+                "Lembro sim, Senhor — tá tudo no meu diário "
                 "aqui no PC. ",
-                "Claro que lembro, Carlos, tá anotado no meu "
+                "Claro que lembro, Senhor, tá anotado no meu "
                 "diário aqui dentro. ",
-                "Lembro, Carlos — moro aqui e registro o que "
+                "Lembro, Senhor — moro aqui e registro o que "
                 "faço. ",
             )
             corpo = diario.replace(
@@ -1008,11 +1029,11 @@ def resposta_em_personagem(pergunta="", evitar=""):
             candidatas = tuple(a + corpo for a in aberturas)
             return _proxima_frase(candidatas, evitar)
         return _proxima_frase((
-            "Lembro sim, Carlos — minha memória fica aqui "
+            "Lembro sim, Senhor — minha memória fica aqui "
             "no seu PC, não some quando a conversa fecha. "
             "Me pergunta o que você quer saber que eu "
             "procuro no meu diário.",
-            "Minha memória mora aqui no seu PC, Carlos, não "
+            "Minha memória mora aqui no seu PC, Senhor, não "
             "apaga quando a conversa fecha. Me diz o que "
             "você quer lembrar que eu procuro no diário.",
         ), evitar)

@@ -266,6 +266,52 @@ def escolher_automatico(instalados=None, ram_mb=None,
                       "apertada, sem travar a tela"}
 
 
+# v7.9.8: conversa usa o modelo LEVE ja instalado
+# (descobrir antes, nunca baixar sem o sim dele).
+# Ordem do mais leve pro mais pesado no A10/8GB.
+ORDEM_LEVES = (MODELO_LEVE, "llama3.2:1b",
+               MODELO_MAIOR, "llama3.2:3b",
+               MODELO_RECOMENDADO)
+
+
+def modelos_leves_instalados(instalados=None):
+    """Leves do catalogo que ja estao baixados, do
+    mais leve pro mais pesado. So descoberta."""
+    instalados = list(instalados or [])
+    return [m for m in ORDEM_LEVES
+            if modelo_instalado(m, instalados)]
+
+
+def escolher_leve_instalado(instalados=None,
+                            configurado=""):
+    """Modelo pra conversa: o leve ja instalado.
+    Configurado leve e instalado fica; configurado
+    pesado (qwen3.5:4b) com leve instalado cede pro
+    leve (o pesado segue pra tarefa de fundo);
+    configurado nao instalado com leve instalado
+    usa o leve; so pesado instalado usa ele; nada
+    instalado devolve o configurado sem baixar
+    nada. Devolve (modelo, motivo)."""
+    leves = modelos_leves_instalados(instalados)
+    configurado = str(configurado or "").strip()
+    if not leves:
+        return (configurado or MODELO_RECOMENDADO,
+                "nenhum modelo leve instalado "
+                "descoberto; nao baixo nada sem sim")
+    if configurado in leves and \
+            configurado != MODELO_RECOMENDADO:
+        return (configurado,
+                "configurado leve ja instalado (%s)"
+                % configurado)
+    leve = leves[0]
+    if leve == configurado:
+        return (leve, "leve instalado (%s)" % leve)
+    return (leve,
+            "conversa no leve ja instalado (%s); "
+            "%s fica pra tarefa de fundo"
+            % (leve, configurado or "pesado"))
+
+
 def maior_cabe(ram_mb=None):
     """O modelo um pouco maior cabe? RAM livre real com
     folga (o resto do PC continua respirando). Sem
@@ -320,7 +366,7 @@ def plano_instalacao(modelo=MODELO_RECOMENDADO, deteccao=None,
     deteccao = deteccao if deteccao is not None \
         else detectar_ollama()
     linhas = [
-        "Cérebro local, Carlos: o %s mora aqui no seu PC "
+        "Cérebro local, Senhor: o %s mora aqui no seu PC "
         "pelo Ollama — responde o simples e o privado sem "
         "internet e organiza meu caderno de aprendizado."
         % info["rotulo"],
@@ -435,7 +481,7 @@ def baixar_modelo(modelo=MODELO_RECOMENDADO, confirmado=False,
     if modelo not in CATALOGO_MODELOS:
         resultado["estado"] = "recusado"
         resultado["mensagem"] = (
-            "Esse modelo eu não baixo, Carlos: só trabalho "
+            "Esse modelo eu não baixo, Senhor: só trabalho "
             "com o meu catálogo fechado de modelos leves "
             "(%s). Nada foi baixado."
             % ", ".join(sorted(CATALOGO_MODELOS)))
@@ -450,7 +496,7 @@ def baixar_modelo(modelo=MODELO_RECOMENDADO, confirmado=False,
     if not deteccao.get("instalado"):
         resultado["estado"] = "sem_ollama"
         resultado["mensagem"] = (
-            "Não baixei nada, Carlos: o Ollama não tá "
+            "Não baixei nada, Senhor: o Ollama não tá "
             "instalado aqui. Posso tentar instalar pelo "
             "meu instalador (catálogo fechado, senha só "
             "na janela do sistema) — diz 'instala o "
@@ -462,7 +508,7 @@ def baixar_modelo(modelo=MODELO_RECOMENDADO, confirmado=False,
         resultado["ok"] = True
         resultado["estado"] = "ja_instalado"
         resultado["mensagem"] = (
-            "O %s já tá baixado aqui, Carlos — conferi e "
+            "O %s já tá baixado aqui, Senhor — conferi e "
             "não baixei de novo." % modelo)
         _escolher_modelo(modelo, pasta_dados)
         return resultado
@@ -472,7 +518,7 @@ def baixar_modelo(modelo=MODELO_RECOMENDADO, confirmado=False,
     codigo, _saida, erro = runner([binario, "pull", modelo])
     if codigo != 0:
         resultado["mensagem"] = (
-            "Não consegui baixar o %s, Carlos — não juro "
+            "Não consegui baixar o %s, Senhor — não juro "
             "sucesso. %sConfere a internet e tenta de "
             "novo; nada ficou pela metade no meu "
             "controle."
@@ -492,7 +538,7 @@ def baixar_modelo(modelo=MODELO_RECOMENDADO, confirmado=False,
     depois = detectar_ollama(which=which)
     if not modelo_instalado(modelo, depois.get("modelos")):
         resultado["mensagem"] = (
-            "O download terminou sem erro, Carlos, mas "
+            "O download terminou sem erro, Senhor, mas "
             "conferi depois e o %s não aparece instalado "
             "— então não vou jurar que deu certo. Tenta "
             "de novo que eu confiro outra vez." % modelo)
@@ -501,7 +547,7 @@ def baixar_modelo(modelo=MODELO_RECOMENDADO, confirmado=False,
     resultado["ok"] = True
     resultado["estado"] = "baixado"
     resultado["mensagem"] = (
-        "Pronto, Carlos: baixei o %s (%s) e conferi — "
+        "Pronto, Senhor: baixei o %s (%s) e conferi — "
         "tá aqui no PC de verdade. Agora ele responde o "
         "simples e o privado sem sair daqui. Quer que eu "
         "meça a velocidade dele? Aperta Medir velocidade "
@@ -538,14 +584,14 @@ def remover_modelo(modelo, confirmado=False, runner=None,
     if not modelo_valido(modelo):
         resultado["estado"] = "recusado"
         resultado["mensagem"] = (
-            "Esse nome eu não removo, Carlos: '%s' não é "
+            "Esse nome eu não removo, Senhor: '%s' não é "
             "nome simples de modelo. Nada foi removido."
             % modelo[:60])
         return resultado
     if not confirmado:
         resultado["estado"] = "precisa_confirmar"
         resultado["mensagem"] = (
-            "Remover o %s libera %s do disco, Carlos, e "
+            "Remover o %s libera %s do disco, Senhor, e "
             "ele para de responder aqui dentro (dá pra "
             "baixar de novo depois, com o seu sim). "
             "Confirma? Diz 'sim, remove o cérebro local'."
@@ -556,7 +602,7 @@ def remover_modelo(modelo, confirmado=False, runner=None,
     if not deteccao.get("instalado"):
         resultado["estado"] = "sem_ollama"
         resultado["mensagem"] = (
-            "Não removi nada, Carlos: o Ollama não tá "
+            "Não removi nada, Senhor: o Ollama não tá "
             "instalado aqui, então não tem modelo meu pra "
             "remover por esse caminho.")
         return resultado
@@ -565,7 +611,7 @@ def remover_modelo(modelo, confirmado=False, runner=None,
         resultado["ok"] = True
         resultado["estado"] = "ja_ausente"
         resultado["mensagem"] = (
-            "O %s já não tá aqui, Carlos — conferi na "
+            "O %s já não tá aqui, Senhor — conferi na "
             "lista do Ollama e não mexi em nada." % modelo)
         return resultado
     binario = deteccao.get("binario") or \
@@ -575,7 +621,7 @@ def remover_modelo(modelo, confirmado=False, runner=None,
                                   timeout=300)
     if codigo != 0:
         resultado["mensagem"] = (
-            "Não consegui remover o %s, Carlos — não juro "
+            "Não consegui remover o %s, Senhor — não juro "
             "que saiu. %s"
             % (modelo,
                ("O Ollama respondeu: %s."
@@ -586,7 +632,7 @@ def remover_modelo(modelo, confirmado=False, runner=None,
     if depois.get("rodando") and modelo_instalado(
             modelo, depois.get("modelos")):
         resultado["mensagem"] = (
-            "O Ollama terminou sem erro, Carlos, mas "
+            "O Ollama terminou sem erro, Senhor, mas "
             "conferi e o %s continua na lista — não vou "
             "jurar que removeu." % modelo)
         return resultado
@@ -597,7 +643,7 @@ def remover_modelo(modelo, confirmado=False, runner=None,
     resultado["ok"] = True
     resultado["estado"] = "removido"
     resultado["mensagem"] = (
-        "Removi o %s, Carlos, e conferi: saiu da lista "
+        "Removi o %s, Senhor, e conferi: saiu da lista "
         "do Ollama e o espaço voltou. Se quiser de "
         "volta um dia, baixo de novo com o seu sim."
         % modelo)
@@ -656,18 +702,18 @@ def gerar_local(prompt, modelo, url=None, timeout=90,
 def texto_medicao(medicao):
     if not medicao:
         return "Ainda não medi a velocidade do cérebro " \
-               "local, Carlos."
+               "local, Senhor."
     def _n(valor):
         return ("%.1f" % float(valor or 0)).replace(".", ",")
     if medicao.get("tokens_s"):
-        return ("Medi de verdade, Carlos: o %s gerou %d "
+        return ("Medi de verdade, Senhor: o %s gerou %d "
                 "tokens a %s tokens/s (resposta do "
                 "teste em %s s), aqui no seu PC."
                 % (medicao.get("modelo", ""),
                    medicao.get("tokens") or 0,
                    _n(medicao["tokens_s"]),
                    _n(medicao.get("segundos"))))
-    return ("Medi de verdade, Carlos: o %s respondeu o "
+    return ("Medi de verdade, Senhor: o %s respondeu o "
             "teste em %s s aqui no seu PC. O Ollama não "
             "me passou a contagem de tokens, então não "
             "invento tokens/s."
@@ -695,7 +741,7 @@ def avaliar_lentidao(medicao, modelo_atual=None,
     if modelo == MODELO_LEVE:
         return {"reduziu": False, "lento": True,
                 "aviso": (
-                    "Sendo honesto, Carlos: até o modelo "
+                    "Sendo honesto, Senhor: até o modelo "
                     "leve tá lento aqui (%s). Não tem "
                     "modelo menor no meu catálogo — o "
                     "difícil continua indo pra nuvem "
@@ -751,7 +797,7 @@ def medir_velocidade(modelo=None, gerador=None,
         return {"ok": False, "medicao": None,
                 "reducao": {"reduziu": False, "aviso": ""},
                 "texto": (
-                    "Não consegui medir, Carlos: meu "
+                    "Não consegui medir, Senhor: meu "
                     "cérebro local não respondeu agora "
                     "(Ollama parado ou modelo não "
                     "baixado). Não invento número — "
@@ -812,7 +858,7 @@ def status_texto(deteccao=None, pasta_dados=None):
         or MODELO_RECOMENDADO
     if not deteccao.get("instalado"):
         base = ("Cérebro local: Ollama não instalado "
-                "aqui ainda, Carlos. Posso tentar pelo "
+                "aqui ainda, Senhor. Posso tentar pelo "
                 "instalador (catálogo fechado, senha só "
                 "na janela do sistema) — diz 'instala o "
                 "cérebro local' que eu mostro o plano "
@@ -820,14 +866,14 @@ def status_texto(deteccao=None, pasta_dados=None):
                 "coisa.")
     elif not deteccao.get("rodando"):
         base = ("Cérebro local: Ollama instalado, mas "
-                "parado agora, Carlos. Liga ele que o "
+                "parado agora, Senhor. Liga ele que o "
                 "modelo escolhido (%s) volta a responder "
                 "aqui dentro." % escolhido)
     elif modelo_instalado(escolhido,
                           deteccao.get("modelos")):
         automatico = escolher_automatico(
             deteccao.get("modelos"))
-        base = ("Cérebro local de pé, Carlos: %s "
+        base = ("Cérebro local de pé, Senhor: %s "
                 "baixado; no automático eu uso o %s "
                 "(%s). Ele só acorda quando chamo e "
                 "dorme depois."

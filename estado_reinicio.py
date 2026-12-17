@@ -250,7 +250,7 @@ def registrar_religamento_manual(estado, pasta=None, agora=None):
         if chave not in lista:
             lista.append(chave)
         frase = (
-            "Percebi um padrão, Carlos: você religou %s na mão "
+            "Percebi um padrão, Senhor: você religou %s na mão "
             "logo depois de reiniciar mais de uma vez. Aprendi "
             "— da próxima vez eu religo sozinho, sem você "
             "precisar mandar." % ROTULOS[chave])
@@ -279,7 +279,7 @@ def registrar_desligamento_manual(estado, pasta=None, agora=None):
         religamentos = dados.setdefault("religamentos", {})
         religamentos[chave] = 0
         salvar(dados, pasta)
-        return ("Beleza, Carlos: você desligou %s depois de "
+        return ("Beleza, Senhor: você desligou %s depois de "
                 "reiniciar, então desaprendi de religar sozinho."
                 % ROTULOS[chave])
     return ""

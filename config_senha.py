@@ -157,7 +157,7 @@ class TelaSenhaTab(QWidget):
                 senha, pasta=self.pasta_senha)
         except Exception:
             mensagem = (
-                "Tropecei guardando a senha, Carlos — "
+                "Tropecei guardando a senha, Senhor — "
                 "não juro que guardou. Confere o estado "
                 "acima.")
         senha = ""

@@ -330,7 +330,7 @@ def reconhecer_comando_cor(texto):
 
 def texto_cor_aplicada(cor, yasmin_cadastrada=None):
     nome = tons(cor)["nome"].lower()
-    texto = "Pronto, Carlos: fiquei %s. Salvei." % nome
+    texto = "Pronto, Senhor: fiquei %s. Salvei." % nome
     if yasmin_cadastrada is False:
         texto += (" Yasmin sem cadastro ainda: "
                   "Proteção cadastra.")

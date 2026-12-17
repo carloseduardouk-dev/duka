@@ -71,6 +71,8 @@ def _padrao():
     return {"aprendido": {}, "perguntados": [],
             "minutos": {}, "horarios": {},
             "passos": {}, "propostas_aceitas": [],
+            "propostas_oferecidas": [],
+            "sugestao_pendente": "",
             "ultima_atividade": "", "pergunta_pendente": ""}
 
 
@@ -154,7 +156,7 @@ def classificar(programa, titulo, aprendido=None):
 
 def observar(programa, titulo, agora=None,
              olhos_abertos=True, minutos=1,
-             pasta_dados=None):
+             pasta_dados=None, ocioso_s=None):
     """Registra 1 observacao espaçada. Devolve
     {atividade, pergunta, sugestao} — pergunta so uma
     vez por site/app desconhecido. Olhos fechados ou
@@ -191,7 +193,7 @@ def observar(programa, titulo, agora=None,
         estado["perguntados"].append(chave)
         estado["pergunta_pendente"] = chave
         pergunta = (
-            "Carlos, vi você usando %s e ainda não sei o "
+            "Senhor, vi você usando %s e ainda não sei o "
             "que é pra você: estudando, trabalhando, "
             "programando, jogando ou outra coisa? "
             "Responde uma vez que eu aprendo — sem "
@@ -207,7 +209,8 @@ def observar(programa, titulo, agora=None,
                     "importante. Diz 'modo foco' que eu "
                     "ligo; sem seu sim, não mexo.")
     if len(dias) >= 3 and passo not in \
-            estado["propostas_aceitas"]:
+            estado["propostas_aceitas"] and passo not in \
+            estado.get("propostas_oferecidas", []):
         sugestao = (sugestao + " " if sugestao else "") + (
             "Notei um passo repetido: %s por volta das "
             "%sh em %d dias. Quer que vire rotina minha "
@@ -216,6 +219,34 @@ def observar(programa, titulo, agora=None,
             % (_ROTULOS.get(atividade, atividade),
                faixa, len(dias)))
         estado["pergunta_pendente"] = "rotina:" + passo
+        estado.setdefault(
+            "propostas_oferecidas", []).append(passo)
+    # v7.13.2: sugestao de rotina NUNCA intercepta
+    # comando/resposta. Com o Senhor ativo no PC
+    # (ocioso baixo), ela espera guardada e so sai
+    # em momento ocioso de verdade (>= 5 min).
+    if sugestao:
+        try:
+            ocioso = float(ocioso_s) \
+                if ocioso_s is not None else None
+        except Exception:
+            ocioso = None
+        if ocioso is None or ocioso < 300:
+            # v7.13.3: ocioso desconhecido (ex.: logo
+            # apos atualizar) conta como ativo.
+            estado["sugestao_pendente"] = sugestao
+            sugestao = ""
+        else:
+            estado["sugestao_pendente"] = ""
+    elif estado.get("sugestao_pendente"):
+        try:
+            ocioso = float(ocioso_s) \
+                if ocioso_s is not None else None
+        except Exception:
+            ocioso = None
+        if ocioso is not None and ocioso >= 300:
+            sugestao = estado["sugestao_pendente"]
+            estado["sugestao_pendente"] = ""
     salvar(estado, pasta_dados)
     return {"atividade": atividade, "pergunta": pergunta,
             "sugestao": sugestao,
@@ -256,14 +287,14 @@ def aceitar_proposta(pasta_dados=None):
     estado = carregar(pasta_dados)
     pendente = estado.get("pergunta_pendente") or ""
     if not pendente.startswith("rotina:"):
-        return "Nenhuma proposta de rotina esperando seu sim agora, Carlos."
+        return "Nenhuma proposta de rotina esperando seu sim agora, Senhor."
     passo = pendente.split(":", 1)[1]
     if passo not in estado["propostas_aceitas"]:
         estado["propostas_aceitas"].append(passo)
     estado["pergunta_pendente"] = ""
     salvar(estado, pasta_dados)
     atividade, faixa = passo.split("@", 1)
-    return ("Fechado, Carlos: %s por volta das %sh virou "
+    return ("Fechado, Senhor: %s por volta das %sh virou "
             "rotina combinada. Se não servir mais, diz "
             "'apaga o aprendizado da rotina'."
             % (_ROTULOS.get(atividade, atividade), faixa))

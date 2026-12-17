@@ -326,7 +326,7 @@ def salvar_firmware(pasta_destino=None):
         return False, ("Tropecei gravando o firmware em %s, "
                        "Carlos — confere a pasta e tenta de "
                        "novo." % destino)
-    return True, ("Firmware gravado em %s, Carlos: "
+    return True, ("Firmware gravado em %s, Senhor: "
                   "sensor_ultron.ino, config.exemplo.h e "
                   "LEIA-ME-SENSORES.md. Copia o exemplo pra "
                   "config.h e preenche Wi-Fi + token só lá."

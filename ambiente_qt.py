@@ -233,8 +233,22 @@ def importar_cv2():
     se o OpenCV nao estiver instalado/carregavel — quem chama
     ja trata isso em todos os lugares.
     """
+    # v7.9.6: spam V4L2 do OpenCV no stderr a cada
+    # tentativa de religar a webcam vira silencio:
+    # so erro de verdade aparece; o resumo 1x por
+    # episodio quem da e olhos/modo_vivo.
+    os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")
+    os.environ.setdefault("OPENCV_VIDEOIO_DEBUG", "0")
     try:
         import cv2
+        try:
+            cv2.utils.logging.setLogLevel(
+                cv2.utils.logging.LOG_LEVEL_ERROR)
+        except Exception:
+            try:
+                cv2.setLogLevel(2)  # ERROR
+            except Exception:
+                pass
     finally:
         # Mesmo se a importacao falhar no meio, ela pode ter
         # sujado o ambiente antes de quebrar.

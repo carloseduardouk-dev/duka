@@ -1,4 +1,22 @@
-# memoria_grafo.py — Ultron v7.7.3 (base v7.6.6)
+# memoria_grafo.py — Ultron v7.8.9 (base v7.8.8)
+# v7.8.9 (Senhor escolheu 'Memoria vortice vivo',
+# ideia surrupiada com credito do reel VORTEX do
+# @misael.systems; nenhum codigo de terceiros):
+# novo estilo Vortice — nucleo Carlos brilhante no
+# centro, aneis orbitais girando, bracos do vortice,
+# nos orbitando, ligacao acesa/pulsando quando a
+# memoria foi usada ha pouco, legenda na tela.
+# Padrao novo so sem escolha explicita salva (estado
+# antigo sem marca migra); escolha explicita de
+# qualquer estilo manda e sobrevive restart/update.
+# Ciclo de conferencia honesto reaproveita a sede
+# total (sabedoria.py): regra pendente vira no com
+# anel amarelo tracejado pulsando, aprovada/recusada
+# muda o anel; fato com fonte guarda direto como ja
+# era, regra so vale com APROVO SAB-... da Muse no
+# correio. Fundir agora pede confirmacao (apagar ja
+# pedia). Leve: mesmo timer/governador, pausa com a
+# tela fechada/pilula/dorme, teto de nos com '+N'.
 # v7.7.3 (Senhor: 'Grafo galaxia nao mudou'): causa era
 # visual sutil demais -- mesmo layout da Rede, so com
 # estrelinhas fracas e orbita quase invisivel, sem
@@ -83,6 +101,7 @@
 # - sem guardar documento (a recusa vive em memoria.py)
 import math
 import random
+from datetime import date, datetime
 
 from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QLabel,
@@ -165,28 +184,100 @@ SEMENTE_ESTRELAS = 20261206  # fixa: o ceu de fundo e sempre o mesmo
 NUM_ESTRELAS_FUNDO = 110
 MAX_NOS_DESENHADOS = 120  # v7.6.6: teto leve
 MAX_ORBITAS_DESENHADAS = 6
-ESTILOS_GRAFO = ("galaxia", "rede", "cerebro")
-ROTULOS_ESTILO = {"galaxia": "Galáxia", "rede": "Rede",
-                  "cerebro": "Cérebro"}
+ESTILOS_GRAFO = ("vortice", "galaxia", "rede", "cerebro")
+ROTULOS_ESTILO = {"vortice": "Vórtice", "galaxia": "Galáxia",
+                  "rede": "Rede", "cerebro": "Cérebro"}
+ESTILO_PADRAO = "vortice"
+MAX_NOS_CONFERENCIA = 12
+DIAS_USO_RECENTE = 7
+LEGENDA_VORTICE = (
+    "Vórtice vivo — Carlos no centro, memórias orbitando",
+    "anel amarelo tracejado = conferindo (espera a Muse)",
+    "anel verde ✓ = aprovada · anel vermelho = recusada",
+    "linha acesa/pulsando = memória usada há pouco",
+    "cores: rosa pessoa · roxo lugar · amarelo coisa · azul fato",
+)
+
+
+def estilo_grafo_de_dados(dados):
+    """Estilo que vale pro estado salvo (v7.8.9):
+    escolha explicita (marca grafo_estilo_escolhido)
+    manda, qualquer estilo; sem marca — inclusive
+    o padrao antigo Galaxia — migra pro Vortice."""
+    dados = dados or {}
+    estilo = str(dados.get("grafo_estilo") or "")
+    if estilo in ESTILOS_GRAFO and dados.get(
+            "grafo_estilo_escolhido"):
+        return estilo
+    return ESTILO_PADRAO
+
+
+def _data_do_no(valor):
+    texto = str(valor or "").strip()
+    if not texto:
+        return None
+    try:
+        return datetime.fromisoformat(
+            texto.replace("Z", "")).date()
+    except Exception:
+        try:
+            return date.fromisoformat(texto[:10])
+        except Exception:
+            return None
+
+
+def uso_recente_no(no, hoje=None):
+    """Memoria usada ha pouco: ultimo_acesso (busca
+    do cerebro registra) ou atualizacao recente."""
+    hoje = hoje or date.today()
+    for campo in ("ultimo_acesso", "atualizado_em"):
+        quando = _data_do_no((no or {}).get(campo))
+        if quando is not None:
+            return 0 <= (hoje - quando).days \
+                <= DIAS_USO_RECENTE
+    return False
+
+
+def estado_conferencia_no(no):
+    estado = str((no or {}).get("conferencia") or "")
+    return estado if estado in (
+        "pendente", "aprovada", "recusada") else ""
+
+
+def nos_conferencia_sabedoria():
+    """Regras da sede total como nos de conferencia
+    (v7.8.9): pendentes primeiro, depois aprovadas/
+    recusadas recentes. So leitura do estado que a
+    sabedoria.py ja guarda; aprovacao continua sendo
+    so o APROVO SAB-... da Muse no correio."""
+    try:
+        import sabedoria
+        estado = sabedoria.carregar_estado()
+    except Exception:
+        return []
+    itens = [i for i in (estado.get("pendentes") or [])
+             if isinstance(i, dict)
+             and i.get("status") in (
+                 "pendente", "aprovada", "recusada")]
+    itens.sort(key=lambda i: (
+        0 if i.get("status") == "pendente" else 1,
+        str(i.get("criado_em") or "")), reverse=False)
+    # Pendentes todos; resolvidas so as mais novas.
+    pendentes = [i for i in itens
+                 if i.get("status") == "pendente"]
+    resolvidas = [i for i in itens
+                  if i.get("status") != "pendente"]
+    resolvidas.sort(
+        key=lambda i: str(i.get("criado_em") or ""),
+        reverse=True)
+    return (pendentes + resolvidas)[:MAX_NOS_CONFERENCIA]
 
 
 def estilo_grafo_salvo():
     try:
-        dados = carregar_memoria()
-        estilo = str(dados.get("grafo_estilo") or "")
-        if estilo not in ESTILOS_GRAFO:
-            return "galaxia"
-        # v7.7.3: estilo salvo pela versao antiga, sem a
-        # marca de escolha explicita, nao vence o padrao:
-        # o Senhor disse que a galaxia nao mudou, entao
-        # volta pra Galaxia uma vez. Escolher de novo
-        # (botao/comando) marca e e respeitado.
-        if estilo != "galaxia" and not dados.get(
-                "grafo_estilo_escolhido"):
-            return "galaxia"
-        return estilo
+        return estilo_grafo_de_dados(carregar_memoria())
     except Exception:
-        return "galaxia"
+        return ESTILO_PADRAO
 
 
 def salvar_estilo_grafo(estilo):
@@ -274,6 +365,10 @@ class TelaMemoriaGrafo(QWidget):
         # v7.7.3: ao abrir a Memoria, estilo salvo manda
         # e o canvas sincroniza + repinta na hora.
         try:
+            self.recarregar()
+        except Exception:
+            pass
+        try:
             self.aplicar_estilo_grafo(
                 estilo_grafo_salvo(), salvar=False)
         except Exception:
@@ -344,6 +439,18 @@ class TelaMemoriaGrafo(QWidget):
                 topo_layout.addWidget(b)
                 self.botoes_estilo[estilo] = b
             self._atualizar_botoes_estilo()
+        layout_principal.addLayout(topo_layout)
+        # Segunda fileira (v7.8.9): com 4 estilos, titulo
+        # + estilos + Organizar + busca nao cabem numa
+        # fileira so no painel — Organizar e busca descem,
+        # nada fica cortado. Mini segue numa fileira.
+        if self.mini:
+            topo_layout = QHBoxLayout()
+            topo_layout.setSpacing(6)
+        else:
+            topo_layout = QHBoxLayout()
+            topo_layout.setSpacing(6)
+            layout_principal.addLayout(topo_layout)
         self.btn_organizar = None
         if not self.mini:
             self.btn_organizar = QPushButton("Organizar memória")
@@ -357,19 +464,25 @@ class TelaMemoriaGrafo(QWidget):
             topo_layout.addWidget(self.btn_organizar)
         self.input_busca = QLineEdit()
         self.input_busca.setPlaceholderText("🔍 Procurar...")
-        self.input_busca.setFixedWidth(200)
+        if self.mini:
+            self.input_busca.setFixedWidth(200)
+        else:
+            self.input_busca.setMinimumWidth(160)
         self.input_busca.setFixedHeight(28)
         self.input_busca.setStyleSheet(
             "background-color: #18191d; color: #f4f4f5; "
             "border: 1px solid #27272a; border-radius: 14px; "
             f"padding: 4px 12px; font-size: {self.tamanho_atual - 1}px;")
         self.input_busca.textChanged.connect(self.filtrar_busca)
-        topo_layout.addWidget(self.input_busca)
-        layout_principal.addLayout(topo_layout)
+        if self.mini:
+            topo_layout.addWidget(self.input_busca)
+            layout_principal.addLayout(topo_layout)
+        else:
+            topo_layout.addWidget(self.input_busca, stretch=1)
 
         self.widget_canvas = CanvasGrafo(self)
         self.widget_canvas.estilo = getattr(
-            self, "estilo_grafo", "galaxia")
+            self, "estilo_grafo", "vortice")
         if self.mini:
             self.widget_canvas.setFixedSize(500, 220)
         else:
@@ -411,7 +524,7 @@ class TelaMemoriaGrafo(QWidget):
         for estilo, b in (getattr(
                 self, "botoes_estilo", {}) or {}).items():
             ativo = estilo == getattr(
-                self, "estilo_grafo", "galaxia")
+                self, "estilo_grafo", "vortice")
             b.setChecked(ativo)
             b.setStyleSheet(
                 _ESTILO_BOTAO_ATIVO if ativo
@@ -622,6 +735,24 @@ class TelaMemoriaGrafo(QWidget):
             self.lbl_status_editor.setText(
                 "Escreve o nome do outro nó pra juntar.")
             return
+        # Fundir pede confirmacao (v7.8.9), igual apagar:
+        # sem o sim, nada se mexe. Nucleo so liga.
+        if eh_nome_nucleo(outro):
+            pergunta = ("Ligar '%s' ao Núcleo Ultron? "
+                        "O nó continua no grafo."
+                        % no.get("texto", ""))
+        else:
+            pergunta = ("Juntar '%s' com '%s' num nó só? "
+                        "Nota, apelidos e relações vão pro "
+                        "nó que fica; o outro sai do grafo "
+                        "(arquivado, com registro)."
+                        % (no.get("texto", ""), outro))
+        resposta = QMessageBox.question(
+            self, "Juntar nós da memória", pergunta,
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if resposta != QMessageBox.Yes:
+            self.lbl_status_editor.setText("Não juntei.")
+            return
         resultado = juntar_entidades(no["lembranca_id"], outro)
         if not resultado.get("ok"):
             self.lbl_status_editor.setText(
@@ -773,7 +904,7 @@ class TelaMemoriaGrafo(QWidget):
                               "'%s'" % n for n in relatorio[
                                   "genericas_pendentes"]))
         else:
-            texto = ("Memória já tá organizada, Carlos — "
+            texto = ("Memória já tá organizada, Senhor — "
                      "nenhuma duplicada pra agrupar e todo "
                      "mundo ligado ao Núcleo Ultron.")
         self.lbl_detalhe.setText(texto)
@@ -900,7 +1031,7 @@ class TelaMemoriaGrafo(QWidget):
         self.nos = [
             {"id": 0, "texto": "Carlos",
              "lembranca_id": (nucleo_lem or {}).get("id"),
-             "detalhe": "Você, Carlos — centro da "
+             "detalhe": "Você, Senhor — centro da "
                         "memória do Ultron.",
              "categoria": "Núcleo", "cor": QColor(COR_NUCLEO),
              "tipo": "core", "tipo_entidade": "fato",
@@ -934,6 +1065,12 @@ class TelaMemoriaGrafo(QWidget):
                 "aliases": list(lem.get("aliases") or []),
                 "relacoes": list(lem.get("relacoes") or []),
                 "manual": bool(lem.get("manual")),
+                "ultimo_acesso": str(
+                    lem.get("ultimo_acesso") or ""),
+                "atualizado_em": str(
+                    lem.get("atualizado_em") or ""),
+                "conferencia": str(
+                    lem.get("conferencia") or ""),
                 "importancia": int(
                     lem.get("importancia") or 5),
                 "categoria": str(lem.get("categoria",
@@ -970,9 +1107,63 @@ class TelaMemoriaGrafo(QWidget):
             if no["id"] not in com_relacao:
                 self.conexoes.append((0, no["id"]))
 
+        self._carregar_nos_conferencia()
         self._carregar_nos_vault(dados, len(self.nos))
         self.no_selecionado = None
         self._recalcular_layout()
+
+    def _carregar_nos_conferencia(self):
+        # Ciclo de conferencia (v7.8.9): regra da sede
+        # total esperando a Muse aparece no grafo com
+        # anel tracejado; aprovada/recusada muda de
+        # estado. Nao editavel aqui: quem decide e a
+        # carta da Muse (APROVO/RECUSO SAB-...).
+        rotulos = {"pendente": "conferindo",
+                   "aprovada": "aprovada",
+                   "recusada": "recusada"}
+        for item in nos_conferencia_sabedoria():
+            estado = str(item.get("status") or "pendente")
+            no_id = len(self.nos)
+            assunto = str(item.get("assunto") or "").strip()
+            regra = str(item.get("regra") or "").strip()
+            codigo = str(item.get("id") or "")
+            detalhe = regra
+            if estado == "pendente":
+                detalhe += ("\nConferindo: ainda não vale. "
+                            "Só vale se a Muse aprovar no "
+                            "correio (APROVO %s)." % codigo)
+            elif estado == "aprovada":
+                detalhe += ("\nAprovada pela Muse no "
+                            "correio: já vale.")
+            else:
+                detalhe += ("\nRecusada pela Muse no "
+                            "correio: não vale.")
+            self.nos.append({
+                "id": no_id, "lembranca_id": None,
+                "texto": assunto or codigo or "Conferência",
+                "detalhe": detalhe, "nota": "",
+                "aliases": [codigo, "conferencia",
+                            "conferência"],
+                "relacoes": [], "categoria": "Conferência",
+                "tipo_entidade": "fato",
+                "cor": QColor("#facc15"),
+                "tipo": "conferencia",
+                "conferencia": estado,
+                "codigo_conferencia": codigo,
+                "ultimo_acesso": str(
+                    item.get("criado_em") or ""),
+                "atualizado_em": str(
+                    item.get("criado_em") or ""),
+                "importancia": 8,
+                "angulo": 0.0, "raio_orbital": 120,
+                "velocidade": _velocidade_para_raio(120),
+                "fase": float(no_id) * 2.399,
+                "x": 0, "y": 0, "dx": 0, "dy": 0,
+            })
+            self.conexoes.append({
+                "de": no_id, "para": 0,
+                "rotulo": rotulos.get(estado, "conferindo"),
+                "manual": False})
 
     def _carregar_nos_vault(self, dados, proximo_id):
         caminho_vault = dados.get("vault_obsidian", "") or ""
@@ -1041,7 +1232,7 @@ class TelaMemoriaGrafo(QWidget):
         cx, cy = largura // 2, altura // 2
         filhos = [n for n in self.nos if n.get("tipo") != "core"]
         # Grupo conectado junto na orbita (familia perto do
-        # Carlos, Carlos perto do nucleo): ordem BFS a partir
+        # Carlos, Senhor perto do nucleo): ordem BFS a partir
         # do centro pelas conexoes desenhadas.
         vizinhos = {}
         for conexao in self.conexoes:
@@ -1197,7 +1388,11 @@ class TelaMemoriaGrafo(QWidget):
             detalhe = no.get("nota") or no.get("detalhe") \
                 or "Sem detalhe."
             aviso = ""
-            if no.get("tipo") == "vault":
+            if no.get("tipo") == "conferencia":
+                aviso = ("\n(Conferência da sede total: "
+                         "quem aprova é a Muse no "
+                         "correio.)")
+            elif no.get("tipo") == "vault":
                 aviso = "\n(Nó do Obsidian: edita lá no vault.)"
             elif no.get("tipo") == "core":
                 aviso = "\n(O núcleo não se edita.)"
@@ -1250,7 +1445,7 @@ class CanvasGrafo(QWidget):
         self.pai = parent
         self.setMouseTracking(True)
         self.zoom = 1.0
-        self.estilo = "galaxia"
+        self.estilo = "vortice"
         self.no_arrastando = None
         self.no_hover = None
         self._pos_press = None
@@ -1362,8 +1557,10 @@ class CanvasGrafo(QWidget):
                         and no is self.no_arrastando:
                     continue
                 self._garantir_orbita(no, cx, cy)
+                fator = 1.6 if getattr(
+                    self, "estilo", "") == "vortice" else 1.0
                 no["angulo"] = float(no.get("angulo", 0.0)) \
-                    + float(no.get("velocidade", 0.001))
+                    + float(no.get("velocidade", 0.001)) * fator
                 no["x"], no["y"] = _posicao_orbital(
                     no, cx, cy, self._tempo)
             self.update()
@@ -1447,16 +1644,84 @@ class CanvasGrafo(QWidget):
 
     def _desenhar(self):
         ocultos_galaxia = 0
+        estilo = getattr(self, "estilo", "vortice")
         altura = int(self.height())
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         try:
-            estilo = getattr(self, "estilo", "galaxia")
+            estilo = getattr(self, "estilo", "vortice")
             largura = int(self.width())
             altura = int(self.height())
             cx, cy = self._centro()
             leve = (self._intervalo_atual_ms or 0) >= 120
-            if estilo == "galaxia":
+            if estilo == "vortice":
+                # Vortice vivo (v7.8.9): fundo profundo
+                # verde-azulado, bracos em espiral
+                # girando pro nucleo Carlos no centro.
+                grad = QRadialGradient(
+                    float(cx), float(cy),
+                    float(max(largura, altura) * 0.72))
+                grad.setColorAt(0.0, QColor("#134e4a"))
+                grad.setColorAt(0.4, QColor("#0b2530"))
+                grad.setColorAt(1.0, QColor("#030712"))
+                painter.fillRect(self.rect(), QBrush(grad))
+                if not leve:
+                    for nx, ny, nr, cor_neb in (
+                            (0.22, 0.28, 0.32, (45, 212, 191)),
+                            (0.80, 0.26, 0.28, (168, 85, 247)),
+                            (0.72, 0.82, 0.34, (34, 197, 94))):
+                        ng = QRadialGradient(
+                            float(largura * nx),
+                            float(altura * ny),
+                            float(max(largura, altura) * nr))
+                        ng.setColorAt(0.0, QColor(
+                            cor_neb[0], cor_neb[1],
+                            cor_neb[2], 64))
+                        ng.setColorAt(1.0, QColor(
+                            cor_neb[0], cor_neb[1],
+                            cor_neb[2], 0))
+                        painter.setPen(Qt.NoPen)
+                        painter.setBrush(QBrush(ng))
+                        painter.drawEllipse(
+                            int(largura * nx
+                                - max(largura, altura) * nr),
+                            int(altura * ny
+                                - max(largura, altura) * nr),
+                            int(max(largura, altura) * nr * 2),
+                            int(max(largura, altura) * nr * 2))
+                # 3 bracos do vortice: pontinhos em
+                # espiral apertando pro centro, girando.
+                # Leve (governador): metade dos pontos.
+                rx_max = max(60.0, largura / 2.0 - 26)
+                ry_max = max(40.0, altura / 2.0 - 18)
+                giro = self._tempo * 0.004
+                passo_braco = 2 if leve else 1
+                painter.setPen(Qt.NoPen)
+                cores_braco = ((94, 234, 212),
+                               (134, 239, 172),
+                               (196, 181, 253))
+                for braco in range(3):
+                    base = braco * 2.094 + giro
+                    cor_b = cores_braco[braco]
+                    for i in range(0, 130, passo_braco):
+                        frac = i / 130.0
+                        ang = base + frac * 5.2
+                        raio_f = 0.04 + 0.96 * frac
+                        espalha = math.sin(
+                            i * 12.9898 + braco) * 0.04
+                        x = cx + rx_max * raio_f * math.cos(
+                            ang + espalha)
+                        y = cy + ry_max * raio_f * math.sin(
+                            ang + espalha)
+                        tam = 2 + int(3.0 * frac)
+                        alfa = int(70 + 170 * (1.0 - frac))
+                        painter.setBrush(QBrush(QColor(
+                            cor_b[0], cor_b[1], cor_b[2],
+                            alfa)))
+                        painter.drawEllipse(
+                            int(x - tam / 2), int(y - tam / 2),
+                            int(tam), int(tam))
+            elif estilo == "galaxia":
                 # Ceu profundo radial (v7.7.3): centro
                 # azulado onde mora o nucleo, borda quase
                 # preta. Inconfundivel com a Rede.
@@ -1523,9 +1788,13 @@ class CanvasGrafo(QWidget):
                          "cerebro": "#120d16"}.get(estilo)
                 painter.fillRect(
                     self.rect(), QColor(fundo))
-            estrelas = [] if estilo != "galaxia" else (
-                self._estrelas[::2] if leve
-                else self._estrelas)
+            if estilo == "vortice":
+                estrelas = self._estrelas[::3]
+            elif estilo == "galaxia":
+                estrelas = (self._estrelas[::2] if leve
+                            else self._estrelas)
+            else:
+                estrelas = []
             cores_estrela = ("#ffffff", "#bfdbfe",
                              "#fde68a", "#fbcfe8")
             for i, (fx, fy, tamanho, brilho) in enumerate(estrelas):
@@ -1579,9 +1848,13 @@ class CanvasGrafo(QWidget):
                 def _prioridade_no(no):
                     if no.get("tipo") == "core":
                         return (0, 0)
+                    if estado_conferencia_no(no) == \
+                            "pendente":
+                        return (1, 0)
                     imp = int(no.get("importancia") or 5)
-                    return (1, -(graus.get(no.get("id"), 0)
-                                 * 10 + imp))
+                    bonus = 50 if uso_recente_no(no) else 0
+                    return (2, -(graus.get(no.get("id"), 0)
+                                 * 10 + imp + bonus))
                 ordenados = sorted(nos, key=_prioridade_no)
                 nos = ordenados[:MAX_NOS_DESENHADOS]
                 ocultos_galaxia = len(nos_todos) - len(nos)
@@ -1589,7 +1862,7 @@ class CanvasGrafo(QWidget):
                               if "id" in n}
             # Orbitas elipticas suaves (so Galaxia).
             try:
-                if estilo != "galaxia":
+                if estilo not in ("galaxia", "vortice"):
                     raise RuntimeError("sem orbitas")
                 raios = sorted({
                     int(n.get("raio_y") or 0) for n in nos
@@ -1597,9 +1870,17 @@ class CanvasGrafo(QWidget):
                     and int(n.get("raio_y") or 0) > 30})
                 passo = max(1, len(raios)
                             // MAX_ORBITAS_DESENHADAS)
+                cor_orbita = QColor(94, 234, 212, 130) \
+                    if estilo == "vortice" else QColor(
+                        147, 197, 253, 82)
                 caneta_orbita = QPen(
-                    QColor(147, 197, 253, 82), 1)
+                    cor_orbita, 2 if estilo == "vortice"
+                    else 1)
                 caneta_orbita.setStyle(Qt.DashLine)
+                if estilo == "vortice":
+                    # Anel girando: o tracejado anda.
+                    caneta_orbita.setDashOffset(
+                        float(-(self._tempo % 40)))
                 painter.setPen(caneta_orbita)
                 painter.setBrush(QBrush(Qt.NoBrush))
                 for ry in raios[::passo][
@@ -1634,14 +1915,30 @@ class CanvasGrafo(QWidget):
                     continue
                 apagada = not (self._visivel(origem)
                                and self._visivel(destino))
+                recente = (uso_recente_no(origem)
+                           or uso_recente_no(destino))
                 x1, y1 = self._tela(origem)
                 x2, y2 = self._tela(destino)
                 if rotulo:
                     cor = destino.get("cor") or QColor(COR_PADRAO)
-                    painter.setOpacity(0.10 if apagada else (
-                        0.42 if estilo == "galaxia" else 0.75))
+                    pulso_linha = 0.5 + 0.5 * math.sin(
+                        self._tempo * 0.15
+                        + float(origem_id or 0))
+                    if apagada:
+                        opacidade_linha = 0.10
+                    elif recente and estilo == "vortice":
+                        opacidade_linha = 0.55 + 0.4 * pulso_linha
+                    elif estilo in ("galaxia", "vortice"):
+                        opacidade_linha = 0.42
+                    else:
+                        opacidade_linha = 0.75
+                    painter.setOpacity(opacidade_linha)
                     painter.setPen(QPen(
-                        cor, 1 if estilo == "galaxia" else 2))
+                        cor, 2 if (recente and estilo
+                                   == "vortice") else (
+                            1 if estilo in ("galaxia",
+                                            "vortice")
+                            else 2)))
                     if estilo == "cerebro":
                         # Sinapse curva leve (quadratica).
                         mx = (x1 + x2) / 2.0
@@ -1668,20 +1965,43 @@ class CanvasGrafo(QWidget):
                     else:
                         painter.drawLine(int(x1), int(y1),
                                          int(x2), int(y2))
+                    if (recente and not apagada
+                            and estilo == "vortice"):
+                        frac_pulso = (self._tempo % 40) / 40.0
+                        px = int(x1 + (x2 - x1) * frac_pulso)
+                        py = int(y1 + (y2 - y1) * frac_pulso)
+                        painter.setOpacity(0.95)
+                        painter.setPen(Qt.NoPen)
+                        painter.setBrush(QBrush(QColor(
+                            255, 255, 255, 230)))
+                        painter.drawEllipse(
+                            int(px - 3), int(py - 3), 6, 6)
                     if not apagada and not mini:
                         destaque = origem_id in (id_sel, id_hover) \
                             or destino_id in (id_sel, id_hover)
                         # Galaxia limpa (v7.7.3): rotulo de
                         # relacao so no destaque/hover.
-                        if estilo != "galaxia" or destaque:
+                        if estilo not in ("galaxia",
+                                          "vortice") \
+                                or destaque:
                             rotulos_relacao.append(
                                 (0 if destaque else 1,
                                  int((x1 + x2) // 2),
                                  int((y1 + y2) // 2), rotulo,
                                  cor, bool(destaque)))
                 else:
-                    painter.setOpacity(0.08 if apagada else 0.45)
-                    painter.setPen(QPen(QColor("#64748b"), 1))
+                    if apagada:
+                        painter.setOpacity(0.08)
+                    elif recente and estilo == "vortice":
+                        painter.setOpacity(0.85)
+                    else:
+                        painter.setOpacity(0.45)
+                    painter.setPen(QPen(
+                        QColor("#5eead4") if (
+                            recente and estilo == "vortice")
+                        else QColor("#64748b"),
+                        2 if (recente and estilo
+                              == "vortice") else 1))
                     if estilo == "cerebro":
                         mx = (x1 + x2) / 2.0
                         my = (y1 + y2) / 2.0
@@ -1697,6 +2017,17 @@ class CanvasGrafo(QWidget):
                     else:
                         painter.drawLine(int(x1), int(y1),
                                          int(x2), int(y2))
+                    if (recente and not apagada
+                            and estilo == "vortice"):
+                        frac_pulso = (self._tempo % 40) / 40.0
+                        px = int(x1 + (x2 - x1) * frac_pulso)
+                        py = int(y1 + (y2 - y1) * frac_pulso)
+                        painter.setOpacity(0.95)
+                        painter.setPen(Qt.NoPen)
+                        painter.setBrush(QBrush(QColor(
+                            255, 255, 255, 230)))
+                        painter.drawEllipse(
+                            int(px - 3), int(py - 3), 6, 6)
             painter.setOpacity(1.0)
 
             fonte_no = QFont("Segoe UI", 11)
@@ -1726,6 +2057,9 @@ class CanvasGrafo(QWidget):
                     raio = max(4, int(raio * escala))
                 if estilo == "rede":
                     camadas = ()
+                elif estilo == "vortice":
+                    camadas = ((1.7, 0.13),) if leve else (
+                        (2.4, 0.08), (1.6, 0.16))
                 elif estilo == "cerebro":
                     camadas = ((1.6, 0.14),)
                 elif leve:
@@ -1758,6 +2092,42 @@ class CanvasGrafo(QWidget):
                 if no.get("tipo") == "core":
                     raio_desenho = int(
                         raio + 2 * math.sin(self._tempo * 0.08))
+                    if estilo == "vortice":
+                        # Nucleo Carlos brilhante no
+                        # centro do vortice: halo + 2
+                        # arcos girando ao redor.
+                        raio_desenho += 7
+                        halo = QRadialGradient(
+                            float(sx), float(sy),
+                            float(raio_desenho * 2.6))
+                        halo.setColorAt(0.0, QColor(
+                            134, 239, 172, 170))
+                        halo.setColorAt(1.0, QColor(
+                            45, 212, 191, 0))
+                        painter.setPen(Qt.NoPen)
+                        painter.setBrush(QBrush(halo))
+                        r_halo = int(raio_desenho * 2.6)
+                        painter.drawEllipse(
+                            int(sx - r_halo),
+                            int(sy - r_halo),
+                            int(r_halo * 2), int(r_halo * 2))
+                        for desloca_arco, cor_arco in (
+                                (0, QColor(94, 234, 212, 220)),
+                                (180, QColor(134, 239, 172,
+                                             200))):
+                            painter.setPen(QPen(cor_arco, 3))
+                            painter.setBrush(
+                                QBrush(Qt.NoBrush))
+                            r_arco = int(raio_desenho + 13)
+                            inicio = int(
+                                (self._tempo * 3
+                                 + desloca_arco) % 360) * 16
+                            painter.drawArc(
+                                int(sx - r_arco),
+                                int(sy - r_arco),
+                                int(r_arco * 2),
+                                int(r_arco * 2),
+                                int(inicio), int(110 * 16))
                     if estilo == "galaxia":
                         # Nucleo radiante (v7.7.3): maior,
                         # com anel inclinado tipo galaxia.
@@ -1770,7 +2140,7 @@ class CanvasGrafo(QWidget):
                             int(sy - (raio_desenho + 16) // 3),
                             int((raio_desenho + 16) * 2),
                             int((raio_desenho + 16) * 2 // 3))
-                if estilo == "galaxia" \
+                if estilo in ("galaxia", "vortice") \
                         and no.get("tipo") != "core":
                     # No-estrela: disco menor e quente no
                     # meio do glow, cruz de brilho por
@@ -1794,7 +2164,8 @@ class CanvasGrafo(QWidget):
                     int(sx - raio_desenho), int(sy - raio_desenho),
                     int(raio_desenho * 2), int(raio_desenho * 2))
                 r_brilho = max(2, int(raio_desenho / 2.2)) \
-                    if estilo == "galaxia" else max(
+                    if estilo in ("galaxia", "vortice") \
+                    else max(
                         2, int(raio_desenho / 3))
                 painter.setPen(Qt.NoPen)
                 painter.setBrush(QBrush(QColor(255, 255, 255, 235)))
@@ -1820,6 +2191,63 @@ class CanvasGrafo(QWidget):
                     painter.drawEllipse(
                         int(sx - raio - 3), int(sy - raio - 3),
                         int((raio + 3) * 2), int((raio + 3) * 2))
+                # Conferencia (v7.8.9): pendente = anel
+                # amarelo tracejado pulsando; aprovada =
+                # verde com check; recusada = vermelho.
+                conf = estado_conferencia_no(no)
+                if conf and visivel:
+                    if conf == "pendente":
+                        r_conf = int(raio + 7 + 2 * math.sin(
+                            self._tempo * 0.18))
+                        caneta_conf = QPen(
+                            QColor("#facc15"), 2)
+                        caneta_conf.setStyle(Qt.DashLine)
+                        caneta_conf.setDashOffset(
+                            float(-(self._tempo % 24)))
+                    elif conf == "aprovada":
+                        r_conf = int(raio + 6)
+                        caneta_conf = QPen(
+                            QColor("#22c55e"), 2)
+                    else:
+                        r_conf = int(raio + 6)
+                        caneta_conf = QPen(
+                            QColor("#f87171"), 2)
+                        caneta_conf.setStyle(Qt.DashLine)
+                    painter.setOpacity(1.0)
+                    painter.setPen(caneta_conf)
+                    painter.setBrush(QBrush(Qt.NoBrush))
+                    painter.drawEllipse(
+                        int(sx - r_conf), int(sy - r_conf),
+                        int(r_conf * 2), int(r_conf * 2))
+                    if conf == "aprovada":
+                        painter.setFont(QFont(
+                            "Segoe UI", 10, QFont.Bold))
+                        painter.setPen(QPen(QColor("#22c55e")))
+                        painter.drawText(
+                            int(sx + raio - 2),
+                            int(sy - raio - 12), 16, 14,
+                            int(Qt.AlignCenter), "✓")
+                    elif conf == "recusada":
+                        painter.setPen(QPen(
+                            QColor("#f87171"), 2))
+                        painter.drawLine(
+                            int(sx - 4), int(sy - 4),
+                            int(sx + 4), int(sy + 4))
+                        painter.drawLine(
+                            int(sx + 4), int(sy - 4),
+                            int(sx - 4), int(sy + 4))
+                elif (estilo == "vortice" and visivel
+                        and no.get("tipo") != "core"
+                        and uso_recente_no(no)):
+                    r_uso = int(raio + 5 + 2 * math.sin(
+                        self._tempo * 0.15
+                        + float(no.get("fase") or 0)))
+                    painter.setPen(QPen(QColor(
+                        94, 234, 212, 170), 1))
+                    painter.setBrush(QBrush(Qt.NoBrush))
+                    painter.drawEllipse(
+                        int(sx - r_uso), int(sy - r_uso),
+                        int(r_uso * 2), int(r_uso * 2))
                 eh_core = no.get("tipo") == "core"
                 metricas_no = (metricas_nucleo if eh_core
                                else metricas)
@@ -1862,13 +2290,19 @@ class CanvasGrafo(QWidget):
             def _bate(ret, ocupados):
                 x, y, w, h = ret
                 for (ox, oy, ow, oh) in ocupados:
-                    if x < ox + ow + 2 and ox < x + w + 2 \
-                            and y < oy + oh + 2 \
-                            and oy < y + h + 2:
+                    if x < ox + ow + 6 and ox < x + w + 6 \
+                            and y < oy + oh + 4 \
+                            and oy < y + h + 4:
                         return True
                 return False
 
             ocupados = []
+            # v7.12.1: legenda do vortice reserva o
+            # canto — rotulo nao nasce embaixo dela.
+            if estilo == "vortice" and not mini \
+                    and largura >= 420 and altura >= 240:
+                ocupados.append(
+                    (8, int(altura - 112), 470, 104))
             desenhados = 0
             ocultos = 0
             candidatos.sort(key=lambda c: (
@@ -1886,31 +2320,43 @@ class CanvasGrafo(QWidget):
                 lw, lh = cand["largura"], cand["altura"]
                 ly = int(max(2, min(sy - lh // 2,
                                     altura - lh - 2)))
-                # Lado de fora da orbita primeiro; se bater,
-                # tenta o outro lado antes de ocultar.
-                lx_dir = int(sx + raio + 6)
-                lx_esq = int(sx - raio - 6 - lw)
-                lados = [lx_dir, lx_esq] if sx >= cx \
-                    else [lx_esq, lx_dir]
+                # v7.12.1: 4 posicoes tentadas (fora,
+                # dentro, embaixo, em cima) antes de
+                # ocultar — rotulo legivel sem bater.
+                lx_dir = int(sx + raio + 7)
+                lx_esq = int(sx - raio - 7 - lw)
+                lx_meio = int(sx - lw // 2)
+                ly_baixo = int(sy + raio + 5)
+                ly_cima = int(sy - raio - 5 - lh)
+                lados_xy = (
+                    [(lx_dir, ly), (lx_esq, ly),
+                     (lx_meio, ly_baixo),
+                     (lx_meio, ly_cima)]
+                    if sx >= cx else
+                    [(lx_esq, ly), (lx_dir, ly),
+                     (lx_meio, ly_baixo),
+                     (lx_meio, ly_cima)])
                 escolhido = None
-                for lx in lados:
+                for lx, ly_t in lados_xy:
                     lx = int(max(4, min(lx, largura - lw - 6)))
-                    ret = (int(lx - 4), int(ly - 1),
+                    ly_t = int(max(2, min(
+                        ly_t, altura - lh - 2)))
+                    ret = (int(lx - 4), int(ly_t - 1),
                            int(lw + 10), int(lh + 2))
                     if not _bate(ret, ocupados):
-                        escolhido = (lx, ret)
+                        escolhido = (lx, ly_t, ret)
                         break
                 obrigatorio = cand["prioridade"] <= 2
                 if escolhido is None and not obrigatorio:
                     ocultos += 1
                     continue
                 if escolhido is None:
-                    lx = int(max(4, min(lados[0],
+                    lx = int(max(4, min(lados_xy[0][0],
                                         largura - lw - 6)))
                     ret = (int(lx - 4), int(ly - 1),
                            int(lw + 10), int(lh + 2))
-                    escolhido = (lx, ret)
-                lx, ret = escolhido
+                    escolhido = (lx, ly, ret)
+                lx, ly, ret = escolhido
                 ocupados.append(ret)
                 desenhados += 1
                 painter.setPen(Qt.NoPen)
@@ -1963,6 +2409,41 @@ class CanvasGrafo(QWidget):
                     int(mx - largura_texto // 2), int(my - 9),
                     int(largura_texto + 2), int(18),
                     int(Qt.AlignCenter | Qt.AlignVCenter), texto)
+            # Legenda do vortice (v7.8.9): explica cores
+            # e estados na propria tela. So tela cheia
+            # com espaco; mini nao polui.
+            if estilo == "vortice" and not mini \
+                    and largura >= 420 and altura >= 240:
+                fonte_leg = QFont("Segoe UI", 10)
+                met_leg = QFontMetrics(fonte_leg)
+                larg_leg = max(
+                    int(met_leg.horizontalAdvance(linha))
+                    for linha in LEGENDA_VORTICE) + 20
+                alt_leg = int(len(LEGENDA_VORTICE) * 16 + 14)
+                x_leg = 10
+                y_leg = int(altura - alt_leg - 10)
+                painter.setOpacity(1.0)
+                painter.setPen(QPen(QColor(
+                    94, 234, 212, 120), 1))
+                painter.setBrush(QBrush(QColor(3, 10, 16, 215)))
+                painter.drawRoundedRect(
+                    int(x_leg), int(y_leg), int(larg_leg),
+                    int(alt_leg), 8, 8)
+                painter.setFont(fonte_leg)
+                for i_leg, linha_leg in enumerate(
+                        LEGENDA_VORTICE):
+                    painter.setPen(QPen(QColor(
+                        "#a7f3d0" if i_leg == 0
+                        else "#d4d4d8")))
+                    painter.drawText(
+                        int(x_leg + 10),
+                        int(y_leg + 8 + i_leg * 16),
+                        int(larg_leg - 16), 16,
+                        int(Qt.AlignLeft | Qt.AlignVCenter),
+                        linha_leg)
+                self._legenda_vortice_visivel = True
+            else:
+                self._legenda_vortice_visivel = False
             # Contadores pro teste/registro (leve, sem custo).
             self._ultimos_rotulos = (int(desenhados),
                                      int(ocultos))
@@ -1970,13 +2451,21 @@ class CanvasGrafo(QWidget):
             painter.setOpacity(1.0)
         finally:
             if ocultos_galaxia:
-                painter.setOpacity(0.75)
-                painter.setPen(QPen(QColor("#94a3b8"), 1))
+                painter.setOpacity(0.9)
+                painter.setPen(QPen(QColor("#cbd5e1"), 1))
                 painter.setFont(QFont("Segoe UI", 10))
+                nome_estilo = ROTULOS_ESTILO.get(
+                    estilo, "grafo").lower()
+                y_ocultos = int(altura - 10)
+                if estilo == "vortice" and getattr(
+                        self, "_legenda_vortice_visivel",
+                        False):
+                    y_ocultos = int(altura - 104)
                 painter.drawText(
-                    10, int(altura - 10),
-                    "+%d nós na galáxia (busca acha)"
-                    % ocultos_galaxia)
+                    10, int(y_ocultos),
+                    "+%d nós fora do desenho no %s "
+                    "(busca acha; mais usados primeiro)"
+                    % (ocultos_galaxia, nome_estilo))
                 painter.setOpacity(1.0)
             painter.end()
 

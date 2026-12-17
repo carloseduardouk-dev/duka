@@ -42,12 +42,16 @@
 # cifrado, mascara o balao e responde curto: "Guardei,
 # Senhor." Nunca ecoa valor, prefixo/sufixo nem tamanho.
 #
-# Telegram: o mesmo roteador barra o segredo (nunca vai
-# pra cerebro nem e ecoado), mas NAO guarda o que veio
-# pelo celular — ele ja viajou pela rede do Telegram;
-# guardar e so na Conversa aqui do PC. Token do bot do
-# Telegram continua so no campo mascarado da tela
-# Celular (regra antiga, mantida).
+# Telegram (v7.9.4, Senhor insistiu): chave SO do
+# dono pareado em chat privado e aceita — mensagem
+# apagada na hora (deleteMessage), mascarada,
+# guardada so no cofre local e testada uma por vez,
+# com aviso de que passou pela nuvem do Telegram
+# (chave_telegram.py + telegram_bot.py + entalho).
+# Aprovado barrado, estranho em silencio, grupo
+# nunca. Token do proprio bot continua excecao:
+# pelo Telegram nao guarda nem troca; so campo
+# mascarado da tela Celular ou Conversa do PC.
 #
 # Sem Qt: deteccao/armazenamento testaveis com fakes.
 # Nenhuma funcao daqui imprime, registra ou devolve o
@@ -182,10 +186,7 @@ _PLACEHOLDERS = {
 }
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t
-                   if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def _norm(texto):
@@ -1040,8 +1041,11 @@ def pedido_chave_nova(servico, motivo="invalida"):
     }.get(motivo, "preciso de uma chave nova do %s"
           % rotulo)
     return ("Senhor, %s. Cola uma nova aqui na "
-            "Conversa que eu guardo mascarada e testo "
-            "na hora. Ou diz 'pula'." % porque)
+            "Conversa ou no meu Telegram privado que "
+            "apago a mensagem, guardo mascarada e "
+            "testo na hora. Ou diz 'procura uma key "
+            "nova' que abro a página oficial pra o "
+            "senhor gerar, ou 'pula'." % porque)
 
 
 class FilaPedidosChave(object):
@@ -1115,7 +1119,7 @@ def _relatar_falha_teste(relatar_erro, servico,
         relatar_erro({
             "area": "chave",
             "tentou": "testar a chave nova do %s "
-                      "colada na Conversa"
+                      "colada (Conversa/Telegram do dono)"
                       % ROTULOS.get(servico, servico),
             "aconteceu": "teste falhou (HTTP %s); %s"
                          % (status or "sem resposta",
@@ -1166,6 +1170,22 @@ def _frase_recusada(rotulo, antiga):
         frase += " Mantive a antiga."
     return (frase + " Manda outra chave do %s que "
             "testo na hora." % rotulo)
+
+
+def _voltar_ao_normal(destino, pasta=None):
+    """Key nova OK (v7.9.4): sai do cooldown do
+    failover e volta ao normal da escada. Frase
+    curta so se ele estava descansando/reserva
+    assumindo; senao ''."""
+    try:
+        import failover_leve as _fo
+        if _fo.liberar_cooldown(destino, pasta=pasta):
+            return (" Voltou ao normal, Senhor: %s "
+                    "de novo na escada."
+                    % ROTULOS.get(destino, destino))
+    except Exception:
+        pass
+    return ""
 
 
 def _resultado(ok, servico, pendente, teste, frase,
@@ -1302,6 +1322,7 @@ def guardar_e_testar(deteccao, pasta=None,
     registrar_apontador_cofre(destino, "ok")
     frase = ("Guardei e testei, Senhor: chave do %s "
              "testada e funcionando." % rotulo)
+    frase += _voltar_ao_normal(destino, pasta)
     return _resultado(True, destino, False, "ok",
                       prefixo + frase, False, outro,
                       True)
@@ -1392,7 +1413,9 @@ def testar_guardada(servico, pasta=None,
         return _resultado(
             True, servico, False, "ok",
             "Chave do %s testada e funcionando, "
-            "Senhor." % rotulo, False, False, True)
+            "Senhor." % rotulo
+            + _voltar_ao_normal(servico, pasta),
+            False, False, True)
     if estado == "recusada":
         _relatar_falha_teste(
             relatar_erro, servico,

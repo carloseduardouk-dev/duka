@@ -48,7 +48,7 @@ ARQUIVO_ULTIMA = "auditoria_wifi_ultima.json"
 
 TRAVA_ESCOPO = (
     "Trava de escopo: eu só audito a rede marcada como "
-    "\"minha rede\" e confirmada por você, Carlos. Rede "
+    "\"minha rede\" e confirmada por você, Senhor. Rede "
     "vizinha é só contexto de canal — sem nome, sem alvo. "
     "Ataque (deauth, Evil Twin, Pixie Dust, handshake, "
     "quebra de senha) não mora dentro do Ultron.")
@@ -880,7 +880,7 @@ def marcar_minha_rede(executor=None, pasta=None,
            .isoformat(timespec="seconds")}
     salvar_config(cfg, pasta)
     return {"ok": True, "config": cfg, "texto": (
-        "Marquei \"%s\" como sua rede, Carlos. Agora, pra "
+        "Marquei \"%s\" como sua rede, Senhor. Agora, pra "
         "auditar, confirma que é sua mesmo — na tela Casa "
         "> Auditoria Wi-Fi, ou dizendo \"audita minha "
         "rede, confirmo que é minha\". Sem confirmação eu "
@@ -899,14 +899,14 @@ def auditar(confirmado=False, executor=None, pasta=None,
     atual, redes, fonte = rede_atual(executor)
     if not atual:
         return {"ok": False, "estado": "sem_wifi", "texto": (
-            "Não vi Wi-Fi conectado neste PC, Carlos — sem "
+            "Não vi Wi-Fi conectado neste PC, Senhor — sem "
             "rede sua conectada aqui, não há o que auditar "
             "sem chutar. Conecta na sua rede e chama de "
             "novo.")}
     if not cfg["ssid"]:
         return {"ok": False, "estado": "precisa_marcar",
                 "texto": (
-                    "Trava de escopo, Carlos: nenhuma rede "
+                    "Trava de escopo, Senhor: nenhuma rede "
                     "marcada como sua ainda. Você tá "
                     "conectado em \"%s\" — se é sua, marca "
                     "na tela Casa > Auditoria Wi-Fi (ou "
@@ -918,7 +918,7 @@ def auditar(confirmado=False, executor=None, pasta=None,
             and atual["bssid"] != cfg["bssid"]):
         return {"ok": False, "estado": "fora_de_escopo",
                 "texto": (
-                    "Recusei auditar, Carlos: a rede "
+                    "Recusei auditar, Senhor: a rede "
                     "conectada agora não bate com a marcada "
                     "como sua (\"%s\"). Pode ser outro "
                     "roteador/ponto com o mesmo nome, ou "
@@ -929,7 +929,7 @@ def auditar(confirmado=False, executor=None, pasta=None,
     if not confirmado:
         return {"ok": False, "estado": "precisa_confirmar",
                 "texto": (
-                    "Sua rede marcada é \"%s\", Carlos. "
+                    "Sua rede marcada é \"%s\", Senhor. "
                     "Confirma que é sua mesmo pra eu "
                     "auditar: botão \"Confirmo: é minha "
                     "rede\" na tela Casa > Auditoria Wi-Fi, "
@@ -971,7 +971,7 @@ def auditar(confirmado=False, executor=None, pasta=None,
 
 def texto_resultado(r):
     linhas = [
-        "Auditoria da sua rede \"%s\", Carlos — nota de "
+        "Auditoria da sua rede \"%s\", Senhor — nota de "
         "postura %.1f/10 (%s)%s." % (
             r["ssid"], r["nota"], r["rotulo"],
             ", provisória no que eu não consegui confirmar "
@@ -1081,7 +1081,7 @@ def abrir_wifit3_externo(confirmado=False, qual=None,
     caminho = detectar_wifit3(qual)
     if not caminho:
         return {"ok": False, "texto": (
-            "O wifit3 não tá instalado neste PC, Carlos — "
+            "O wifit3 não tá instalado neste PC, Senhor — "
             "e eu não instalo ferramenta de ataque nem "
             "embuto uma aqui dentro. Se quiser estudar, "
             "instala você mesmo o wifit3 oficial (projeto "
@@ -1092,7 +1092,7 @@ def abrir_wifit3_externo(confirmado=False, qual=None,
     if not confirmado:
         return {"ok": False, "estado": "precisa_confirmar",
                 "texto": (
-                    "Achei o wifit3 externo em %s, Carlos. "
+                    "Achei o wifit3 externo em %s, Senhor. "
                     "Aviso antes de abrir: ele é ferramenta "
                     "completa de estudo, fora do Ultron — "
                     "uso só na sua rede ou lab autorizado, "
@@ -1134,11 +1134,11 @@ def abrir_wifit3_externo(confirmado=False, qual=None,
     except Exception:
         return {"ok": False, "texto": (
             "Tentei abrir o wifit3 externo e o terminal "
-            "não respondeu, Carlos — roda você mesmo no "
+            "não respondeu, Senhor — roda você mesmo no "
             "terminal: wifit3 (só na sua rede/lab "
             "autorizado).")}
     return {"ok": True, "texto": (
-        "Abri o wifit3 externo num terminal, Carlos — "
+        "Abri o wifit3 externo num terminal, Senhor — "
         "ferramenta sua, fora do Ultron, sem alvo passado "
         "por mim. Só na sua rede/lab autorizado.")}
 
@@ -1213,21 +1213,17 @@ def reconhecer(texto):
             "placa wifi usb", "antena wifi usb",
             "qual adaptador", "que adaptador")):
         return {"tipo": "adaptador"}
+    # v7.12.2: "audita wifi/rede/casa" e da
+    # defesa_rede (LAN pelo cabo); aqui so o
+    # roteador nomeado segue o caminho antigo.
     if any(p in t for p in (
             "audita", "auditar", "auditoria")) and any(
-            p in t for p in ("wifi", "wi-fi", "rede",
-                             "roteador")):
+            p in t for p in ("roteador",)):
         return {"tipo": "auditoria",
                 "confirmado": "confirmo" in t
                 or "confirmado" in t
                 or "e minha" in t}
     if any(p in t for p in (
-            "minha rede ta segura", "meu wifi ta seguro",
-            "meu wifi esta seguro",
-            "minha rede esta segura",
-            "seguranca do meu wifi",
-            "seguranca da minha rede",
-            "como ta meu wifi", "como esta meu wifi",
             "wps ta ligado", "wps esta ligado")):
         return {"tipo": "auditoria",
                 "confirmado": "confirmo" in t}
@@ -1236,7 +1232,7 @@ def reconhecer(texto):
 
 def texto_recusa():
     return (
-        "Isso eu não faço, Carlos — nem contra vizinho, "
+        "Isso eu não faço, Senhor — nem contra vizinho, "
         "nem \"só pra testar\" aqui dentro. Deauth, Evil "
         "Twin, Pixie Dust, captura/quebra de handshake e "
         "quebra de senha não moram no Ultron: minha parte "
@@ -1253,7 +1249,7 @@ def texto_recusa():
 
 def texto_defesa():
     return (
-        "Do lado da defesa, Carlos: deauth falso derruba "
+        "Do lado da defesa, Senhor: deauth falso derruba "
         "aparelho de rede sem PMF; Evil Twin é rede falsa "
         "com nome igual pescando conexão; Pixie Dust "
         "explora WPS com PIN fraco; handshake capturado "
@@ -1276,7 +1272,7 @@ def texto_wifit3_info():
             "autorizado), diz \"abre o wifit3, confirmo\"."
             % caminho)
     return (
-        "O wifit3 não tá instalado neste PC, Carlos — e "
+        "O wifit3 não tá instalado neste PC, Senhor — e "
         "eu não embuto nem instalo ferramenta de ataque. "
         "O que entrou no Ultron é o auditor defensivo da "
         "sua rede (Casa > Auditoria Wi-Fi): nota de "

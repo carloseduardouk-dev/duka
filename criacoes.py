@@ -14,9 +14,7 @@ PASTA_CRIACOES = "Ultron-criacoes"
 MAX_BYTES = 200_000
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def pasta_criacoes(home=None):
@@ -146,7 +144,7 @@ def texto_pronto(tipo, pedido, caminho):
         acao = "abro ela no navegador"
     else:
         acao = "executo ele aqui"
-    return ("Pronto, Carlos: criei %s em ~/Ultron-criacoes/"
+    return ("Pronto, Senhor: criei %s em ~/Ultron-criacoes/"
             "%s. Nao abri nem executei nada ainda — codigo "
             "gerado so roda com seu sim. Quer que eu %s "
             "agora? Responde 'sim' que eu faço, ou 'nao' que "

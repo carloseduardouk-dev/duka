@@ -1,4 +1,11 @@
-# vigia_queda.py — Ultron v7.3.2 (base v7.1.7)
+# vigia_queda.py — Ultron v7.10.8 (base v7.10.7)
+# v7.10.8: 'Desligar' de verdade (botao/comando
+# do Senhor): marcador 'desligado' + codigo 75,
+# vigia NAO revive na hora. Marcador e estado
+# local fora do zip (vigia_saida_estado.json);
+# proximo login/autostart ou abertura manual
+# limpa o marcador e abre normal, como o
+# 'dormindo'. Desliga so o Ultron, nunca o PC.
 # v7.3.2 (defeito: PC reiniciou e o Ultron nao acordou):
 # a saida/erro da janela agora vai pra ultron-janela.log
 # (antes sumia no autostart — nao havia onde olhar);
@@ -79,6 +86,7 @@ ENV_MOTIVO = "ULTRON_VIGIA_MOTIVO"
 # ressuscitam por este vigia (v7.1.7).
 CODIGO_DORMIR = 73
 CODIGO_REINICIAR = 74
+CODIGO_DESLIGAR = 75
 ARQ_MARCADOR_SAIDA = "vigia_saida_estado.json"
 ESPERA_FECHAMENTO_S = 2   # fechou, volta em segundos
 ENV_SEM_VIGIA = "ULTRON_SEM_VIGIA"
@@ -134,6 +142,8 @@ def classificar_saida(codigo):
         return "dormindo"
     if codigo == CODIGO_REINICIAR:
         return "reiniciando"
+    if codigo == CODIGO_DESLIGAR:
+        return "desligado"
     if codigo == 0:
         return "fechamento"
     if codigo < 0 and (-codigo) in _SINAIS_PEDIDOS:
@@ -155,7 +165,8 @@ def eh_queda(codigo):
 # e a abertura manual limpa o que sobrou.
 
 def gravar_marcador_saida(tipo, pasta=None, agora=None):
-    if tipo not in ("dormindo", "reiniciando"):
+    if tipo not in ("dormindo", "reiniciando",
+                    "desligado"):
         return False
     pasta = pasta or pasta_ultron()
     dados = {
@@ -202,7 +213,8 @@ def ler_e_limpar_marcador_saida(pasta=None, desde=None):
     if not isinstance(dados, dict):
         return None
     tipo = dados.get("tipo")
-    if tipo not in ("dormindo", "reiniciando"):
+    if tipo not in ("dormindo", "reiniciando",
+                    "desligado"):
         return None
     if desde is not None:
         try:
@@ -364,7 +376,8 @@ class _Vigia(object):
                  agora=None, max_tentativas=MAX_TENTATIVAS,
                  esperas=ESPERAS_S, estavel_s=ESTAVEL_S,
                  notificar=None, agora_parede=None,
-                 espera_fechamento=ESPERA_FECHAMENTO_S):
+                 espera_fechamento=ESPERA_FECHAMENTO_S,
+                 dono_vivo=None):
         self.comando = list(comando)
         self.pasta = pasta
         self.env_base = dict(
@@ -380,11 +393,14 @@ class _Vigia(object):
         self.espera_fechamento = float(espera_fechamento)
         self.filho = None
         self.parar_pedido = False
+        # v7.12.7: vigia nunca ressuscita duplicado.
+        self.dono_vivo = dono_vivo
 
     def _ambiente_filha(self, tentativa, codigo,
                         motivo=""):
         env = dict(self.env_base)
         env[ENV_FILHO] = "1"
+        env["ULTRON_VIGIA_PAI_PID"] = str(os.getpid())
         env[ENV_TENTATIVA] = str(int(tentativa))
         env[ENV_CODIGO] = "" if codigo is None \
             else str(int(codigo))
@@ -429,6 +445,27 @@ class _Vigia(object):
         ultimo_motivo = ""
         ultima_conta = 0
         while True:
+            # v7.12.7: ja tem Ultron dono vivo (outro
+            # vigia/autostart/manual)? Este vigia sai
+            # sem lancar filha concorrente. Registro
+            # velho nao segura: o ping falha e limpa.
+            _dono = self.dono_vivo
+            if _dono is None:
+                try:
+                    import instancia_unica as _iu_vigia
+                    _dono = _iu_vigia.existente_vivo
+                except Exception:
+                    _dono = lambda: False
+            try:
+                if _dono():
+                    _registrar_log(
+                        self.pasta,
+                        "ja tem Ultron de pe; vigia "
+                        "duplicado sai sem lancar "
+                        "outra copia")
+                    return 0
+            except Exception:
+                pass
             inicio = self.agora()
             inicio_parede = self.agora_parede()
             log_janela = _abrir_log_janela(self.pasta)
@@ -480,7 +517,8 @@ class _Vigia(object):
             marcador = ler_e_limpar_marcador_saida(
                 self.pasta, desde=inicio_parede)
             motivo = marcador or classificar_saida(codigo)
-            if motivo in ("dormindo", "reiniciando"):
+            if motivo in ("dormindo", "reiniciando",
+                      "desligado"):
                 _registrar_log(
                     self.pasta,
                     "saida %s (codigo %s); nao reabro"

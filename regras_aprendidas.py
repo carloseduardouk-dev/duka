@@ -67,9 +67,7 @@ _SEGREDO_RE = re.compile(
     r"credencial)\b", re.IGNORECASE)
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def caminho_regras(pasta_dados=None):
@@ -581,7 +579,7 @@ def processar_instrucoes_vida(texto, pasta_dados=None):
     if not novas and not ja_tinha:
         return None
     if novas:
-        linhas = ["Entendido e guardado, Carlos. Fica assim "
+        linhas = ["Entendido e guardado, Senhor. Fica assim "
                   "daqui pra frente:"]
         linhas += ["• %s;" % resumo for resumo in novas]
         if ja_tinha:
@@ -591,7 +589,7 @@ def processar_instrucoes_vida(texto, pasta_dados=None):
                       "obedeço sem o senhor precisar repetir.")
         return "\n".join(linhas)
     return ("Isso já estava guardado nas minhas regras, "
-            "Carlos, e segue valendo: %s. Não dupliquei nada."
+            "Senhor, e segue valendo: %s. Não dupliquei nada."
             % "; ".join(ja_tinha))
 
 
@@ -651,19 +649,19 @@ def processar_correcao(texto, pasta_dados=None):
     if not regra:
         return None
     if not regra_segura(regra):
-        return ("Isso eu não guardo, Carlos: regra com "
+        return ("Isso eu não guardo, Senhor: regra com "
                 "documento ou segredo não entra nas minhas "
                 "regras nem na memória.")
     guardada, regra, ja_existia = adicionar_regra(
         regra, pasta_dados=pasta_dados)
     if ja_existia:
-        return ("Essa eu já tinha aprendido, Carlos: \"%s\" "
+        return ("Essa eu já tinha aprendido, Senhor: \"%s\" "
                 "Segue valendo." % regra)
     if not guardada:
-        return ("Anotei a intenção, Carlos, mas não guardei "
+        return ("Anotei a intenção, Senhor, mas não guardei "
                 "como regra — regra com documento ou segredo "
                 "eu não registro.")
-    return ("Aprendido, Carlos. Guardei nas minhas regras: "
+    return ("Aprendido, Senhor. Guardei nas minhas regras: "
             "\"%s\" Não repito o erro." % regra)
 
 
@@ -699,8 +697,8 @@ def processar_comando_regras(texto, pasta_dados=None):
         apagada = remover_regra(m.group(1),
                                 pasta_dados=pasta_dados)
         if apagada:
-            return "Regra apagada, Carlos: \"%s\"" % apagada
-        return ("Não achei essa regra, Carlos. Fala 'mostra "
+            return "Regra apagada, Senhor: \"%s\"" % apagada
+        return ("Não achei essa regra, Senhor. Fala 'mostra "
                 "suas regras aprendidas' que eu listo.")
     if eh_pedido_regras(texto) and re.search(
             r"\b(mostra|mostrar|lista|listar|quais|ve|ver)\b", t):

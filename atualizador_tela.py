@@ -384,7 +384,7 @@ class AreaAtualizarUltron(QWidget):
         except Exception as exc:
             self._atualizando = False
             self._atualizar_area_atualizar(
-                "Não voltei, Carlos: %s" % exc)
+                "Não voltei, Senhor: %s" % exc)
             return None
         self._atualizando = False
         self._atualizar_area_atualizar(
@@ -464,7 +464,7 @@ class AreaAtualizarUltron(QWidget):
         if acao == "avisar":
             versao = resultado.get("versao") or "nova"
             texto = ("Chegou o Ultron %s pelo correio, "
-                     "Carlos! A atualização automática "
+                     "Senhor! A atualização automática "
                      "pelo correio tá desligada, então "
                      "não instalei nada. Pra instalar: "
                      "arrasta o zip aqui na tela Ultron, "

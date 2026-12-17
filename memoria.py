@@ -230,14 +230,14 @@ def _hoje():
     return date.today().isoformat()
 
 
-def saudacao_por_horario(agora=None, nome="Carlos"):
-    if nome == "Carlos":
+def saudacao_por_horario(agora=None, nome="Senhor"):
+    if nome in ("Carlos", "Senhor"):
         try:
             import identidade as _identidade
             nome = _identidade.nome_para_chamar()
         except Exception:
             pass
-    # "Bom dia/Boa tarde/Boa noite, Carlos!" conforme a hora.
+    # "Bom dia/Boa tarde/Boa noite, Senhor!" conforme a hora.
     # 05h-12h: dia; 12h-18h: tarde; resto: noite.
     agora = agora or datetime.now()
     hora = agora.hour
@@ -265,7 +265,7 @@ def formatar_com_tratamento(texto, tratamento=None):
     # texto ja tem "senhor", devolve o texto como esta. Idempotente:
     # pode ser aplicado duas vezes sem duplicar o tratamento.
     # v7.4.2: tratamento pedido manda no vocativo
-    # ("..., Carlos." -> "..., Senhor."); mencao de
+    # ("..., Senhor." -> "..., Senhor."); mencao de
     # verdade fica. Sem tratamento, informal intacto.
     try:
         import identidade as _identidade
@@ -1034,7 +1034,7 @@ def garantir_carlos(dados):
     lem["importancia"] = 10
     lem["dono"] = True
     if not lem.get("detalhe") or lem["detalhe"] == "Carlos":
-        lem["detalhe"] = "Você, Carlos."
+        lem["detalhe"] = "Você, Senhor."
     return lem
 
 
@@ -2122,7 +2122,7 @@ def juntar_entidades(nome_a, nome_b, dados=None, salvar=True):
                 if lem is None]
     if faltando:
         return {"ok": False, "faltando": faltando,
-                "resposta": "Não achei %s na memória, Carlos — "
+                "resposta": "Não achei %s na memória, Senhor — "
                 "confere o nome no grafo da tela Memória que eu "
                 "junto na hora." % " nem ".join(
                     "'%s'" % f for f in faltando)}
@@ -2137,12 +2137,12 @@ def juntar_entidades(nome_a, nome_b, dados=None, salvar=True):
                 "Carlos — tá ligado em tudo.")
         elif resultado.get("ja_juntos"):
             resultado["resposta"] = (
-                "Já tá ligado, Carlos: %s já tem caminho até "
+                "Já tá ligado, Senhor: %s já tem caminho até "
                 "o Núcleo Ultron — ninguém tá solto no grafo."
                 % outro.get("titulo", ""))
         else:
             resultado["resposta"] = (
-                "Liguei, Carlos: %s agora tem ligação direta "
+                "Liguei, Senhor: %s agora tem ligação direta "
                 "com o Núcleo Ultron (não fundi ninguém no centro — "
                 "o nó continua existindo). O grafo já "
                 "atualizou." % outro.get("titulo", ""))
@@ -2151,14 +2151,14 @@ def juntar_entidades(nome_a, nome_b, dados=None, salvar=True):
         return {"ok": True, "ja_juntos": True,
                 "principal_id": a["id"],
                 "principal": a.get("titulo", ""),
-                "resposta": "Já tá junto, Carlos: '%s' e '%s' "
+                "resposta": "Já tá junto, Senhor: '%s' e '%s' "
                 "são o mesmo nó (%s) — não tem duplicado pra "
                 "juntar." % (nome_a, nome_b, a.get("titulo", ""))}
     resultado = mesclar_entidades(dados, a["id"], b["id"])
     if resultado and resultado.get("dono_nao_junta"):
         return {"ok": False, "dono_nao_junta": True,
                 "principal_id": resultado.get("principal_id"),
-                "resposta": "Não junto você com %s, Carlos — "
+                "resposta": "Não junto você com %s, Senhor — "
                 "vocês são pessoas diferentes e o seu nome "
                 "tá fixo no núcleo. Pra ligar os nós, fala "
                 "'liga %s no núcleo' ou usa o Ligar com no "
@@ -2166,7 +2166,7 @@ def juntar_entidades(nome_a, nome_b, dados=None, salvar=True):
                              resultado.get("removida", ""))}
     if not resultado or not resultado.get("ok"):
         return {"ok": False,
-                "resposta": "Não consegui juntar agora, Carlos — "
+                "resposta": "Não consegui juntar agora, Senhor — "
                 "tenta pelo botão 'Juntar com outro nó' no "
                 "editor do nó, na tela Memória."}
     if salvar:
@@ -2179,7 +2179,7 @@ def juntar_entidades(nome_a, nome_b, dados=None, salvar=True):
     if relacoes:
         detalhe += " Relação: %s." % "; ".join(relacoes[:2])
     resultado["resposta"] = (
-        "Juntei, Carlos: '%s' e '%s' viraram um nó só — %s "
+        "Juntei, Senhor: '%s' e '%s' viraram um nó só — %s "
         "('%s' virou apelido dela, nada se perdeu).%s "
         "O grafo já atualizou."
         % (nome_a, nome_b, resultado["principal"],
@@ -2288,17 +2288,17 @@ def apagar_lembranca_memoria(nome, dados=None, salvar=True):
                 if parecidos else
                 " Confere o nome no grafo.")
         return {"ok": False, "parecidos": parecidos,
-                "resposta": "Não achei '%s' na memória, Carlos — "
+                "resposta": "Não achei '%s' na memória, Senhor — "
                 "nada foi apagado.%s" % (nome, dica)}
     if eh_entidade_nucleo(lem):
         return {"ok": False,
-                "resposta": "Esse eu não apago, Carlos: o "
+                "resposta": "Esse eu não apago, Senhor: o "
                 "Núcleo Ultron é o centro da memória — é nele "
                 "que todo mundo tá ligado."}
     if normalizar_texto(lem.get("titulo", "")) == "carlos" \
             or lem.get("fixada"):
         return {"ok": False,
-                "resposta": "Esse eu não apago, Carlos: '%s' é "
+                "resposta": "Esse eu não apago, Senhor: '%s' é "
                 "nó principal da memória." % lem.get("titulo", "")}
     titulo = lem.get("titulo", "")
     nomes_apagado = {normalizar_texto(n) for n in
@@ -2341,7 +2341,7 @@ def apagar_lembranca_memoria(nome, dados=None, salvar=True):
     return {"ok": True, "principal_id": None,
             "apagado_id": lem.get("id"), "apagado": titulo,
             "relacoes_limpas": relacoes_limpas,
-            "resposta": "Apaguei da memória, Carlos: '%s' saiu "
+            "resposta": "Apaguei da memória, Senhor: '%s' saiu "
             "do grafo (fica arquivado no arquivo, não some de "
             "vez).%s O grafo já atualizou." % (titulo, extra)}
 
@@ -2428,7 +2428,7 @@ def processar_pedido_memoria(texto, dados=None, salvar=True):
         return {"ok": True, "regra_guardar_memoria": True,
                 "principal_id": None,
                 "resposta": resposta or (
-                    "Entendido e guardado, Carlos: tudo que "
+                    "Entendido e guardado, Senhor: tudo que "
                     "eu aprender vai pra minha memória, pra "
                     "não esquecer de nada. Está nas minhas "
                     "regras aprendidas — obedeço sem o "
@@ -2462,7 +2462,7 @@ def processar_pedido_memoria(texto, dados=None, salvar=True):
         else:
             _quem = "nada da memória"
         return {"ok": True, "principal_id": None,
-                "resposta": "Pode deixar, Carlos: não apago "
+                "resposta": "Pode deixar, Senhor: não apago "
                 "%s — fica guardado na minha memória."
                 % _quem}
 
@@ -2479,7 +2479,7 @@ def processar_pedido_memoria(texto, dados=None, salvar=True):
                 if salvar:
                     salvar_memoria(dados)
                 resultado["resposta"] = (
-                    "Liguei, Carlos: %s tem ligação direta com o "
+                    "Liguei, Senhor: %s tem ligação direta com o "
                     "Núcleo Ultron. O grafo já atualizou."
                     % a.get("titulo", ""))
                 return resultado
@@ -2489,7 +2489,7 @@ def processar_pedido_memoria(texto, dados=None, salvar=True):
                 if salvar:
                     salvar_memoria(dados)
                 resultado["resposta"] = (
-                    "Liguei, Carlos: %s tem ligação direta com o "
+                    "Liguei, Senhor: %s tem ligação direta com o "
                     "Núcleo Ultron. O grafo já atualizou."
                     % b.get("titulo", ""))
                 return resultado
@@ -2501,7 +2501,7 @@ def processar_pedido_memoria(texto, dados=None, salvar=True):
                 salvar_memoria(dados)
             return {"ok": rel is not None,
                     "principal_id": a["id"],
-                    "resposta": "Liguei, Carlos: %s — ligado a "
+                    "resposta": "Liguei, Senhor: %s — ligado a "
                     "→ %s. O grafo já atualizou."
                     % (a.get("titulo", ""),
                        b.get("titulo", ""))}
@@ -2534,7 +2534,7 @@ def processar_pedido_memoria(texto, dados=None, salvar=True):
             if len(citados) >= 2:
                 return {"ok": True, "ja_juntos": True,
                         "principal_id": lem["id"],
-                        "resposta": "Já tá junto, Carlos: é um "
+                        "resposta": "Já tá junto, Senhor: é um "
                         "nó só, %s%s. O grafo já tá atualizado."
                         % (lem.get("titulo", ""),
                            " (nota: %s)" % lem["nota"]
@@ -2570,7 +2570,7 @@ def processar_pedido_memoria(texto, dados=None, salvar=True):
                     if tem:
                         return {"ok": True, "ja_juntos": True,
                                 "principal_id": outro["id"],
-                                "resposta": "Já tá junto, Carlos: "
+                                "resposta": "Já tá junto, Senhor: "
                                 "não tem nó '%s' separado — %s já "
                                 "é %s na memória, num nó só."
                                 % (generico_nome,
@@ -2580,7 +2580,7 @@ def processar_pedido_memoria(texto, dados=None, salvar=True):
                                     dados=dados, salvar=salvar)
         if contexto or separados:
             return {"ok": False,
-                    "resposta": "Quero juntar, Carlos, mas não "
+                    "resposta": "Quero juntar, Senhor, mas não "
                     "peguei os dois nomes — fala tipo: 'junte "
                     "Filha e Yasmin na memória' que eu junto na "
                     "hora."}
@@ -2648,7 +2648,7 @@ def processar_pedido_memoria(texto, dados=None, salvar=True):
                 return apagar_lembranca_memoria(
                     nome, dados=dados, salvar=salvar)
             return {"ok": False,
-                    "resposta": "Apago sim, Carlos — mas qual nó? "
+                    "resposta": "Apago sim, Senhor — mas qual nó? "
                     "Fala tipo: 'apaga o nó Filha da memória'."}
 
     # --- renomear / corrigir nome ----------------------------------
@@ -2671,7 +2671,7 @@ def processar_pedido_memoria(texto, dados=None, salvar=True):
         if eh_entidade_nucleo(lem):
             return {"ok": False, "principal_id": lem["id"],
                     "resposta": "O Núcleo Ultron não muda de "
-                    "nome, Carlos — é o centro da memória e "
+                    "nome, Senhor — é o centro da memória e "
                     "'núcleo'/'ultron' precisam achar ele."}
         if eh_nome_nucleo(novo):
             return {"ok": False, "principal_id": lem["id"],
@@ -2693,7 +2693,7 @@ def processar_pedido_memoria(texto, dados=None, salvar=True):
         if salvar:
             salvar_memoria(dados)
         return {"ok": True, "principal_id": lem["id"],
-                "resposta": "Corrigi na memória, Carlos: '%s' "
+                "resposta": "Corrigi na memória, Senhor: '%s' "
                 "agora é '%s'. O grafo já atualizou."
                 % (antigo, novo)}
 
@@ -2730,11 +2730,11 @@ def processar_pedido_memoria(texto, dados=None, salvar=True):
                                             "genericas_pendentes"]),
                               relatorio["genericas_pendentes"][0]))
         if partes:
-            resposta = ("Arrumei a memória, Carlos: %s. "
+            resposta = ("Arrumei a memória, Senhor: %s. "
                         "O grafo já atualizou."
                         % "; ".join(partes))
         else:
-            resposta = ("Conferi a memória, Carlos: já tá "
+            resposta = ("Conferi a memória, Senhor: já tá "
                         "organizada e todo mundo ligado ao "
                         "Núcleo Ultron — nenhum nó duplicado "
                         "nem solto pra juntar.")
@@ -2810,11 +2810,11 @@ def aprender_da_conversa(texto, dados=None, salvar=True):
                     " Juntei o nó solto '%s' nela também — "
                     "agora é um nó só." % generico["titulo"])
         if efeito == "reforcada" and not criada:
-            resposta = ("Já sabia, Carlos: %s é %s — reforcei na "
+            resposta = ("Já sabia, Senhor: %s é %s — reforcei na "
                         "memória (não dupliquei).%s"
                         % (nome, nota, juntou_generico))
         else:
-            resposta = ("Guardei na memória, Carlos: %s é %s "
+            resposta = ("Guardei na memória, Senhor: %s é %s "
                         "(%s — %s → Carlos).%s Dá pra editar "
                         "clicando no nó na tela Memória."
                         % (nome, nota, nome, rotulo,
@@ -2884,7 +2884,7 @@ def aprender_da_conversa(texto, dados=None, salvar=True):
                         origem="conversa", evidencia=evidencia,
                         tipo_para="pessoa")
                     resultado = {
-                        "resposta": "Guardei na memória, Carlos: "
+                        "resposta": "Guardei na memória, Senhor: "
                         "%s — %s → %s.%s" % (
                             nome, rotulo, alvo,
                             " (já tinha, reforcei)"
@@ -2904,7 +2904,7 @@ def aprender_da_conversa(texto, dados=None, salvar=True):
                     tipo_para="lugar")
                 if efeito == "manual_mantida":
                     resposta = ("Você já tinha guardado na mão "
-                                "onde mora, Carlos — mantive o "
+                                "onde mora, Senhor — mantive o "
                                 "seu. Pra trocar, edita o nó na "
                                 "tela Memória.")
                 elif efeito == "reforcada":
@@ -2912,7 +2912,7 @@ def aprender_da_conversa(texto, dados=None, salvar=True):
                                 "Carlos — reforcei na memória."
                                 % lugar)
                 else:
-                    resposta = ("Guardei na memória, Carlos: "
+                    resposta = ("Guardei na memória, Senhor: "
                                 "você mora em %s." % lugar)
                 resultado = {"resposta": resposta,
                              "entidade": lugar,
@@ -2934,14 +2934,14 @@ def aprender_da_conversa(texto, dados=None, salvar=True):
                     tipo_para="fato" if como else "lugar")
                 if efeito == "manual_mantida":
                     resposta = ("Você já tinha guardado na mão "
-                                "onde/como trabalha, Carlos — "
+                                "onde/como trabalha, Senhor — "
                                 "mantive o seu.")
                 elif efeito == "reforcada":
-                    resposta = ("Já sabia, Carlos: você %s %s — "
+                    resposta = ("Já sabia, Senhor: você %s %s — "
                                 "reforcei na memória."
                                 % (rotulo, alvo))
                 else:
-                    resposta = ("Guardei na memória, Carlos: "
+                    resposta = ("Guardei na memória, Senhor: "
                                 "você %s %s." % (rotulo, alvo))
                 resultado = {"resposta": resposta,
                              "entidade": alvo, "relacao": rotulo}
@@ -2958,7 +2958,7 @@ def aprender_da_conversa(texto, dados=None, salvar=True):
                     origem="conversa", evidencia=evidencia,
                     tipo_para="coisa")
                 resultado = {
-                    "resposta": "Guardei na memória, Carlos: "
+                    "resposta": "Guardei na memória, Senhor: "
                     "você gosta de %s.%s" % (
                         alvo, " (já tinha, reforcei)"
                         if efeito == "reforcada" else ""),
@@ -3012,7 +3012,7 @@ def aprender_da_conversa(texto, dados=None, salvar=True):
     if resultado is None and prefixo_fato:
         fato = nucleo.strip(" .!")
         if eh_nome_generico(fato):
-            return {"resposta": "Isso é relação, Carlos, não "
+            return {"resposta": "Isso é relação, Senhor, não "
                     "nome de nó — me diz o nome da pessoa que eu "
                     "guardo direito (tipo: Yasmin é minha filha).",
                     "recusado": True}
@@ -3026,7 +3026,7 @@ def aprender_da_conversa(texto, dados=None, salvar=True):
             if evidencia not in lem["evidencias"]:
                 lem["evidencias"].append(evidencia)
             resultado = {
-                "resposta": "Guardei na memória, Carlos: %s."
+                "resposta": "Guardei na memória, Senhor: %s."
                 % fato[:120],
                 "entidade": lem["titulo"], "relacao": ""}
     if resultado is None:

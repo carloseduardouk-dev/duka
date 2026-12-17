@@ -376,11 +376,11 @@ def esvaziar_lixeira(home=None):
     liberado = max(0, antes - depois)
     return {
         "liberado": liberado,
-        "texto": "Lixeira esvaziada, Carlos: liberei "
+        "texto": "Lixeira esvaziada, Senhor: liberei "
                  "%s de verdade (medi antes e depois)."
                  % formatar_bytes(liberado)
                  if liberado else
-                 "A lixeira já estava vazia, Carlos — "
+                 "A lixeira já estava vazia, Senhor — "
                  "nada pra liberar.",
     }
 
@@ -488,7 +488,7 @@ def _journal_e_apt(runner, apt_dir):
 
 def catalogo_texto():
     return (
-        "O que eu posso otimizar, Carlos — catálogo "
+        "O que eu posso otimizar, Senhor — catálogo "
         "fechado e seguro, aprendido pesquisando "
         "projetos do GitHub (ideias reimplementadas, "
         "código nenhum copiado):\n"
@@ -560,19 +560,19 @@ def otimizar(home=None, pasta=None, tmp_dir="/tmp",
                item["detalhe"]))
     if total >= 1024 * 1024:
         abertura = (
-            "Otimização de verdade, Carlos — medi "
+            "Otimização de verdade, Senhor — medi "
             "antes e depois e liberei %s no total:"
             % formatar_bytes(total))
     elif total > 0:
         abertura = (
-            "Otimizei, Carlos, mas o ganho real foi "
+            "Otimizei, Senhor, mas o ganho real foi "
             "pequeno: %s no total. Não havia muito o "
             "que ganhar sem apagar coisa sua ou usar "
             "sudo — não vou fingir que acelerei o PC:"
             % formatar_bytes(total))
     else:
         abertura = (
-            "Otimizei, Carlos, e o ganho real foi "
+            "Otimizei, Senhor, e o ganho real foi "
             "zero: não havia o que ganhar no catálogo "
             "seguro (o Modo Vivo já limpa cache velho "
             "sozinho). Não vou fingir que acelerei "

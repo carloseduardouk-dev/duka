@@ -1887,7 +1887,8 @@ def interpretar_comando(texto):
 
     # ---- parar ----
     if re.search(r"\b(para|parar|pare|encerra|encerrar|termina|"
-                 r"terminar|finaliza|finalizar)\b.*\b(gravar|"
+                 r"terminar|finaliza|finalizar|desliga|"
+                 r"desligar|desligue)\b.*\b(gravar|"
                  r"gravacao|webcam|camera)\b", t) \
             or t in ("para de gravar", "parar gravacao",
                      "para a gravacao"):

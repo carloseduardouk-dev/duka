@@ -505,7 +505,7 @@ class MotorVigia(object):
                 pass
         hora = melhor_salva["quando"].strftime("%H:%M:%S")
         texto = (
-            "Rosto desconhecido na câmera às %s, Carlos — "
+            "Rosto desconhecido na câmera às %s, Senhor — "
             "guardei %d foto(s) (as mais nítidas), cada uma "
             "com a versão melhorada do rosto ao lado. Melhor "
             "foto: %s (melhorada: %s). Se você conhece, diz "
@@ -679,7 +679,7 @@ class ServicoVigia(object):
             webcam_gravacao.atualizar_config(
                 self.caminho_config, modo_vigia=False)
             return True, (
-                "O Modo Vigia estava ligado antes, Carlos, mas "
+                "O Modo Vigia estava ligado antes, Senhor, mas "
                 "deixei ele desligado como você prefere — ele "
                 "só liga quando você mandar ('liga o modo "
                 "vigia').")

@@ -181,7 +181,7 @@ def trocar_faixa(direcao, esperar=0.6, dormir=None):
     player = _player_ativo()
     if not player:
         return False, ("Nenhum player tocando pra trocar de "
-                       "faixa, Carlos.")
+                       "faixa, Senhor.")
     antes = _identidade_faixa(player)
     comando = "next" if direcao == "proxima" else "previous"
     _rodar(_args(player, comando))
@@ -193,7 +193,7 @@ def trocar_faixa(direcao, esperar=0.6, dormir=None):
         titulo = _rodar(_args(player, "metadata", "title"))
         return True, "%s: %s" % (rotulo, titulo or depois)
     return False, (
-        "%s não trocou, Carlos — essa fonte (%s) não "
+        "%s não trocou, Senhor — essa fonte (%s) não "
         "suporta trocar de faixa por aqui (YouTube no "
         "navegador costuma ser assim). Não fingi que "
         "trocou; troca na própria aba/playlist."
@@ -237,9 +237,20 @@ class TelaMusica(QWidget):
         self._atualizando_volume = False
         self._troca_pronta.connect(self._ao_trocar)
 
+        # v7.12.1: Musica escura como o resto —
+        # nenhum botao branco destoando.
+        self.setStyleSheet(
+            "QPushButton { background-color: #1d1f24;"
+            " color: #f4f4f5; border: 1px solid "
+            "#2e3238; border-radius: 8px; "
+            "padding: 2px 10px; font-size: 12px; }"
+            "QPushButton:hover { background-color: "
+            "#26292f; border-color: #3f454e; }"
+            "QPushButton:disabled { color: #6b7280; "
+            "background-color: #15161a; }")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 10, 16, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(18, 12, 18, 12)
+        layout.setSpacing(10)
         # Paginas Tocando | YouTube (v7.3.3): botoes de
         # 28 px, sem rolagem; YouTube e o mini navegador
         # embutido, motor so acorda ao abrir pagina.
@@ -435,7 +446,7 @@ class TelaMusica(QWidget):
                 caminho = url[len("file://"):]
                 pix = QPixmap(caminho)
             else:
-                req = urllib.request.Request(url, headers={"User-Agent": "Ultron/5.3"})
+                req = urllib.request.Request(url, headers={"User-Agent": "Ultron/7.10.5"})
                 with urllib.request.urlopen(req, timeout=5) as resp:
                     dados = resp.read()
                 if not dados:
@@ -470,7 +481,7 @@ class TelaMusica(QWidget):
                    else "do player"))
             return True
         self.lbl_status.setText(
-            "Não consegui mudar o volume daqui, Carlos — "
+            "Não consegui mudar o volume daqui, Senhor — "
             "nem player nem sistema aceitaram. Não fingi "
             "que mudou.")
         atual = self._volume_atual()
@@ -505,7 +516,7 @@ class TelaMusica(QWidget):
 
     def atualizar_faixa(self):
         if not tem_playerctl():
-            self.lbl_faixa.setText("playerctl não encontrado. Instale com: sudo apt install playerctl — ou use o Spotify abaixo.")
+            self.lbl_faixa.setText("Sem playerctl neste PC, Senhor — por isso não enxergo a faixa. Diz \u2018instala o playerctl\u2019 que eu instalo do repositório oficial com seu sim; ou usa Spotify/YouTube aqui embaixo.")
             self.lbl_artista.setText("")
             self.lbl_status.setText("")
             self._mostrar_inicial(None)

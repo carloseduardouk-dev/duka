@@ -1,4 +1,29 @@
-# mapa_tempo.py — v7.7.6 (base v6.7.14)
+# mapa_tempo.py — Ultron v7.8.5 (base v7.8.4)
+# v7.8.5 (Senhor: mapa da Inicio melhor):
+# SATELITE detalhado e o padrao ao abrir
+# (zoom 13), com RUAS/BAIRROS legiveis por
+# cima (tiles de referencia Esri World
+# Transportation + Boundaries/Places sobre o
+# World Imagery, contraste reforcado sem
+# poluir). Escolha explicita dele (camada/
+# zoom, clique ou comando) persiste em
+# mapa_estado.json fora do zip e e respeitada;
+# estado antigo sem marca migra pro satelite.
+# Zoom +/− 28 px E roda do mouse (debounce,
+# limites 10-16 honestos). Fonte + horario/
+# idade da imagem sempre na tela: foto de
+# arquivo/cache rotulada, NUNCA tempo real
+# fingido (data da foto nao e informada pela
+# fonte e o cartao confessa). Cache local com
+# limite de tamanho/arquivos (poda o mais
+# velho, nunca o atual); tiles so buscam ao
+# abrir/trocar camada/zoom novo/Atualizar —
+# periodico so clima/radar espacado e o
+# governador leve PAUSA busca automatica
+# (olhos/cemera nunca degradam pelo mapa).
+# Falha de fonte confessa curto e mantem a
+# ultima imagem/cache rotulado, sem trocar a
+# camada escolhida nem tela vazia fingindo.
 # v7.7.6: menu esquerdo em dobro encolhe o conteudo;
 # o cartao mapa/tempo acompanha a largura (mapa
 # encolhe/escala, tempo nao corta, zoom reposiciona).
@@ -56,6 +81,8 @@
 import json
 import math
 import os
+import re
+import unicodedata
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -74,11 +101,16 @@ except Exception:
 
 LAT, LON = -22.8526, -43.7753
 CIDADE = "Itaguaí"
-ZOOM_PADRAO = 12
+ZOOM_PADRAO = 13
 ZOOM_MIN, ZOOM_MAX = 10, 16
 PASTA = os.path.dirname(os.path.abspath(__file__))
 ARQ_MAPA = os.path.join(PASTA, "mapa_itaguai.png")
 ARQ_CLIMA = os.path.join(PASTA, "clima_cache.json")
+ARQ_ESTADO_MAPA = "mapa_estado.json"
+# Cache local leve (v7.8.5): teto de tamanho e
+# de arquivos; poda o mais velho, nunca o atual.
+CACHE_MAPA_LIMITE_BYTES = 12 * 1024 * 1024
+CACHE_MAPA_LIMITE_ARQUIVOS = 14
 LARGURA_MAPA, ALTURA_MAPA = 360, 180
 # Faixa vertical recortada do mosaico 512x512 (v6.1 usava 180 px).
 ALTURA_FAIXA = 180
@@ -89,6 +121,17 @@ MODOS_MAPA = {
     "satelite": ("https://server.arcgisonline.com/ArcGIS/rest/services/"
                  "World_Imagery/MapServer/tile/{z}/{y}/{x}"),
 }
+# Rotulos sobre o satelite (v7.8.5): referencia
+# oficial Esri feita pra ficar sobre o World
+# Imagery — ruas (transporte) + bairros/lugares
+# (limites/places), texto claro com halo.
+ROTULOS_SATELITE = (
+    "https://server.arcgisonline.com/ArcGIS/rest/services/"
+    "Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+    "https://server.arcgisonline.com/ArcGIS/rest/services/"
+    "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+)
+CAMADAS_MAPA = ("mapa", "satelite", "radar", "vento")
 
 _CODIGOS_TEMPO = {
     0: "Céu limpo", 1: "Quase limpo", 2: "Parcialmente nublado",
@@ -105,8 +148,9 @@ _CODIGOS_TEMPO = {
 _DIAS_PT = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 
 TEXTO_AVISO_SATELITE = (
-    "Satélite: foto recente, não é vídeo ao vivo. "
-    "O que é ao vivo é o clima.")
+    "Satélite Esri + ruas Esri: foto de arquivo, "
+    "não é ao vivo. Data da foto não informada "
+    "pela fonte.")
 TEXTO_AVISO_RADAR = (
     "Radar de chuva (RainViewer): quadro novo a cada ~10 min, "
     "não é vídeo ao vivo.")
@@ -118,8 +162,292 @@ RADAR_ZOOM_MAX = 7
 RADAR_QUADROS = 8
 
 
+# ----- estado/fonte/cache/comando (v7.8.5, puros) -----
+def limitar_zoom(zoom):
+    try:
+        zoom = int(zoom)
+    except Exception:
+        return ZOOM_PADRAO
+    return max(ZOOM_MIN, min(ZOOM_MAX, zoom))
+
+
+def _caminho_estado_mapa(pasta=None):
+    return os.path.join(pasta or PASTA,
+                        ARQ_ESTADO_MAPA)
+
+
+def carregar_estado_mapa(pasta=None):
+    """Escolha do mapa, fora do zip.
+
+    Sem arquivo/marca explicita (estado antigo):
+    migra pro SATELITE detalhado (zoom padrao),
+    sem gravar nada — abrir nao vira escolha
+    explicita. Com marca, respeita camada/zoom
+    dele (valores tortos caem no padrao)."""
+    dados = {}
+    try:
+        with open(_caminho_estado_mapa(pasta),
+                  encoding="utf-8") as f:
+            lido = json.load(f)
+        if isinstance(lido, dict):
+            dados = lido
+    except Exception:
+        dados = {}
+    camada_explicita = dados.get(
+        "camada_explicita") is True
+    zoom_explicito = dados.get(
+        "zoom_explicito") is True
+    modo = dados.get("modo")
+    camada = dados.get("camada")
+    if not camada_explicita \
+            or modo not in ("mapa", "satelite") \
+            or camada not in ("nenhuma", "radar",
+                              "vento"):
+        modo, camada = "satelite", "nenhuma"
+        camada_explicita = False
+    zoom = limitar_zoom(dados.get("zoom")) \
+        if zoom_explicito else ZOOM_PADRAO
+    return {"modo": modo, "camada": camada,
+            "zoom": zoom,
+            "camada_explicita": camada_explicita,
+            "zoom_explicito": zoom_explicito}
+
+
+def salvar_estado_mapa(modo, camada, zoom,
+                       pasta=None,
+                       camada_explicita=None,
+                       zoom_explicito=None):
+    """Grava a escolha dele (clique/comando/zoom),
+    preservando a marca que nao foi mexida.
+    Atomico; falha devolve False sem quebrar."""
+    atual = carregar_estado_mapa(pasta)
+    dados = {
+        "modo": modo if modo in ("mapa", "satelite")
+        else "satelite",
+        "camada": camada if camada in (
+            "nenhuma", "radar", "vento") else "nenhuma",
+        "zoom": limitar_zoom(zoom),
+        "camada_explicita": bool(
+            atual["camada_explicita"]
+            if camada_explicita is None
+            else camada_explicita),
+        "zoom_explicito": bool(
+            atual["zoom_explicito"]
+            if zoom_explicito is None
+            else zoom_explicito),
+    }
+    try:
+        destino = _caminho_estado_mapa(pasta)
+        tmp = destino + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(dados, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, destino)
+        return True
+    except Exception:
+        return False
+
+
+def idade_texto(quando, agora=None):
+    """Idade honesta da imagem: 'agora há pouco',
+    'há 25 min', 'hoje 19:40', '15/12 19:40'."""
+    if not isinstance(quando, datetime):
+        return "sem hora salva"
+    agora = agora or datetime.now()
+    segundos = (agora - quando).total_seconds()
+    if segundos < 120:
+        return "agora há pouco"
+    if segundos < 3600:
+        return "há %d min" % max(1, int(segundos // 60))
+    if quando.date() == agora.date():
+        return "hoje " + quando.strftime("%H:%M")
+    return quando.strftime("%d/%m %H:%M")
+
+
+def texto_fonte_mapa(modo, camada, zoom,
+                     imagem_quando=None,
+                     imagem_origem="cache",
+                     rotulos="ok",
+                     quadro_texto="", agora=None):
+    """Fonte + horario honestos pra tela. Satelite
+    e foto de arquivo: data da foto nao vem da
+    fonte, so a hora em que a imagem foi baixada/
+    salva aqui — nunca 'tempo real'."""
+    idade = idade_texto(imagem_quando, agora=agora)
+    onde = ("baixada " if imagem_origem == "rede"
+            else "cache de ")
+    if modo == "satelite":
+        base = "Satélite Esri World Imagery"
+        if rotulos == "ok":
+            base += " + ruas/bairros Esri Reference"
+        elif rotulos == "parcial":
+            base += " + ruas Esri (rótulos parciais)"
+        elif rotulos == "falhou":
+            base += " (rótulos não vieram)"
+        else:
+            base += " (cache antigo, sem rótulos novos)"
+        texto = ("%s · foto de arquivo, não é ao "
+                 "vivo; data da foto não informada "
+                 "pela fonte · imagem %s%s · zoom %d"
+                 % (base, onde, idade,
+                    limitar_zoom(zoom)))
+    else:
+        texto = ("Mapa OpenStreetMap · imagem %s%s "
+                 "· zoom %d" % (onde, idade,
+                                limitar_zoom(zoom)))
+    if camada in ("radar", "vento"):
+        # Base curta: fonte inteira nao cabe embaixo
+        # do mapa com a camada por cima (visto no
+        # screenshot) — fonte/horario continuam la.
+        if modo == "satelite":
+            rot_curto = {
+                "ok": " + ruas",
+                "parcial": " + ruas parciais",
+                "falhou": " (rótulos não vieram)",
+            }.get(rotulos, " (cache antigo)")
+            base_curta = (
+                "satélite Esri%s (foto de arquivo, "
+                "não ao vivo)" % rot_curto)
+        else:
+            base_curta = "mapa OpenStreetMap"
+        rodape = ("sobre %s · imagem %s%s · zoom %d"
+                  % (base_curta, onde, idade,
+                     limitar_zoom(zoom)))
+        if camada == "radar":
+            return ("%s · %s" % (
+                quadro_texto
+                or "Radar RainViewer (quadro de "
+                   "~10 em 10 min, não é ao vivo)",
+                rodape))
+        return ("Vento Open-Meteo (grade de agora) "
+                "· %s" % rodape)
+    return texto
+
+
+def podar_cache_mapa(pasta=None, manter=None,
+                     limite_bytes=None,
+                     limite_arquivos=None):
+    """Poda mapa_cache_*.png mais velhos ate caber
+    no limite (tamanho E arquivos), nunca o
+    arquivo atual (manter). Devolve removidos."""
+    pasta = pasta or PASTA
+    limite_bytes = CACHE_MAPA_LIMITE_BYTES \
+        if limite_bytes is None else int(limite_bytes)
+    limite_arquivos = CACHE_MAPA_LIMITE_ARQUIVOS \
+        if limite_arquivos is None \
+        else int(limite_arquivos)
+    manter = os.path.abspath(manter) if manter else ""
+    arquivos = []
+    try:
+        nomes = os.listdir(pasta)
+    except Exception:
+        return []
+    for nome in nomes:
+        if not (nome.startswith("mapa_cache_")
+                and nome.endswith(".png")):
+            continue
+        caminho = os.path.join(pasta, nome)
+        try:
+            arquivos.append((os.path.getmtime(caminho),
+                             os.path.getsize(caminho),
+                             caminho))
+        except Exception:
+            continue
+    arquivos.sort()  # mais velho primeiro
+    total = sum(a[1] for a in arquivos)
+    removidos = []
+    for _mtime, tamanho, caminho in arquivos:
+        if total <= limite_bytes \
+                and len(arquivos) - len(removidos) \
+                <= limite_arquivos:
+            break
+        if os.path.abspath(caminho) == manter:
+            continue
+        try:
+            os.remove(caminho)
+            removidos.append(caminho)
+            total -= tamanho
+        except Exception:
+            continue
+    return removidos
+
+
+def _sem_acento_mapa(texto):
+    return "".join(
+        c for c in unicodedata.normalize(
+            "NFKD", str(texto or "").lower())
+        if not unicodedata.combining(c))
+
+
+def reconhecer_comando_mapa(texto):
+    """Camada/zoom do mapa da Inicio, local.
+
+    {'acao':'camada','camada':...} |
+    {'acao':'zoom','passo':+1/-1} | None.
+    Frase curta ancorada no mapa; conversa comum
+    ('o mapa do jogo e bonito', 'vi um satelite
+    ontem') nao vira ordem e negacao nao troca
+    pra camada oposta — so nao faz nada."""
+    t = _sem_acento_mapa(texto).strip(" .!?")
+    t = re.sub(r"\s+", " ", t.replace(",", " ")).strip()
+    for prefixo in ("ultron ", "ei ultron ",
+                    "oi ultron ", "por favor "):
+        if t.startswith(prefixo):
+            t = t[len(prefixo):]
+            break
+    for sufixo in (" ultron", " por favor", " pfv"):
+        if t.endswith(sufixo):
+            t = t[:-len(sufixo)].strip()
+            break
+    if re.match(r"^(nao|nunca)\b", t):
+        return None
+    camadas = {
+        "satelite": "satelite", "sateliti": "satelite",
+        "satelitte": "satelite",
+        "mapa de ruas": "mapa", "ruas": "mapa",
+        "mapa normal": "mapa", "mapa": "mapa",
+        "radar": "radar", "radar de chuva": "radar",
+        "vento": "vento",
+    }
+    m = re.match(
+        r"^(?:poe|coloca|deixa|mostra|mostrar|abre|"
+        r"abrir|muda|mudar|troca|trocar|quero|"
+        r"camada|mapa no|mapa em|mapa de)? ?"
+        r"(?:o |a )?mapa (?:no|em|de|pra|para) "
+        r"(satelite|sateliti|satelitte|ruas|radar|"
+        r"radar de chuva|vento)$", t) or re.match(
+        r"^(?:camada )?(satelite|sateliti|radar|"
+        r"vento) (?:do|no) mapa$", t) or re.match(
+        r"^mapa (satelite|sateliti|radar|vento)$", t)
+    if m:
+        return {"acao": "camada",
+                "camada": camadas[m.group(1)]}
+    if re.match(
+            r"^(?:poe|coloca|deixa|mostra|volta|"
+            r"voltar)(?: o| a)? mapa (?:de|nas) ruas$",
+            t) or t in ("mapa de ruas",):
+        return {"acao": "camada", "camada": "mapa"}
+    if re.match(
+            r"^(?:aproxima|aproximar|aumenta|aumentar) "
+            r"(?:o )?mapa$", t) or re.match(
+            r"^(?:mais|aumenta o|aumentar o) "
+            r"(?:zoom|zum) (?:do|no) mapa$", t) or \
+            t in ("zoom do mapa mais", "zoom mais no mapa"):
+        return {"acao": "zoom", "passo": 1}
+    if re.match(
+            r"^(?:afasta|afastar|diminui|diminuir) "
+            r"(?:o )?mapa$", t) or re.match(
+            r"^(?:menos|diminui o|diminuir o) "
+            r"(?:zoom|zum) (?:do|no) mapa$", t) or \
+            t in ("zoom do mapa menos",
+                  "zoom menos no mapa"):
+        return {"acao": "zoom", "passo": -1}
+    return None
+
+
 def _baixar(url, timeout=6):
-    req = urllib.request.Request(url, headers={"User-Agent": "Ultron/6.2"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Ultron/7.10.5"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
 
@@ -181,24 +509,57 @@ def _buscar_clima():
         return None
 
 
-def _baixar_mapa(modo, zoom):
-    # 2x2 tiles centrados em Itaguai. Devolve
-    # (lista de 4 bytes PNG na ordem, x0, y0, mx, my) ou None.
+def _baixar_tiles(modelo, zoom, x0, y0, timeout=6):
+    tiles = []
+    for ty in (y0, y0 + 1):
+        for tx in (x0, x0 + 1):
+            tiles.append(_baixar(
+                modelo.format(z=zoom, x=tx, y=ty),
+                timeout=timeout))
+    return tiles
+
+
+def _baixar_mapa(modo, zoom, baixador=None):
+    # 2x2 tiles centrados em Itaguai. Satelite ganha
+    # os rotulos Esri Reference (ruas + bairros) por
+    # cima; rotulo que falha NAO derruba o satelite
+    # (estado parcial/falhou confessado na tela).
+    # Devolve (tiles, x0, y0, mx, my, rotulos,
+    # estado_rotulos) ou None. baixador injetavel
+    # pra teste fake sem rede.
+    global _baixar
+    original = _baixar
+    if baixador is not None:
+        _baixar = baixador
     try:
         modelo = MODOS_MAPA.get(modo) or MODOS_MAPA["mapa"]
         xc, yc = _posicao_tile(LAT, LON, zoom)
         # round()-1 centraliza Itaguai no meio dos 2x2 tiles.
         x0, y0 = round(xc) - 1, round(yc) - 1
-        tiles = []
-        for ty in (y0, y0 + 1):
-            for tx in (x0, x0 + 1):
-                tiles.append(_baixar(
-                    modelo.format(z=zoom, x=tx, y=ty), timeout=6))
+        tiles = _baixar_tiles(modelo, zoom, x0, y0)
         mx = (xc - x0) * 256
         my = (yc - y0) * 256
-        return tiles, x0, y0, mx, my
+        rotulos = []
+        estado_rotulos = "ok"
+        if modo == "satelite":
+            falhas = 0
+            for modelo_rotulo in ROTULOS_SATELITE:
+                try:
+                    rotulos.append(_baixar_tiles(
+                        modelo_rotulo, zoom, x0, y0,
+                        timeout=5))
+                except Exception:
+                    falhas += 1
+            if falhas and rotulos:
+                estado_rotulos = "parcial"
+            elif falhas:
+                estado_rotulos = "falhou"
+        return (tiles, x0, y0, mx, my, rotulos,
+                estado_rotulos)
     except Exception:
         return None
+    finally:
+        _baixar = original
 
 
 def _buscar_vento_grade():
@@ -308,8 +669,24 @@ def _baixar_radar(zoom):
         return None
 
 
-def _arq_cache_mapa(modo, zoom):
-    return os.path.join(PASTA, "mapa_cache_%s_%d.png" % (modo, zoom))
+def _arq_cache_mapa(modo, zoom, pasta=None):
+    # Satelite com ruas e arquivo novo (v7.8.5): o
+    # cache antigo sem rotulos so entra como reserva
+    # rotulada, nunca disfarcado de novo.
+    pasta = pasta or PASTA
+    if modo == "satelite":
+        return os.path.join(
+            pasta, "mapa_cache_satelite_%d_ruas.png"
+            % limitar_zoom(zoom))
+    return os.path.join(
+        pasta, "mapa_cache_%s_%d.png"
+        % (modo, limitar_zoom(zoom)))
+
+
+def _arq_cache_legado(modo, zoom, pasta=None):
+    return os.path.join(
+        pasta or PASTA, "mapa_cache_%s_%d.png"
+        % (modo, limitar_zoom(zoom)))
 
 
 def _salvar_clima_cache(clima):
@@ -336,12 +713,17 @@ class _WorkerMapaTempo(QThread):
     pronto = pyqtSignal(dict)
 
     def __init__(self, modo, zoom, camada="nenhuma", geracao=0,
-                 parent=None):
+                 parent=None, buscar_mapa=True,
+                 buscar_clima=True):
         super().__init__(parent)
         self.modo = modo
         self.zoom = zoom
         self.camada = camada
         self.geracao = geracao
+        # Tiles so ao abrir/trocar/zoom/Atualizar
+        # (v7.8.5); periodico busca clima/radar.
+        self.buscar_mapa = bool(buscar_mapa)
+        self.buscar_clima = bool(buscar_clima)
 
     def run(self):
         resultado = {"online": False, "tiles": None, "clima": None,
@@ -349,26 +731,31 @@ class _WorkerMapaTempo(QThread):
                      "camada": self.camada,
                      "geracao": self.geracao,
                      "clima_ok": False, "mapa_ok": False,
+                     "mapa_buscado": self.buscar_mapa,
+                     "clima_buscado": self.buscar_clima,
                      "vento": None, "radar": None,
                      "radar_ok": False}
         try:
-            clima = _buscar_clima()
-            if clima is not None:
-                resultado["online"] = True
-                resultado["clima"] = clima
-                resultado["clima_ok"] = True
-                _salvar_clima_cache(clima)
-            mapa = _baixar_mapa(self.modo, self.zoom)
-            if mapa is not None:
-                resultado["tiles"] = mapa
-                resultado["mapa_ok"] = True
-                resultado["online"] = True
-            # Grade de vento sempre (1 pedido): a camada Vento
-            # abre na hora, sem esperar outra carga.
-            vento = _buscar_vento_grade()
-            if vento is not None:
-                resultado["vento"] = vento
-                resultado["online"] = True
+            if self.buscar_clima:
+                clima = _buscar_clima()
+                if clima is not None:
+                    resultado["online"] = True
+                    resultado["clima"] = clima
+                    resultado["clima_ok"] = True
+                    _salvar_clima_cache(clima)
+            if self.buscar_mapa:
+                mapa = _baixar_mapa(self.modo, self.zoom)
+                if mapa is not None:
+                    resultado["tiles"] = mapa
+                    resultado["mapa_ok"] = True
+                    resultado["online"] = True
+            # Grade de vento junto do clima (1 pedido):
+            # a camada Vento abre na hora.
+            if self.buscar_clima:
+                vento = _buscar_vento_grade()
+                if vento is not None:
+                    resultado["vento"] = vento
+                    resultado["online"] = True
             if self.camada in ("radar", "vento"):
                 radar = _baixar_radar(self.zoom)
                 if radar is not None:
@@ -382,8 +769,15 @@ class _WorkerMapaTempo(QThread):
 
 
 class _RotuloMapa(QLabel):
-    # QLabel do mapa que avisa quando alguem clica nele.
+    # QLabel do mapa: clique (marcador) + roda do
+    # mouse (zoom, v7.8.5). Roda acumula e so emite
+    # passo inteiro; quem aplica limita/debounce.
     clicado = pyqtSignal(int, int)
+    roda_zoom = pyqtSignal(int)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._roda_acumulado = 0
 
     def mousePressEvent(self, evento):
         try:
@@ -391,6 +785,23 @@ class _RotuloMapa(QLabel):
         except Exception:
             pass
         super().mousePressEvent(evento)
+
+    def wheelEvent(self, evento):
+        try:
+            delta = int(evento.angleDelta().y())
+            self._roda_acumulado += delta
+            passo = 0
+            while self._roda_acumulado >= 120:
+                passo += 1
+                self._roda_acumulado -= 120
+            while self._roda_acumulado <= -120:
+                passo -= 1
+                self._roda_acumulado += 120
+            if passo:
+                self.roda_zoom.emit(passo)
+            evento.accept()
+        except Exception:
+            super().wheelEvent(evento)
 
 
 class CartaoMapaTempo(QFrame):
@@ -402,9 +813,27 @@ class CartaoMapaTempo(QFrame):
         self._carregando = False
         self._pendente_forcar = False
         self._geracao = 0
-        self._modo = "mapa"
-        self._camada = "nenhuma"  # nenhuma | radar | vento
-        self._zoom = ZOOM_PADRAO
+        # Padrao v7.8.5: satelite detalhado; escolha
+        # explicita salva dele manda (migracao sem
+        # marca = satelite, sem gravar na abertura).
+        _estado_mapa = carregar_estado_mapa()
+        self._modo = _estado_mapa["modo"]
+        self._camada = _estado_mapa["camada"]
+        self._zoom = _estado_mapa["zoom"]
+        self._camada_explicita = _estado_mapa[
+            "camada_explicita"]
+        self._zoom_explicito = _estado_mapa[
+            "zoom_explicito"]
+        self._imagem_modo = None
+        self._imagem_zoom = None
+        self._imagem_quando = None
+        self._imagem_origem = "cache"
+        self._rotulos_estado = "ok"
+        self._buscou_mapa_sessao = False
+        self._timer_zoom_roda = QTimer(self)
+        self._timer_zoom_roda.setSingleShot(True)
+        self._timer_zoom_roda.timeout.connect(
+            lambda: self.atualizar(forcar=True))
         self._pixmap_base = None
         self._x0 = self._y0 = None
         self._faixa_y = 0
@@ -441,18 +870,25 @@ class CartaoMapaTempo(QFrame):
             "background-color: #0c0d10; color: #a1a1aa; font-size: 14px;"
             " border: 1px solid #27272a; border-radius: 8px;")
         self.lbl_mapa.clicado.connect(self._clique_mapa)
+        self.lbl_mapa.roda_zoom.connect(
+            self._zoom_pela_roda)
+        self.lbl_mapa.setToolTip(
+            "Roda do mouse dá zoom; botões +/− "
+            "também (10 a 16).")
         estilo_btn_mapa = (
             "background-color: rgba(18, 19, 22, 220); color: #f4f4f5;"
             " border: 1px solid #52525b; border-radius: 6px;"
-            " font-size: 12px; font-weight: bold;")
+            " font-size: 12px; font-weight: bold;"
+            " padding: 2px 4px;")
         # Seletor de camada (v6.7.4): Mapa | Satelite | Radar |
         # Vento, botoes pequenos de 28 px no topo do mapa.
         self.btns_camada = {}
         x_btn = 6
         for nome, rotulo, largura in (
-                ("mapa", "Mapa", 48), ("satelite", "Satélite", 64),
-                ("radar", "Radar", 50), ("vento", "Vento", 50)):
+                ("mapa", "Mapa", 56), ("satelite", "Satélite", 74),
+                ("radar", "Radar", 58), ("vento", "Vento", 58)):
             btn = QPushButton(rotulo, area_mapa)
+            btn.setObjectName("mapa-camada-" + nome)
             btn.setCursor(Qt.PointingHandCursor)
             btn.setFixedSize(largura, 28)
             btn.move(x_btn, 6)
@@ -487,14 +923,16 @@ class CartaoMapaTempo(QFrame):
         self.btn_zoom_mais.setFixedSize(28, 28)
         self.btn_zoom_mais.move(LARGURA_MAPA - 34, ALTURA_MAPA - 34)
         self.btn_zoom_mais.setStyleSheet(estilo_btn_mapa)
-        self.btn_zoom_mais.setToolTip("Aproximar (zoom +)")
+        self.btn_zoom_mais.setObjectName("mapa-zoom-mais")
+        self.btn_zoom_mais.setToolTip("Aproximar (zoom +, até 16)")
         self.btn_zoom_mais.clicked.connect(lambda: self._mudar_zoom(1))
         self.btn_zoom_menos = QPushButton("-", area_mapa)
         self.btn_zoom_menos.setCursor(Qt.PointingHandCursor)
         self.btn_zoom_menos.setFixedSize(28, 28)
         self.btn_zoom_menos.move(LARGURA_MAPA - 68, ALTURA_MAPA - 34)
         self.btn_zoom_menos.setStyleSheet(estilo_btn_mapa)
-        self.btn_zoom_menos.setToolTip("Afastar (zoom -)")
+        self.btn_zoom_menos.setObjectName("mapa-zoom-menos")
+        self.btn_zoom_menos.setToolTip("Afastar (zoom −, até 10)")
         self.btn_zoom_menos.clicked.connect(lambda: self._mudar_zoom(-1))
         coluna_mapa.addWidget(area_mapa)
 
@@ -505,10 +943,12 @@ class CartaoMapaTempo(QFrame):
             "color: #d4d4d8; font-size: 12px; border: none;")
         coluna_mapa.addWidget(self.lbl_nota)
 
-        # Aviso de honestidade: satelite nao e tempo real.
+        # Fonte + horario honestos (v7.8.5): de onde
+        # vem e de quando e a imagem, sempre visivel.
         self.lbl_aviso = QLabel(TEXTO_AVISO_SATELITE)
+        self.lbl_aviso.setObjectName("mapa-fonte")
         self.lbl_aviso.setWordWrap(True)
-        self.lbl_aviso.setFixedHeight(28)
+        self.lbl_aviso.setFixedHeight(42)
         self.lbl_aviso.setStyleSheet(
             "color: #71717a; font-size: 11px; border: none;")
         coluna_mapa.addWidget(self.lbl_aviso)
@@ -577,12 +1017,17 @@ class CartaoMapaTempo(QFrame):
                 QSizePolicy.Ignored,
                 QSizePolicy.Preferred)
         layout.addLayout(coluna, stretch=1)
-        self.setFixedHeight(ALTURA_MAPA + 16 + 28 + 8 + 16)
+        self.setFixedHeight(ALTURA_MAPA + 16 + 42 + 8 + 16)
 
         # Notas do Obsidian com coordenadas (se houver vault).
         self._carregar_notas_obsidian()
+        self._atualizar_botoes_mapa()
+        if self._camada == "radar":
+            self.lbl_aviso.setText(TEXTO_AVISO_RADAR)
         # Mostra o ultimo salvo na hora; a rede atualiza depois.
         self._mostrar_cache()
+        self._mostrar_pixmap_atual()
+        self._atualizar_fonte()
         self._worker = None
         QTimer.singleShot(400, lambda: self.atualizar())
         # Timer periodico (v6.7.4): sem ele, o cartao so
@@ -633,6 +1078,30 @@ class CartaoMapaTempo(QFrame):
             self._notas = []
 
     # --- Mapa: botoes / camadas ---
+    def _persistir_escolha(self, camada=None,
+                           zoom=None):
+        if camada is not None:
+            self._camada_explicita = True
+        if zoom is not None:
+            self._zoom_explicito = True
+        salvar_estado_mapa(
+            self._modo, self._camada, self._zoom,
+            camada_explicita=self._camada_explicita,
+            zoom_explicito=self._zoom_explicito)
+
+    def selecionar_camada(self, nome):
+        """Clique ou comando: escolha explicita dele,
+        persiste e busca so essa camada/zoom."""
+        if nome not in CAMADAS_MAPA:
+            return "Camada que eu não tenho, Senhor."
+        self._selecionar_camada(nome)
+        rotulos = {"mapa": "Mapa de ruas",
+                   "satelite": "Satélite com ruas",
+                   "radar": "Radar de chuva",
+                   "vento": "Vento"}
+        return ("%s no mapa da Início, Senhor. "
+                "Zoom %d." % (rotulos[nome], self._zoom))
+
     def _selecionar_camada(self, nome):
         # Mapa/Satelite = base sem camada; Radar/Vento = camada
         # sobre a base atual, combinando com o zoom.
@@ -641,43 +1110,61 @@ class CartaoMapaTempo(QFrame):
             self._camada = "nenhuma"
             self._parar_animacao_radar()
             self._msg_mapa = ""
+            self._persistir_escolha(camada=True)
             self._atualizar_botoes_mapa()
             self._mostrar_cache()
             self._mostrar_pixmap_atual()
+            self._atualizar_fonte()
             self.atualizar(forcar=True)
             return
         self._camada = nome
+        self._persistir_escolha(camada=True)
         self._atualizar_botoes_mapa()
         if nome == "radar":
-            self.lbl_aviso.setText(TEXTO_AVISO_RADAR)
             if self._quadros_radar:
                 self._tocar_radar()
             else:
                 self._definir_status(
                     "Buscando o radar de chuva (RainViewer)…")
         else:
-            self.lbl_aviso.setText(
-                "Vento: setas do Open-Meteo (direção e velocidade "
-                "agora). Nuvens só se a fonte gratuita trouxer.")
             self._parar_animacao_radar()
             self._mostrar_pixmap_atual()
+        self._atualizar_fonte()
         self.atualizar(forcar=True)
 
-    def _mudar_zoom(self, passo):
-        novo = self._zoom + passo
-        if novo < ZOOM_MIN:
-            novo = ZOOM_MIN
-        if novo > ZOOM_MAX:
-            novo = ZOOM_MAX
+    def mudar_zoom(self, passo):
+        """Comando/botao: zoom limitado e persistido,
+        com o limite confessado em frase curta."""
+        antes = self._zoom
+        self._mudar_zoom(passo)
+        if self._zoom == antes:
+            return ("Zoom já está no limite (%d), "
+                    "Senhor." % self._zoom)
+        return "Zoom %d no mapa, Senhor." % self._zoom
+
+    def _zoom_pela_roda(self, passo):
+        # Roda: cache na hora, rede so quando parar
+        # de girar (debounce) — sem loop de busca.
+        antes = self._zoom
+        self._mudar_zoom(passo, buscar=False)
+        if self._zoom != antes:
+            self._timer_zoom_roda.start(350)
+
+    def _mudar_zoom(self, passo, buscar=True):
+        novo = limitar_zoom(self._zoom + int(passo))
         if novo == self._zoom:
+            self._atualizar_botoes_mapa()
             return
         self._zoom = novo
+        self._persistir_escolha(zoom=True)
         self._quadros_radar = []
         self._infra_overlay = None
         self._atualizar_botoes_mapa()
         self._mostrar_cache()
         self._mostrar_pixmap_atual()
-        self.atualizar(forcar=True)
+        self._atualizar_fonte()
+        if buscar:
+            self.atualizar(forcar=True)
 
     def _atualizar_botoes_mapa(self):
         # Botao ativo em verde. Zoom trava nos limites 10-16.
@@ -802,26 +1289,105 @@ class CartaoMapaTempo(QFrame):
             pass
 
     # --- Cache ---
-    def _mostrar_cache(self):
-        # Mapa em cache + clima salvo, sem precisar de internet.
+    def _atualizar_fonte(self):
+        # Fonte/horario do que esta NA TELA (imagem
+        # exibida, nao a camada pedida se a busca
+        # ainda nao voltou) — nunca tempo real falso.
         try:
-            arq = _arq_cache_mapa(self._modo, self._zoom)
-            if not os.path.exists(arq) and self._modo == "mapa" \
-                    and self._zoom == ZOOM_PADRAO:
-                arq = ARQ_MAPA  # cache da v6.1
-            if os.path.exists(arq):
+            modo = self._imagem_modo or self._modo
+            zoom = self._imagem_zoom or self._zoom
+            quadro = self._texto_quadro() \
+                if self._camada == "radar" \
+                and self._quadros_radar else ""
+            self.lbl_aviso.setText(texto_fonte_mapa(
+                modo, self._camada, zoom,
+                imagem_quando=self._imagem_quando,
+                imagem_origem=self._imagem_origem,
+                rotulos=self._rotulos_estado,
+                quadro_texto=quadro))
+        except Exception:
+            pass
+
+    def _mostrar_cache(self):
+        # Ultima imagem salva, sem internet: exata da
+        # camada/zoom primeiro; reserva (cache antigo
+        # do satelite, mapa de ruas salvo) so rotulada
+        # como o que e. Sem cache nenhum, mantem a
+        # imagem anterior em vez de tela vazia.
+        candidatos = []
+        exato = _arq_cache_mapa(self._modo, self._zoom)
+        candidatos.append((exato, self._modo,
+                           self._zoom,
+                           "ok" if self._modo
+                           == "satelite" else "ok"))
+        if self._modo == "satelite":
+            candidatos.append((
+                _arq_cache_legado(self._modo,
+                                  self._zoom),
+                "satelite", self._zoom, "legado"))
+            # Satelite salvo em outro zoom (ex.: o
+            # zoom 12 de antes) ainda e a ultima
+            # imagem certa, rotulada com o zoom dela.
+            try:
+                antigos = []
+                for nome in os.listdir(PASTA):
+                    if nome.startswith(
+                            "mapa_cache_satelite_") \
+                            and nome.endswith(".png"):
+                        caminho = os.path.join(
+                            PASTA, nome)
+                        antigos.append((
+                            os.path.getmtime(caminho),
+                            caminho, nome))
+                for _mt, caminho, nome in sorted(
+                        antigos, reverse=True):
+                    m_zoom = re.search(
+                        r"_(\d+)(?:_ruas)?\.png$", nome)
+                    candidatos.append((
+                        caminho, "satelite",
+                        int(m_zoom.group(1))
+                        if m_zoom else self._zoom,
+                        "ok" if nome.endswith(
+                            "_ruas.png") else "legado"))
+            except Exception:
+                pass
+            candidatos.append((
+                _arq_cache_mapa("mapa", self._zoom),
+                "mapa", self._zoom, "ok"))
+        # mapa_itaguai.png e o cache de ruas do
+        # zoom 12 antigo: rotula 12, nao o padrao novo.
+        candidatos.append((ARQ_MAPA, "mapa", 12, "ok"))
+        try:
+            for arq, modo_img, zoom_img, rot in \
+                    candidatos:
+                if not os.path.exists(arq):
+                    continue
                 pm = QPixmap(arq)
-                if not pm.isNull():
-                    self._pixmap_base = pm.scaled(
-                        LARGURA_MAPA, ALTURA_MAPA,
-                        Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-                    self.lbl_mapa.setText("")
+                if pm.isNull():
+                    continue
+                self._pixmap_base = pm.scaled(
+                    LARGURA_MAPA, ALTURA_MAPA,
+                    Qt.IgnoreAspectRatio,
+                    Qt.SmoothTransformation)
+                self._imagem_modo = modo_img
+                self._imagem_zoom = zoom_img
+                self._imagem_origem = "cache"
+                self._rotulos_estado = rot
+                try:
+                    self._imagem_quando = \
+                        datetime.fromtimestamp(
+                            os.path.getmtime(arq))
+                except Exception:
+                    self._imagem_quando = None
+                self.lbl_mapa.setText("")
+                break
         except Exception:
             pass
         clima = _carregar_clima_cache()
         if clima:
             self._clima_atual = clima
             self._preencher_clima(clima, online=False, salvo=True)
+        self._atualizar_fonte()
 
     # --- Clima ---
     def _preencher_clima(self, clima, online=True, salvo=False):
@@ -878,7 +1444,9 @@ class CartaoMapaTempo(QFrame):
         self.lbl_status.setText(texto)
 
     # --- Mapa: montagem ---
-    def _montar_mapa(self, tiles, x0, y0, mx, my):
+    def _montar_mapa(self, tiles, x0, y0, mx, my,
+                     rotulos=None,
+                     estado_rotulos="ok"):
         # Junta os 4 tiles (512x512), recorta uma faixa de 180 px
         # centrada no marcador e desenha os marcadores (vermelho =
         # Itaguai; verde = nota do Obsidian com coordenadas).
@@ -891,6 +1459,22 @@ class CartaoMapaTempo(QFrame):
                 if not pm.loadFromData(dados):
                     continue
                 painter.drawPixmap((i % 2) * 256, (i // 2) * 256, pm)
+            # Ruas/bairros sobre o satelite (v7.8.5):
+            # veu escuro leve pra contraste + rotulos
+            # Esri Reference por cima, sem poluir.
+            if rotulos:
+                painter.fillRect(
+                    0, 0, 512, 512,
+                    QColor(0, 0, 0, 36))
+                for camada_rotulo in rotulos:
+                    for i, dados in enumerate(
+                            camada_rotulo):
+                        pm = QPixmap()
+                        if not pm.loadFromData(dados):
+                            continue
+                        painter.drawPixmap(
+                            (i % 2) * 256,
+                            (i // 2) * 256, pm)
             painter.end()
             faixa_y = int(max(0, min(512 - ALTURA_FAIXA, my - 90)))
             self._x0, self._y0, self._faixa_y = x0, y0, faixa_y
@@ -935,8 +1519,16 @@ class CartaoMapaTempo(QFrame):
                 except Exception:
                     continue
             p2.end()
+            self._imagem_modo = self._modo
+            self._imagem_zoom = self._zoom
+            self._imagem_quando = datetime.now()
+            self._imagem_origem = "rede"
+            self._rotulos_estado = estado_rotulos
             try:
-                final.save(_arq_cache_mapa(self._modo, self._zoom), "PNG")
+                destino = _arq_cache_mapa(
+                    self._modo, self._zoom)
+                final.save(destino, "PNG")
+                podar_cache_mapa(manter=destino)
             except Exception:
                 pass
             return final
@@ -1052,6 +1644,7 @@ class CartaoMapaTempo(QFrame):
                 painter.drawPixmap(0, 0, overlay)
                 painter.end()
                 self.lbl_quadro.setText(self._texto_quadro())
+                self._atualizar_fonte()
             elif self._camada == "vento":
                 if self._infra_overlay is not None:
                     painter = QPainter(pm)
@@ -1087,20 +1680,39 @@ class CartaoMapaTempo(QFrame):
         agora = datetime.now()
         mapa_ok = bool(resultado.get("mapa_ok"))
         clima_ok = bool(resultado.get("clima_ok"))
+        mapa_buscado = resultado.get("mapa_buscado", True)
+        clima_buscado = resultado.get("clima_buscado", True)
         if resultado.get("tiles"):
-            tiles, x0, y0, mx, my = resultado["tiles"]
-            pm = self._montar_mapa(tiles, x0, y0, mx, my)
+            pacote = resultado["tiles"]
+            tiles, x0, y0, mx, my = pacote[:5]
+            rotulos = pacote[5] if len(pacote) > 5 else []
+            estado_rot = pacote[6] if len(pacote) > 6 \
+                else "ok"
+            pm = self._montar_mapa(
+                tiles, x0, y0, mx, my,
+                rotulos=rotulos,
+                estado_rotulos=estado_rot)
             if pm is not None:
                 self._pixmap_base = pm
+                self._msg_mapa = ""
+                if estado_rot in ("parcial", "falhou"):
+                    self._msg_mapa = (
+                        "Rótulos de ruas não vieram "
+                        "inteiros — satélite sem "
+                        "fingir rua")
             else:
                 mapa_ok = False
-        elif self._modo == "satelite" and self._camada == "nenhuma":
-            # Tiles de satelite falharam: volta pro mapa de ruas.
-            self._modo = "mapa"
-            self._msg_mapa = "Satélite indisponível — mapa de ruas"
-            self._atualizar_botoes_mapa()
+        elif mapa_buscado:
+            # Falha de fonte (v7.8.5): confessa e
+            # mantem a ultima imagem/cache rotulado,
+            # SEM trocar a camada escolhida dele.
+            self._msg_mapa = (
+                "Satélite não atualizou — última "
+                "imagem salva na tela"
+                if self._modo == "satelite" else
+                "Mapa não atualizou — última "
+                "imagem salva na tela")
             self._mostrar_cache()
-            self._pendente_forcar = True
         if resultado.get("vento"):
             self._vento_grade = resultado["vento"]
         # Radar / nuvens infra (se a fonte trouxer).
@@ -1147,20 +1759,21 @@ class CartaoMapaTempo(QFrame):
                     aviso=True)
                 self._ultimo_erro = "radar nao atualizou"
             else:
-                # Sem internet e sem quadro: volta pro mapa em
-                # cache e avisa, sem quebrar.
-                self._camada = "nenhuma"
+                # Sem quadro novo: camada continua a
+                # escolhida, base/cache rotulado na
+                # tela e falha confessada (v7.8.5).
                 self._parar_animacao_radar()
-                self._atualizar_botoes_mapa()
-                self.lbl_aviso.setText(TEXTO_AVISO_SATELITE)
                 self._mostrar_cache()
                 self._mostrar_pixmap_atual()
                 self._definir_status(
-                    "⚠ Sem conexão pro radar — voltei pro mapa "
-                    "salvo (clima de %s). Aperta Atualizar pra "
-                    "tentar de novo." % salvo, aviso=True)
+                    "⚠ Sem conexão pro radar — base "
+                    "salva na tela (clima de %s). "
+                    "Aperta Atualizar pra tentar de "
+                    "novo." % salvo, aviso=True)
                 self._ultimo_erro = "radar sem conexao"
-        elif mapa_ok and clima_ok:
+        elif (mapa_ok or not mapa_buscado) \
+                and (clima_ok or not clima_buscado) \
+                and (mapa_ok or clima_ok):
             extra = ""
             if self._camada == "radar":
                 extra = " • %s" % self._texto_quadro()
@@ -1168,15 +1781,18 @@ class CartaoMapaTempo(QFrame):
                 extra = " • vento de agora (Open-Meteo)"
                 if self._infra_overlay is None:
                     extra += "; sem camada de nuvens gratuita"
+            if not mapa_buscado:
+                extra += (" • imagem é o cache "
+                          "rotulado abaixo")
             self._definir_status(
                 "Atualizado às %s%s" % (hora, extra))
-        elif clima_ok and not mapa_ok:
+        elif clima_ok and not mapa_ok and mapa_buscado:
             self._definir_status(
                 "⚠ Mapa não atualizou agora (rede?) — clima "
                 "atualizado às %s, mapa é o último salvo." % hora,
                 aviso=True)
             self._ultimo_erro = "mapa nao atualizou"
-        elif mapa_ok and not clima_ok:
+        elif mapa_ok and not clima_ok and clima_buscado:
             self._definir_status(
                 "⚠ Clima não atualizou agora (rede?) — mapa "
                 "atualizado às %s, clima é o de %s." % (hora, salvo),
@@ -1193,6 +1809,7 @@ class CartaoMapaTempo(QFrame):
                 "salvo (clima de %s). Tento de novo sozinho; "
                 "Atualizar força." % (hora, salvo), aviso=True)
             self._ultimo_erro = "sem conexao"
+        self._atualizar_fonte()
         if self._pendente_forcar:
             self._pendente_forcar = False
             self.atualizar(forcar=True)
@@ -1241,16 +1858,28 @@ class CartaoMapaTempo(QFrame):
                 self._timer_periodico.start(int(alvo_ms))
         except Exception:
             pass
+        # Governador leve PAUSA busca automatica
+        # (v7.8.5): periodico nao vai pra rede; abrir
+        # (1a busca da sessao), trocar camada/zoom e
+        # Atualizar manual continuam. Olhos/camera
+        # nunca degradam por causa do mapa.
+        if not forcar and self._buscou_mapa_sessao \
+                and self._radar_leve():
+            return False
         if not forcar and self._ultima_ok is not None:
-            limite = (1080 if self._radar_leve() else 540) \
-                if self._camada == "radar" else (
-                    3600 if self._radar_leve() else 1800)
+            limite = 540 if self._camada == "radar" \
+                else 1800
             try:
                 if (datetime.now()
                         - self._ultima_ok).total_seconds() < limite:
                     return False
             except Exception:
                 pass
+        # Tiles so ao abrir/trocar/zoom/Atualizar;
+        # periodico busca clima/radar espacado.
+        buscar_mapa = bool(
+            forcar or not self._buscou_mapa_sessao)
+        self._buscou_mapa_sessao = True
         self._carregando = True
         self._ultima_tentativa = datetime.now()
         self._geracao += 1
@@ -1263,7 +1892,8 @@ class CartaoMapaTempo(QFrame):
         self._carregar_notas_obsidian()
         self._worker = _WorkerMapaTempo(
             self._modo, self._zoom, self._camada, self._geracao,
-            self)
+            self, buscar_mapa=buscar_mapa,
+            buscar_clima=True)
         self._worker.pronto.connect(self._ao_pronto)
         self._worker.finished.connect(self._worker.deleteLater)
         self._worker.start()
@@ -1295,6 +1925,7 @@ class CartaoMapaTempo(QFrame):
         self._quadros_radar = []
         self._infra_overlay = None
         self._ultima_ok = None
+        self._buscou_mapa_sessao = False
         self._definir_status(
             "Cache do mapa limpo (%d arquivo(s)) — buscando "
             "tudo de novo…" % apagados)
@@ -1315,4 +1946,12 @@ class CartaoMapaTempo(QFrame):
             if self._quadros_radar else None,
             "vento_pontos": len(self._vento_grade or []),
             "nuvens_infra": self._infra_overlay is not None,
+            "camada_explicita": self._camada_explicita,
+            "zoom_explicito": self._zoom_explicito,
+            "imagem_modo": self._imagem_modo,
+            "imagem_idade": idade_texto(
+                self._imagem_quando),
+            "rotulos": self._rotulos_estado,
+            "fonte": self.lbl_aviso.text()
+            if hasattr(self, "lbl_aviso") else "",
         }

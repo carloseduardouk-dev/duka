@@ -124,7 +124,7 @@ def testar_script(caminho_script, interpretador=None,
     metodos = _metodos_isolamento()
     if not metodos:
         return False, (
-            "Nao testei, Carlos: neste PC nao achei nem "
+            "Nao testei, Senhor: neste PC nao achei nem "
             "bwrap nem unshare pra desligar a rede de "
             "verdade, e caixa de areia com rede ligada na "
             "confianca nao e areia. O script continua em "
@@ -180,7 +180,7 @@ def testar_script(caminho_script, interpretador=None,
                 break
             if metodo_usado is None:
                 return False, (
-                    "Nao testei, Carlos: tentei montar a "
+                    "Nao testei, Senhor: tentei montar a "
                     "caixa de areia (%s) e o sistema nao "
                     "deixou. Nada rodou e o script continua "
                     "em quarentena."

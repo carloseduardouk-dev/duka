@@ -201,7 +201,7 @@ def revisar(servico=None, pasta_dados=None, agora=None,
     ideias = tres_ideias(achados)
     escolhida = ideias[0]
     linhas = ["Revisei versões antigas, Diário, regras "
-              "e correções, Carlos. 3 ideias:"]
+              "e correções, Senhor. 3 ideias:"]
     for i, ideia in enumerate(ideias, 1):
         linhas.append("%d. %s (veio de: %s)%s" % (
             i, ideia["titulo"], ideia["credito"],

@@ -86,23 +86,43 @@ def eh_importante(assunto, resumo=""):
 
 # ---------------------------------------------------------- config ---
 def carregar_config():
-    """Le o google_config.json. Sem arquivo/quebrado: dict vazio."""
+    """Config do Google. v7.12.2: e-mail, senha
+    de app e URL iCal moram no COFRE; o json
+    guarda so o que nao e segredo (migracao:
+    valor antigo no json ainda e lido uma vez
+    e some no proximo salvar)."""
+    dados = {}
     try:
         with open(ARQUIVO_CONFIG, "r", encoding="utf-8") as f:
-            dados = json.load(f)
-        if not isinstance(dados, dict):
-            return {}
-        return {
-            "gmail_endereco": str(dados.get("gmail_endereco") or "").strip(),
-            "gmail_senha_app": str(dados.get("gmail_senha_app") or "").strip(),
-            "agenda_ical_url": str(dados.get("agenda_ical_url") or "").strip(),
-        }
+            bruto = json.load(f)
+        if isinstance(bruto, dict):
+            dados = bruto
     except Exception:
-        return {}
+        dados = {}
+    config = {
+        "gmail_endereco": str(dados.get("gmail_endereco") or "").strip(),
+        "gmail_senha_app": str(dados.get("gmail_senha_app") or "").strip(),
+        "agenda_ical_url": str(dados.get("agenda_ical_url") or "").strip(),
+    }
+    try:
+        import senha_cofre as _cofre
+        for chave, servico in (
+                ("gmail_endereco", "gmail_email"),
+                ("gmail_senha_app", "gmail_senha"),
+                ("agenda_ical_url", "agenda_ical")):
+            do_cofre = _cofre.obter_segredo_conta(servico)
+            if do_cofre:
+                config[chave] = do_cofre
+    except Exception:
+        pass
+    return config
 
 
 def salvar_config(gmail_endereco="", gmail_senha_app="", agenda_ical_url=""):
-    """Grava o google_config.json (so o dono le: chmod 600)."""
+    """v7.12.2: e-mail+senha+URL iCal vao pro
+    COFRE; o json fica sem segredo (chmod 600).
+    Devolve a config completa so pra uso
+    interno de quem chamou."""
     dados = {
         "gmail_endereco": (gmail_endereco or "").strip(),
         # A senha de app vem com espacos de 4 em 4; o IMAP aceita
@@ -110,8 +130,20 @@ def salvar_config(gmail_endereco="", gmail_senha_app="", agenda_ical_url=""):
         "gmail_senha_app": (gmail_senha_app or "").replace(" ", "").strip(),
         "agenda_ical_url": (agenda_ical_url or "").strip(),
     }
+    try:
+        import senha_cofre as _cofre
+        for chave, servico in (
+                ("gmail_endereco", "gmail_email"),
+                ("gmail_senha_app", "gmail_senha"),
+                ("agenda_ical_url", "agenda_ical")):
+            if dados[chave]:
+                _cofre.salvar_segredo_conta(
+                    servico, dados[chave])
+    except Exception:
+        pass
+    sem_segredo = {chave: "" for chave in dados}
     with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
-        json.dump(dados, f, ensure_ascii=False, indent=4)
+        json.dump(sem_segredo, f, ensure_ascii=False, indent=4)
     try:
         os.chmod(ARQUIVO_CONFIG, 0o600)
     except Exception:
@@ -205,9 +237,9 @@ def listar_nao_lidos(max_resultados=10, config=None):
         resultado.sort(key=lambda e: not e["importante"])
         return resultado, ""
     except imaplib.IMAP4.error:
-        return [], ("O Gmail recusou o login. Confira o e-mail e a senha "
-                    "de app (16 caracteres, criada com a verificacao em "
-                    "duas etapas ligada) em Configuracoes > Google.")
+        import conta_senha as _conta
+        return [], _conta.texto_aviso(
+            "Gmail", onde="Configurações > Google")
     except Exception as e:
         return [], "Nao consegui ler o Gmail agora: %s" % e
     finally:
@@ -439,7 +471,12 @@ def listar_eventos_hoje(max_resultados=8, config=None, dia_alvo=None):
         with urllib.request.urlopen(pedido, timeout=15) as resp:
             texto = resp.read().decode("utf-8", errors="replace")
     except Exception as e:
-        return [], "Nao consegui baixar a agenda agora: %s" % e
+        import conta_senha as _conta
+        if _conta.eh_falha_autenticacao(e):
+            return [], _conta.texto_aviso(
+                "Agenda",
+                onde="Configurações > Google")
+        return [], "Nao consegui baixar a agenda agora."
     if "BEGIN:VCALENDAR" not in texto:
         return [], ("O que voltou da URL nao e uma agenda (.ics). Confira "
                     "se colou o endereco secreto no formato iCal.")

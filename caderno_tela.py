@@ -133,7 +133,7 @@ class TelaCaderno(QWidget):
                 sede_ligada=sede)
         except Exception:
             self.lbl_hoje.setText(
-                "Tropecei abrindo meu caderno, Carlos — "
+                "Tropecei abrindo meu caderno, Senhor — "
                 "não invento estudo. Tenta de novo.")
             return
         pagina = self._pagina
@@ -152,7 +152,7 @@ class TelaCaderno(QWidget):
                 % pagina["lacuna"])
         else:
             self.lbl_hoje.setText(
-                "Hoje ainda não estudei, Carlos: %s."
+                "Hoje ainda não estudei, Senhor: %s."
                 % pagina.get("motivo_sem_estudo", ""))
             ultimos = pagina.get("ultimos") or []
             self.lbl_fonte.setText(
@@ -184,17 +184,17 @@ class TelaCaderno(QWidget):
             _acertou, texto = caderno.conferir_quiz(
                 self._pagina, indice)
         except Exception:
-            texto = "Tropecei conferindo o quiz, Carlos."
+            texto = "Tropecei conferindo o quiz, Senhor."
         self.lbl_resultado_quiz.setText(texto)
 
     def _estudar(self):
         if self._estudando:
             self.lbl_resultado_quiz.setText(
-                "Já tô estudando, Carlos — um instante.")
+                "Já tô estudando, Senhor — um instante.")
             return
         self._estudando = True
         self.lbl_resultado_quiz.setText(
-            "Sede de sabedoria, Carlos: escolhendo um "
+            "Sede de sabedoria, Senhor: escolhendo um "
             "assunto e pesquisando...")
 
         def _rodar():

@@ -214,7 +214,7 @@ class SecaoAuditoriaWifi(QWidget):
             try:
                 texto = funcao()
             except Exception:
-                texto = ("Tropecei aqui dentro, Carlos — "
+                texto = ("Tropecei aqui dentro, Senhor — "
                          "nada foi auditado nem mandado. "
                          "Tenta de novo.")
             destino.emit(texto)
@@ -237,7 +237,7 @@ class SecaoAuditoriaWifi(QWidget):
             # motor — a recusa e visivel aqui mesmo.
             cfg = auditoria_wifi.carregar_config()
             self._mostrar_resultado(
-                "Trava de escopo, Carlos: %s Toca em "
+                "Trava de escopo, Senhor: %s Toca em "
                 "\"Confirmo: é minha rede\" primeiro — sem "
                 "confirmação eu não audito rede nenhuma."
                 % ("sua rede marcada é \"%s\"." % cfg["ssid"]

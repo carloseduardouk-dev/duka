@@ -107,10 +107,7 @@ def resumir_saida(texto, max_linhas=30, max_chars=1500):
     return resumo
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t
-                   if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 # ------------------------------------------------- programas --
@@ -1177,7 +1174,7 @@ def executar(analise, confirmado=False,
 def texto_resultado(resultado):
     """Resumo honesto pra Conversa depois de rodar."""
     if not resultado.get("executou"):
-        return ("Nao rodei o comando, Carlos: %s."
+        return ("Nao rodei o comando, Senhor: %s."
                 % resultado.get("motivo") or "sem motivo")
     codigo = resultado.get("codigo")
     if codigo == 0:

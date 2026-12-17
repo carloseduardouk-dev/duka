@@ -18,9 +18,7 @@ PASTA_ULTRON = os.path.dirname(os.path.abspath(__file__))
 ARQUIVO_ESTADO = "primeiro_uso_estado.json"
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def _caminho_estado(pasta_dados=None):

@@ -1,4 +1,26 @@
-# olhos.py — Ultron v7.6.3 (base v7.6.2)
+# olhos.py — Ultron v7.12.1 (base v7.11.9)
+# v7.12.1 (erro real: V4L2 sem abrir repetindo):
+# diagnostico de verdade (camera_diag: /dev/video*,
+# permissao/grupo video, processo ocupando) e
+# indices alternativos tentados um a um (abre + le
+# quadro), indice bom lembrado. Causa curta no
+# aviso 1x por episodio; religar com backoff,
+# olhos sempre on acordado.
+# v7.10.8 (erro real 08:57: V4L2 nao abriu e 18
+# repeticoes religando acordado): episodio de
+# camera fora PERSISTE em disco local (fora do
+# zip) — queda/volta do processo nao reseta o
+# aviso (1x por episodio, janela 30 min sem ok),
+# backoff crescente 2/4/8/15/30/60 s, olhos
+# sempre on acordado, nunca desaprende, causa
+# curta V4L2/ocupada sem inventar que voltou.
+# v7.9.6 (bug real: log camera V4L2 repetido):
+# erro de camera resumido 1x por episodio (aviso
+# + relatorio), sem spam; religar/abrir de novo
+# no mesmo episodio NAO reseta o aviso; olhos
+# religam sozinhos enquanto acordado (backoff +
+# vigia do modo_vivo) e nunca desaprendem
+# (amostras/areas/calibracao intactas).
 # v7.6.3 (Carlos dormindo virou Yasmin de madrugada):
 # nome so sai do rosto.py com certeza alta (limiar
 # estrito + penalidade de luz + qualidade minima +
@@ -150,6 +172,8 @@
 # (identidade_atual.json) e percebem por ela. Fechar os
 # olhos (interruptor persistido no estado do Modo Vivo)
 # para a thread e libera a camera se nada mais usar.
+import json
+import os
 import sys
 import threading
 import time
@@ -160,7 +184,11 @@ ESPERA_CAMERA_OCUPADA_S = 10.0
 # v7.4.6: backoff curto da camera (reinicio com o
 # processo antigo ainda segurando a webcam nao
 # pode deixar os olhos mortos por 60 s).
-ESPERAS_SEM_CAMERA_S = (2.0, 4.0, 8.0, 15.0, 30.0)
+ESPERAS_SEM_CAMERA_S = (2.0, 4.0, 8.0, 15.0, 30.0, 60.0)
+# v7.10.8: episodio persistente anti-spam entre
+# quedas/restart (estado local, fora do zip).
+ARQUIVO_EPISODIO_CAMERA = "camera_episodio_estado.json"
+JANELA_AVISO_CAMERA_S = 1800.0
 ESPERA_SEM_CAMERA_S = ESPERAS_SEM_CAMERA_S[-1]
 
 
@@ -268,6 +296,27 @@ def quadro_captura(max_idade_s=20.0, agora_ts=None):
                 "idade_s": idade}
 
 
+# v7.15.3: ao vivo da casa lento (foto dele: sala
+# rapida, olhos nao). Causa: quadro so renovava na
+# percepcao (2 s). Cliente da stream pede quadros
+# rapidos por janela curta; a thread dos olhos
+# captura sem reconhecimento entre leituras, so
+# enquanto alguem assiste. Olhos sempre on, nada
+# gravado, percepcao nao atrasa.
+_demanda_stream_ate = [0.0]
+
+
+def pedir_quadros_rapidos(duracao_s=20.0):
+    _demanda_stream_ate[0] = max(
+        _demanda_stream_ate[0],
+        time.time() + max(1.0, float(duracao_s)))
+    return _demanda_stream_ate[0]
+
+
+def stream_rapido_pedido():
+    return time.time() < _demanda_stream_ate[0]
+
+
 def apagar_quadro_captura():
     with _trava_quadro_captura:
         _quadro_captura["quadro"] = None
@@ -289,7 +338,12 @@ class OlhosUltron(object):
                  fonte_quadro=None, reconhecer=None,
                  ocupada=None, ler_identidade=None,
                  relogio=None, ao_observar_detalhado=None,
-                 ao_estado_camera=None):
+                 ao_estado_camera=None, pasta_estado=None,
+                 diagnosticar_camera=None):
+        self._diagnosticar_camera = diagnosticar_camera
+        self._diag_camera = None
+        self._causa_camera = ""
+        self._indice_camera = None
         self.ao_observar = ao_observar
         self.ao_observar_detalhado = ao_observar_detalhado
         self.intervalo_s = float(intervalo_s)
@@ -339,6 +393,8 @@ class OlhosUltron(object):
         self.ao_estado_camera = ao_estado_camera
         self._falhas_camera = 0
         self._avisou_sem_camera = False
+        # v7.10.8: marcador do episodio em disco.
+        self._pasta_estado = pasta_estado
 
     def _espera_sem_camera(self):
         """Backoff curto progressivo, teto 30 s."""
@@ -346,30 +402,123 @@ class OlhosUltron(object):
                      len(ESPERAS_SEM_CAMERA_S) - 1)
         return ESPERAS_SEM_CAMERA_S[max(0, indice)]
 
+    def _caminho_episodio_camera(self):
+        pasta = self._pasta_estado or os.path.dirname(
+            os.path.abspath(__file__))
+        return os.path.join(
+            pasta, ARQUIVO_EPISODIO_CAMERA)
+
+    def _ler_episodio_camera(self):
+        try:
+            with open(self._caminho_episodio_camera(),
+                      "r", encoding="utf-8") as f:
+                dados = json.load(f)
+            return dados if isinstance(dados, dict) \
+                else {}
+        except Exception:
+            return {}
+
+    def _gravar_episodio_camera(self, dados):
+        try:
+            caminho = self._caminho_episodio_camera()
+            tmp = caminho + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(dados, f)
+            os.replace(tmp, caminho)
+        except Exception:
+            pass
+
     def _registrar_falha_camera(self):
         self._falhas_camera += 1
-        if not self._avisou_sem_camera:
-            self._avisou_sem_camera = True
-            self._avisar_estado_camera("sem_camera")
-            try:
-                import log_reinicio as _log_erro
-                _log_erro.relatar_erro_async({
-                    "area": "camera",
-                    "tentou": "capturar quadro da webcam "
-                              "(olhos sempre abertos)",
-                    "aconteceu": "camera nao entregou "
-                                 "quadro",
-                    "causa_possivel": "camera ocupada por "
-                                      "outro programa, "
-                                      "desconectada ou sem "
-                                      "permissao"})
-            except Exception:
-                pass
+        if self._avisou_sem_camera:
+            return
+        # v7.10.8: mesmo episodio entre quedas do
+        # processo: aviso/relatorio 1x na janela,
+        # contagem segue no marcador (resumo honesto
+        # sem 18 repeticoes).
+        agora = self.relogio().timestamp()
+        episodio = self._ler_episodio_camera()
+        avisado_em = float(
+            episodio.get("avisado_em") or 0)
+        ultimo_ok = float(episodio.get("ultimo_ok") or 0)
+        falhas_total = int(
+            episodio.get("falhas") or 0) + 1
+        self._falhas_camera = max(
+            self._falhas_camera, falhas_total)
+        mesmo_episodio = (
+            avisado_em > 0
+            and ultimo_ok <= avisado_em
+            and agora - avisado_em
+            < JANELA_AVISO_CAMERA_S)
+        self._avisou_sem_camera = True
+        # v7.12.1: diagnostico real 1x por episodio
+        # (dispositivo/permissao/ocupante), causa
+        # curta no aviso e no relatorio — sem chute.
+        try:
+            if self._diagnosticar_camera is not None:
+                self._diag_camera = \
+                    self._diagnosticar_camera()
+            else:
+                import camera_diag as _cd
+                self._diag_camera = _cd.diagnosticar()
+            self._causa_camera = (
+                (self._diag_camera or {}).get(
+                    "causa_curta") or "")
+        except Exception:
+            self._causa_camera = ""
+        self._gravar_episodio_camera({
+            "avisado_em": (avisado_em if mesmo_episodio
+                           else agora),
+            "ultimo_ok": ultimo_ok,
+            "falhas": falhas_total})
+        if mesmo_episodio:
+            return
+        self._avisar_estado_camera("sem_camera")
+        try:
+            import log_reinicio as _log_erro
+            _log_erro.relatar_erro_async({
+                "area": "camera",
+                "tentou": "capturar quadro da webcam "
+                          "(olhos sempre abertos)",
+                "aconteceu": "camera nao entregou "
+                             "quadro (V4L2/ocupada)",
+                "causa_possivel":
+                    self._causa_camera
+                    or "camera ocupada por "
+                       "outro programa, "
+                       "desconectada ou sem "
+                       "permissao"})
+        except Exception:
+            pass
+
+    def resumo_episodio_camera(self):
+        """Resumo 1x do episodio de camera fora:
+        tentativas contadas, sem repetir log."""
+        return ("câmera não abriu (V4L2), %d "
+                "tentativa(s) neste episódio%s; "
+                "sigo tentando religar sozinho "
+                "enquanto acordado, sem desaprender "
+                "nada"
+                % (int(self._falhas_camera or 0),
+                   (" — causa provável: "
+                    + self._causa_camera)
+                   if self._causa_camera else ""))
 
     def _registrar_camera_ok(self):
         voltou = self._avisou_sem_camera
         self._falhas_camera = 0
         self._avisou_sem_camera = False
+        # v7.10.8: ok real fecha o episodio no disco
+        # (so grava se havia episodio, nao a cada
+        # quadro); proxima falha avisa 1x de novo.
+        episodio = self._ler_episodio_camera()
+        if episodio.get("avisado_em") or \
+                episodio.get("falhas"):
+            self._gravar_episodio_camera({
+                "avisado_em": 0,
+                "ultimo_ok":
+                    self.relogio().timestamp(),
+                "falhas": 0})
         if voltou:
             self._avisar_estado_camera("voltou")
 
@@ -403,8 +552,11 @@ class OlhosUltron(object):
         self._thread = threading.Thread(
             target=self._rodar, daemon=True,
             name="ultron-olhos")
-        self._falhas_camera = 0
-        self._avisou_sem_camera = False
+        # v7.9.6: religar no MESMO episodio (camera
+        # nunca voltou) nao reseta aviso/contagem —
+        # senao cada religada vira spam novo. So
+        # camera ok ou 'dorme' explicito fecha o
+        # episodio.
         self._thread.start()
         self.status = "abertos"
         return True
@@ -574,22 +726,40 @@ class OlhosUltron(object):
             self._cv2 = rosto.importar_cv2()
         cv2 = self._cv2
         if self._captura is None:
-            captura = cv2.VideoCapture(0)
-            try:
-                captura.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-                captura.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-            except Exception:
-                pass
-            if not captura.isOpened():
+            # v7.12.1: nao e so o indice 0 — tenta
+            # os /dev/video* reais um a um (abre +
+            # le quadro), indice bom lembrado.
+            import camera_diag as _cd
+            diag = self._diag_camera
+            if diag is None:
                 try:
-                    captura.release()
+                    diag = _cd.diagnosticar()
+                    self._diag_camera = diag
                 except Exception:
-                    pass
+                    diag = None
+            preferido = self._indice_camera
+            if preferido is None:
+                preferido = _cd.carregar_indice(
+                    self._pasta_estado)
+            captura, quadro, indice, _tent = \
+                _cd.abrir_captura(
+                    cv2, diag=diag,
+                    preferido=preferido)
+            if captura is None:
+                # Proxima tentativa relê o
+                # diagnostico (cabo voltou?).
+                self._diag_camera = None
                 return None
             self._captura = captura
+            self._indice_camera = indice
+            self._causa_camera = ""
+            _cd.salvar_indice(
+                indice, self._pasta_estado)
+            return quadro
         ok, quadro = self._captura.read()
         if not ok or quadro is None:
             self._liberar_camera()
+            self._diag_camera = None
             return None
         return quadro
 
@@ -1335,6 +1505,33 @@ class OlhosUltron(object):
         except Exception:
             return False
 
+    def _esperar_bombeando(self, segundos):
+        # Espera da percepcao; com stream assistida,
+        # captura quadro leve a ~8 fps sem reconhecer
+        # (so alimenta o buffer). Camera cedida pra
+        # previa/vigia: quem capturou ja alimenta.
+        fim = time.time() + max(0.0, float(segundos))
+        while not self._parar.is_set():
+            restante = fim - time.time()
+            if restante <= 0:
+                return
+            if not stream_rapido_pedido() or \
+                    self._camera_cedida_para:
+                self._parar.wait(restante)
+                return
+            try:
+                fonte = self._fonte_quadro or \
+                    self._quadro_real
+                with self._trava_quadro:
+                    quadro = fonte()
+                if quadro is not None:
+                    registrar_quadro_captura(
+                        quadro, rostos=None,
+                        fonte="stream")
+            except Exception:
+                pass
+            self._parar.wait(min(0.12, restante))
+
     def _rodar(self):
         while not self._parar.is_set():
             nome = self.observar_uma_vez()
@@ -1345,9 +1542,9 @@ class OlhosUltron(object):
                 self._parar.wait(espera)
             else:
                 metade = max(0.2, self.intervalo_s / 2.0)
-                self._parar.wait(metade)
+                self._esperar_bombeando(metade)
                 if not self._parar.is_set():
                     self._leitura_movimento_intermediaria()
-                    self._parar.wait(max(
+                    self._esperar_bombeando(max(
                         0.0, self.intervalo_s - metade))
         self._liberar_camera()

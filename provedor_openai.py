@@ -1,4 +1,6 @@
-# provedor_openai.py — Ultron v7.1.8
+# provedor_openai.py — Ultron v7.9.2 (base v7.1.8)
+# v7.9.2: headers de limite/usage/cost reais pro
+# failover_leve; sensivel continua fora daqui.
 # Provedor generico compativel com OpenAI (POST
 # {base}/chat/completions), como reserva gratuita na rotacao
 # do Brain: NVIDIA (integrate.api.nvidia.com) e OpenRouter
@@ -133,9 +135,7 @@ def tem_chave(provedor, pasta=None):
 
 
 # ------------------------------------------------ filtro sensivel --
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 _SENSIVEL_RE = re.compile(
@@ -184,14 +184,16 @@ def _transporte_real(url, corpo, cabecalhos, timeout):
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, json.loads(
-                r.read().decode("utf-8", "replace"))
+                r.read().decode("utf-8", "replace")), \
+                dict(r.headers or {})
     except urllib.error.HTTPError as erro:
         try:
             dados = json.loads(
                 erro.read().decode("utf-8", "replace"))
         except Exception:
             dados = {}
-        return erro.code, dados
+        return erro.code, dados, dict(
+            getattr(erro, "headers", None) or {})
 
 
 def chamar(provedor, prompt, chave, modelo=None, timeout=25,
@@ -231,12 +233,35 @@ def chamar(provedor, prompt, chave, modelo=None, timeout=25,
         cabecalhos["X-Title"] = "Ultron"
     transporte = transporte or _transporte_real
     try:
-        status, dados = transporte(
+        resultado = transporte(
             base + "/chat/completions", corpo, cabecalhos,
             timeout)
-    except Exception:
-        return ("Erro %s: sem internet ou servico fora do ar "
-                "agora." % nome)
+        # Transporte antigo (teste) devolve 2 itens;
+        # o real devolve headers tambem (v7.9.2).
+        if len(resultado) == 3:
+            status, dados, cab_resp = resultado
+        else:
+            status, dados = resultado
+            cab_resp = {}
+        try:
+            import failover_leve as _fo
+            info = _fo.extrair_info_limite_custo(
+                cab_resp, dados if isinstance(
+                    dados, dict) else None)
+            if info:
+                _fo.registrar_info(provedor, info)
+        except Exception:
+            pass
+    except Exception as exc:
+        # v7.9.4: Nemotron/reserva distingue DNS x
+        # timeout x sem rota x recusado — nunca
+        # "sem internet" generico sem prova.
+        try:
+            import diagnostico_cerebros as _diag
+            return _diag.marcador_rede(nome, exc)
+        except Exception:
+            return ("Erro %s: rede:erro (erro nao "
+                    "identificado na chamada)." % nome)
     if status in (401, 403):
         return ("Erro %s: chave invalida ou sem permissao. "
                 "Cria uma nova e cola de novo." % nome)

@@ -61,10 +61,7 @@ _RE_DOCUMENTO = re.compile(r"\d{3}\.\d{3}\.\d{3}-\d{2}"
                            r"|\b\d{11}\b")
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t
-                   if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def mascarar_segredo(texto):

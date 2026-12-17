@@ -132,7 +132,7 @@ class TelaCelular(QWidget):
         if self.secao_whatsapp is None:
             self.secao_whatsapp = QLabel(
                 "A seção WhatsApp não carregou nesta "
-                "instalação, Carlos — não finjo conexão.")
+                "instalação, Senhor — não finjo conexão.")
             self.secao_whatsapp.setWordWrap(True)
         self.paginas_celular.addWidget(self.secao_whatsapp)
         self.paginas_celular.setCurrentIndex(0)
@@ -569,7 +569,7 @@ class TelaCelular(QWidget):
                 token, pasta=self.servico.pasta)
         except Exception:
             ok, mensagem = False, (
-                "Tropecei guardando o token, Carlos — "
+                "Tropecei guardando o token, Senhor — "
                 "não juro que guardou. Confere o estado "
                 "acima.")
         token = ""
@@ -617,7 +617,7 @@ class TelaCelular(QWidget):
                 not ligado)
         except Exception:
             mensagem = ("Tropecei ligando/desligando o "
-                        "bot, Carlos — confere o estado "
+                        "bot, Senhor — confere o estado "
                         "acima.")
         self._resultado(mensagem)
 
@@ -628,17 +628,17 @@ class TelaCelular(QWidget):
             if self.servico.estado_publico()["pareado"]:
                 self.servico.desparear()
                 mensagem = (
-                    "Despareado, Carlos. Gerei um código "
+                    "Despareado, Senhor. Gerei um código "
                     "novo aqui na tela: só quem mandar "
                     "esse código pro bot pareia de novo.")
             else:
                 self.servico.gerar_codigo_pareamento()
                 mensagem = (
-                    "Código novo gerado, Carlos — manda "
+                    "Código novo gerado, Senhor — manda "
                     "ele pro bot no Telegram em até 10 "
                     "minutos.")
         except Exception:
-            mensagem = ("Tropecei no pareamento, Carlos "
+            mensagem = ("Tropecei no pareamento, Senhor "
                         "— confere o estado acima.")
         self._resultado(mensagem)
 
@@ -649,11 +649,11 @@ class TelaCelular(QWidget):
             ligados = self.servico.estado_publico()["avisos"]
             self.servico.definir_avisos(not ligados)
             mensagem = (
-                "Avisos no celular desligados, Carlos. "
+                "Avisos no celular desligados, Senhor. "
                 "Você continua falando comigo pelo bot; "
                 "só os avisos da casa param."
                 if ligados else
-                "Avisos no celular ligados, Carlos: "
+                "Avisos no celular ligados, Senhor: "
                 "desconhecido no vigia (urgente) e "
                 "atualização do PC pronta chegam no "
                 "Telegram. De madrugada, o não urgente "
@@ -673,16 +673,16 @@ class TelaCelular(QWidget):
                             "Carlos — confere o estado "
                             "acima.")
             elif self.servico.enviar_resposta(
-                    "Teste da casa, Carlos: sou eu, o "
+                    "Teste da casa, Senhor: sou eu, o "
                     "Ultron, falando pelo Telegram. "
                     "Funcionando por aqui."):
                 mensagem = ("Aviso de teste mandado pro "
-                            "seu Telegram, Carlos.")
+                            "seu Telegram, Senhor.")
             else:
                 mensagem = ("Não consegui mandar o "
-                            "teste agora, Carlos — "
+                            "teste agora, Senhor — "
                             "confere a internet e o "
                             "estado acima.")
         except Exception:
-            mensagem = "Tropecei mandando o teste, Carlos."
+            mensagem = "Tropecei mandando o teste, Senhor."
         self._resultado(mensagem)

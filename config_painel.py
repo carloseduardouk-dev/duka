@@ -1,4 +1,15 @@
-# config_painel.py — Ultron v7.2.3 (base v5.5)
+# config_painel.py — Ultron v7.11.7 (base v7.11.5)
+# v7.11.7: "Modo defesa [Ligado|Desligado]"
+# visível aqui (padrão ligado, autonomia casa).
+# v7.11.5: "Abrir pílula [Passando mouse|Clicando]"
+# visível aqui em Configurações -> Painel (já
+# existia na aba Ultron; padrão mouse). Print de
+# todas as abas usa clique temporário e restaura
+# a escolha dele.
+# v7.10.8: botao 'Desligar' (28 px) DO LADO do
+# 'Reiniciar Ultron' nesta aba Painel, a pedido
+# do Senhor: desliga so o Ultron (nao o PC), com
+# confirmacao; volta abrindo de novo/login.
 # v7.2.3: texto do Reiniciar explica a duvida do
 # Carlos — visual muda na hora; reiniciar e so
 # processo novo, com aviso ao voltar.
@@ -111,7 +122,7 @@ class TelaPainel(QWidget):
         self.setStyleSheet("background-color: #121316; color: #f4f4f5;")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 12, 16, 12)
-        layout.setSpacing(6)
+        layout.setSpacing(5)
 
         # --- Saudação por horário ---
         self.lbl_saudacao = QLabel(self._texto_saudacao())
@@ -163,7 +174,7 @@ class TelaPainel(QWidget):
                 "border-radius: 10px; }"
             )
             lay_cartao = QVBoxLayout(cartao)
-            lay_cartao.setContentsMargins(8, 6, 8, 6)
+            lay_cartao.setContentsMargins(8, 3, 8, 3)
             lay_cartao.setSpacing(0)
             lbl_t = QLabel(TITULOS_STATUS[chave])
             lbl_t.setStyleSheet("color: #71717a; font-size: 10px; border: none;")
@@ -184,14 +195,21 @@ class TelaPainel(QWidget):
         grade_chips.setSpacing(6)
         self.botoes_chips = {}
         for i, texto_chip in enumerate(CHIPS):
-            b = QPushButton(texto_chip)
+            _curto_chip = {
+                "Me lembra de ligar pro cliente às 15h":
+                    "Lembra: ligar cliente 15h",
+                "Timer de 10 minutos para a pizza":
+                    "Timer de 10 min pra pizza",
+            }.get(texto_chip, texto_chip)
+            b = QPushButton(_curto_chip)
+            b.setToolTip(texto_chip)
             b.setCursor(Qt.PointingHandCursor)
             b.setFixedHeight(28)
             b.setStyleSheet(ESTILO_BOTAO_NORMAL)
             b.clicked.connect(
                 lambda _checked, c=texto_chip: self._enviar_chip(c)
             )
-            grade_chips.addWidget(b, i // 2, i % 2)
+            grade_chips.addWidget(b, i // 3, i % 3)
             self.botoes_chips[texto_chip] = b
         layout.addLayout(grade_chips)
 
@@ -220,16 +238,215 @@ class TelaPainel(QWidget):
         )
         self.btn_reiniciar.clicked.connect(self._confirmar_reiniciar)
         linha_reiniciar.addWidget(self.btn_reiniciar)
+        # Desligar (v7.10.8): do lado do Reiniciar,
+        # mesmo tamanho, rotulo exato. So o Ultron.
+        self.btn_desligar = QPushButton("Desligar")
+        self.btn_desligar.setCursor(Qt.PointingHandCursor)
+        self.btn_desligar.setFixedHeight(28)
+        self.btn_desligar.setToolTip(
+            "Desliga só o Ultron (não o PC). Volta "
+            "abrindo de novo ou no próximo login.")
+        self.btn_desligar.setStyleSheet(
+            "background-color: #450a0a; color: #fecaca; "
+            "border: 1px solid #7f1d1d; border-radius: 6px; "
+            "font-size: 12px; font-weight: bold; "
+            "padding: 4px 12px;")
+        self.btn_desligar.clicked.connect(
+            self._confirmar_desligar)
+        linha_reiniciar.addWidget(self.btn_desligar)
         lbl_reiniciar = QLabel(
-            "Processo novo, com aviso ao voltar. Visual "
-            "muda na hora, sem reiniciar.")
+            "Reiniciar: processo novo, aviso ao voltar. "
+            "Desligar: só o Ultron, não o PC.")
+        lbl_reiniciar.setWordWrap(True)
         lbl_reiniciar.setStyleSheet("color: #71717a; font-size: 11px;")
         linha_reiniciar.addWidget(lbl_reiniciar)
         linha_reiniciar.addStretch()
         layout.addLayout(linha_reiniciar)
 
+        # Abrir pílula (v7.11.5): as duas opções que
+        # ele lembra, visíveis aqui — passando o
+        # mouse (padrão) ou clicando. Mesma escolha
+        # da aba Ultron, sincronizada.
+        lbl_abrir_pilula = QLabel("Abrir pílula:")
+        lbl_abrir_pilula.setStyleSheet(
+            "font-weight: bold;")
+        layout.addWidget(lbl_abrir_pilula)
+        linha_pilula = QHBoxLayout()
+        linha_pilula.setSpacing(6)
+        self.botoes_modo_pilula = {}
+        for modo, rotulo in (
+                ("mouse", "Passando mouse"),
+                ("clicando", "Clicando")):
+            b = QPushButton(rotulo)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFixedHeight(28)
+            b.clicked.connect(
+                lambda _c=False, m=modo:
+                self._escolher_modo_pilula(m))
+            linha_pilula.addWidget(b)
+            self.botoes_modo_pilula[modo] = b
+        linha_pilula.addStretch()
+        layout.addLayout(linha_pilula)
+
+        # Modo defesa (v7.11.7): ele manda na casa
+        # e é a defesa do Senhor. Padrão ligado;
+        # desligar aqui para a autonomia/auditoria.
+        lbl_defesa = QLabel("Modo defesa:")
+        lbl_defesa.setStyleSheet("font-weight: bold;")
+        layout.addWidget(lbl_defesa)
+        linha_defesa = QHBoxLayout()
+        linha_defesa.setSpacing(6)
+        self.botoes_defesa = {}
+        for ligado, rotulo in ((True, "Ligado"),
+                               (False, "Desligado")):
+            b = QPushButton(rotulo)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFixedHeight(28)
+            b.clicked.connect(
+                lambda _c=False, v=ligado:
+                self._escolher_defesa(v))
+            linha_defesa.addWidget(b)
+            self.botoes_defesa[ligado] = b
+        lbl_defesa_txt = QLabel(
+            "Ele vigia e cuida da casa sozinho; "
+            "sistema, gasto e mensagem pra outra "
+            "pessoa só com seu sim.")
+        lbl_defesa_txt.setWordWrap(True)
+        lbl_defesa_txt.setStyleSheet(
+            "color: #71717a; font-size: 11px;")
+        linha_defesa.addWidget(lbl_defesa_txt)
+        linha_defesa.addStretch()
+        layout.addLayout(linha_defesa)
+
+        # Olho de Deus (v7.13.2): desativado por
+        # padrao a pedido do Senhor; reativavel aqui.
+        lbl_olho = QLabel("Olho de Deus:")
+        lbl_olho.setStyleSheet("font-weight: bold;")
+        layout.addWidget(lbl_olho)
+        linha_olho = QHBoxLayout()
+        linha_olho.setSpacing(6)
+        self.botoes_olho = {}
+        for ligado, rotulo in ((True, "Ligado"),
+                               (False, "Desligado")):
+            b = QPushButton(rotulo)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFixedHeight(28)
+            b.clicked.connect(
+                lambda _c=False, v=ligado:
+                self._escolher_olho(v))
+            linha_olho.addWidget(b)
+            self.botoes_olho[ligado] = b
+        lbl_olho_txt = QLabel(
+            "Desligado: fora do menu e sem buscar "
+            "nada. Ligado volta ao menu ao reiniciar.")
+        lbl_olho_txt.setWordWrap(True)
+        lbl_olho_txt.setStyleSheet(
+            "color: #71717a; font-size: 11px;")
+        linha_olho.addWidget(lbl_olho_txt)
+        linha_olho.addStretch()
+        layout.addLayout(linha_olho)
+
         layout.addStretch()
         self.atualizar()
+        self._atualizar_botoes_modo_pilula()
+        self._atualizar_botoes_defesa()
+        self._atualizar_botoes_olho()
+
+    def _escolher_modo_pilula(self, modo):
+        janela = self.janela_principal
+        escolher = getattr(
+            janela, "_escolher_modo_entalho", None)
+        if callable(escolher):
+            escolher(modo)
+        self._atualizar_botoes_modo_pilula()
+        self.atualizar()
+
+    def _atualizar_botoes_modo_pilula(self):
+        modo_atual = getattr(
+            self.janela_principal, "entalho_modo",
+            "mouse")
+        for modo, b in getattr(
+                self, "botoes_modo_pilula",
+                {}).items():
+            if modo == modo_atual:
+                b.setStyleSheet(
+                    "background-color: #263318; "
+                    "color: #a3e635; border: 1px "
+                    "solid #365314; border-radius: "
+                    "6px; font-weight: bold; "
+                    "font-size: 12px;")
+            else:
+                b.setStyleSheet(
+                    "background-color: #18191d; "
+                    "color: #f4f4f5; border: 1px "
+                    "solid #27272a; border-radius: "
+                    "6px; font-size: 12px;")
+
+    def _escolher_defesa(self, ligado):
+        try:
+            import defesa_casa as _defesa
+            _defesa.definir_ligado(bool(ligado))
+        except Exception:
+            pass
+        self._atualizar_botoes_defesa()
+
+    def _atualizar_botoes_defesa(self):
+        try:
+            import defesa_casa as _defesa
+            atual = _defesa.esta_ligado()
+        except Exception:
+            atual = True
+        for ligado, b in getattr(
+                self, "botoes_defesa", {}).items():
+            if ligado == atual:
+                b.setStyleSheet(
+                    "background-color: #263318; "
+                    "color: #a3e635; border: 1px "
+                    "solid #365314; border-radius: "
+                    "6px; font-weight: bold; "
+                    "font-size: 12px;")
+            else:
+                b.setStyleSheet(
+                    "background-color: #18191d; "
+                    "color: #f4f4f5; border: 1px "
+                    "solid #27272a; border-radius: "
+                    "6px; font-size: 12px;")
+
+    def _escolher_olho(self, ligado):
+        try:
+            import olho_deus as _olho
+            _olho.definir_ativado(bool(ligado))
+        except Exception:
+            pass
+        self._atualizar_botoes_olho()
+
+    def _atualizar_botoes_olho(self):
+        try:
+            import olho_deus as _olho
+            atual = _olho.esta_ativado()
+        except Exception:
+            atual = False
+        for ligado, b in getattr(
+                self, "botoes_olho", {}).items():
+            if ligado == atual:
+                b.setStyleSheet(
+                    "background-color: #263318; "
+                    "color: #a3e635; border: 1px "
+                    "solid #365314; border-radius: "
+                    "6px; font-weight: bold; "
+                    "font-size: 12px;")
+            else:
+                b.setStyleSheet(
+                    "background-color: #18191d; "
+                    "color: #f4f4f5; border: 1px "
+                    "solid #27272a; border-radius: "
+                    "6px; font-size: 12px;")
+
+    def ao_entrar(self):
+        self.atualizar()
+        self._atualizar_botoes_modo_pilula()
+        self._atualizar_botoes_defesa()
+        self._atualizar_botoes_olho()
 
     def _confirmar_reiniciar(self):
         # Confirma antes de reiniciar, pra não ser um clique
@@ -249,6 +466,22 @@ class TelaPainel(QWidget):
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if resposta == QMessageBox.Yes:
             reiniciar()
+
+    def _confirmar_desligar(self):
+        # Confirmacao do entalho (dois cliques no
+        # total); sem janela, nao faz nada.
+        janela = self.janela_principal
+        if janela is None:
+            return
+        confirmar = getattr(
+            janela, "_confirmar_desligar", None)
+        if callable(confirmar):
+            confirmar()
+            return
+        desligar = getattr(
+            janela, "desligar_ultron", None)
+        if callable(desligar):
+            desligar(origem="botao")
 
     # --- navegação para o chat (sem microfone, sem voz) ---
     def _ir_conversar(self):
@@ -298,11 +531,11 @@ class TelaPainel(QWidget):
     # --- valores reais dos cartões ---
     def _texto_saudacao(self):
         if saudacao_por_horario is None:
-            return "Olá, Carlos!"
+            return "Olá, Senhor!"
         try:
             return saudacao_por_horario()
         except Exception:
-            return "Olá, Carlos!"
+            return "Olá, Senhor!"
 
     def _contar_tarefas_pendentes(self):
         try:

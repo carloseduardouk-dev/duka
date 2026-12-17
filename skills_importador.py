@@ -466,7 +466,7 @@ def analisar_zip(caminho_zip, origem=None, prefixo_extra=""):
               "arquivos": [], "scripts": [], "quarentena": [],
               "ignorados": [], "avisos": []}
     if not caminho_zip or not os.path.isfile(str(caminho_zip)):
-        previa["erro"] = ("Nao achei esse arquivo zip, Carlos. "
+        previa["erro"] = ("Nao achei esse arquivo zip, Senhor. "
                           "Confere o caminho e tenta de novo.")
         return previa
     try:
@@ -848,7 +848,7 @@ def instalar(previa):
     registrar_diario("skill_instalada",
                      "Skill instalada: %s" % previa["nome"],
                      resultado)
-    return True, ("Skill \"%s\" instalada e ligada, Carlos. %s."
+    return True, ("Skill \"%s\" instalada e ligada, Senhor. %s."
                   % (previa["nome"], resultado.capitalize()))
 
 
@@ -892,7 +892,7 @@ def remover_skill(slug):
         "skill_removida",
         "Skill removida: %s" % (info.get("nome") or slug),
         "foi pra quarentena de 30 dias (%s)" % (destino or "?"))
-    return True, ("Skill \"%s\" removida, Carlos — foi pra "
+    return True, ("Skill \"%s\" removida, Senhor — foi pra "
                   "quarentena de 30 dias, nao apaguei de vez."
                   % (info.get("nome") or slug))
 
@@ -906,7 +906,7 @@ _RE_GITHUB = re.compile(
 
 def _buscar_url(url, timeout=10, limite=None):
     pedido = urllib.request.Request(
-        url, headers={"User-Agent": "Ultron/7.2.4",
+        url, headers={"User-Agent": "Ultron/7.10.5",
                       "Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(pedido, timeout=timeout) as resp:
         if limite:
@@ -929,7 +929,7 @@ def analisar_github(url, buscar=None):
     m = _RE_GITHUB.match(texto_url)
     if not m:
         return {"ok": False, "erro": (
-            "Esse link nao parece do GitHub, Carlos. Cola "
+            "Esse link nao parece do GitHub, Senhor. Cola "
             "algo como https://github.com/autor/repo (pode "
             "ser a pasta da skill: .../tree/main/pasta).")}
     dono, repo, _tipo, branch, subpasta = m.groups()
@@ -1162,7 +1162,7 @@ def executar_script(slug, nome_script, aprovado=False):
             "Script de skill recusado: %s" % nome_script,
             "; ".join(bloqueios))
         return False, ("Nao rodo esse script nem com "
-                       "aprovacao, Carlos: ele %s."
+                       "aprovacao, Senhor: ele %s."
                        % "; ".join(bloqueios))
     ambiente = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -1192,7 +1192,7 @@ def executar_script(slug, nome_script, aprovado=False):
             "Script de skill parado por tempo: %s" % nome_script,
             "passou de %d segundos e eu parei" % TIMEOUT_SCRIPT_S)
         return False, ("O script passou de %d segundos e eu "
-                       "parei ele, Carlos." % TIMEOUT_SCRIPT_S)
+                       "parei ele, Senhor." % TIMEOUT_SCRIPT_S)
     except Exception as exc:
         return False, ("Nao consegui rodar o script (%s)."
                        % type(exc).__name__)
@@ -1240,7 +1240,7 @@ def testar_na_areia(slug, nome_script):
             "Teste na areia recusado: %s" % nome_script,
             "; ".join(bloqueios))
         return False, ("Nem na caixa de areia eu testo esse "
-                       "script, Carlos: ele %s."
+                       "script, Senhor: ele %s."
                        % "; ".join(bloqueios))
     try:
         import caixa_areia as _areia
@@ -1285,7 +1285,7 @@ def reconhecer_comando_skills(original):
                       if sk.get("scripts")]
         if not com_script:
             return True, (
-                "Caixa de areia pronta, Carlos, mas nenhuma "
+                "Caixa de areia pronta, Senhor, mas nenhuma "
                 "skill instalada tem script em quarentena "
                 "pra testar. Quando uma tiver, em "
                 "Configuracoes > Habilidades > Skills "
@@ -1296,7 +1296,7 @@ def reconhecer_comando_skills(original):
         nomes = ", ".join(
             sk.get("nome") or sk["slug"] for sk in com_script)
         return True, (
-            "Abro pra voce, Carlos: em Configuracoes > "
+            "Abro pra voce, Senhor: em Configuracoes > "
             "Habilidades > Skills aprendidas, o botao "
             "Testar na areia roda uma copia do script "
             "isolada, rede desligada e sem chaves, e "
@@ -1312,7 +1312,7 @@ def reconhecer_comando_skills(original):
             r"\b(importa|importar|instala|instalar|adiciona|"
             r"aprende|baixa|pega)\b", t):
         return True, (
-            "Boa, Carlos — skill nova entra com previa e o "
+            "Boa, Senhor — skill nova entra com previa e o "
             "seu sim, nunca direto. Cola esse link em "
             "Configuracoes > Habilidades > Skills "
             "aprendidas e aperta Analisar: eu mostro nome, "
@@ -1326,7 +1326,7 @@ def reconhecer_comando_skills(original):
         skills = listar_skills()
         if not skills:
             return True, (
-                "Ainda nao tenho skill aprendida, Carlos. "
+                "Ainda nao tenho skill aprendida, Senhor. "
                 "Em Configuracoes > Habilidades > Skills "
                 "aprendidas voce solta um zip ou cola um "
                 "link do GitHub que eu analiso antes de "
@@ -1342,7 +1342,7 @@ def reconhecer_comando_skills(original):
                 skill.get("nome") or skill["slug"], estado,
                 extra))
         return True, (
-            "Minhas skills aprendidas, Carlos:\n"
+            "Minhas skills aprendidas, Senhor:\n"
             + "\n".join(linhas)
             + "\nLigar/desligar/remover e importar fica em "
               "Configuracoes > Habilidades > Skills "
@@ -1350,7 +1350,7 @@ def reconhecer_comando_skills(original):
     if re.search(r"\b(abre|abrir|mostra|vai|importa|importar|"
                  r"instala|instalar|adiciona)\b", t):
         return True, (
-            "Abro pra voce, Carlos: Configuracoes > "
+            "Abro pra voce, Senhor: Configuracoes > "
             "Habilidades > Skills aprendidas. La voce solta "
             "o zip ou cola o link do GitHub, eu mostro a "
             "previa e so instalo com o seu sim."), {

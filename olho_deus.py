@@ -136,7 +136,12 @@ def _caminho(pasta, nome):
 
 
 def estado_padrao():
-    return {"ligadas": {c["id"]: bool(c["padrao"])
+    # v7.13.2: desativado por padrao (pedido do
+    # Senhor 2026-12-16, tela estranha). Codigo
+    # guardado; reativa em Configuracoes -> Painel
+    # ou "reativa o olho de deus".
+    return {"ativado": False,
+            "ligadas": {c["id"]: bool(c["padrao"])
                         for c in CAMADAS}}
 
 
@@ -148,6 +153,9 @@ def carregar_estado(pasta=None):
             _caminho(pasta, ARQUIVO_ESTADO), None)
     except Exception:
         dados = None
+    if isinstance(dados, dict):
+        if "ativado" in dados:
+            estado["ativado"] = bool(dados["ativado"])
     if isinstance(dados, dict) \
             and isinstance(dados.get("ligadas"), dict):
         for chave, valor in dados["ligadas"].items():
@@ -161,13 +169,33 @@ def salvar_estado(estado, pasta=None):
         import persistencia as _persist
         return bool(_persist.gravar_json(
             _caminho(pasta, ARQUIVO_ESTADO),
-            {"ligadas": {
+            {"ativado": bool(estado.get("ativado")),
+             "ligadas": {
                 c["id"]: bool(
                     estado["ligadas"].get(c["id"]))
                 for c in CAMADAS}},
             indent=1, modo=0o600))
     except Exception:
         return False
+
+
+
+def esta_ativado(pasta=None):
+    return bool(carregar_estado(pasta).get("ativado"))
+
+
+def definir_ativado(ativado, pasta=None):
+    estado = carregar_estado(pasta)
+    estado["ativado"] = bool(ativado)
+    return salvar_estado(estado, pasta)
+
+
+_TEXTO_DESATIVADO = (
+    "O Olho de Deus tá desativado, Senhor — tirei "
+    "do menu e ele não busca nada em segundo plano. "
+    "Pra reativar: Configurações → Painel → Olho "
+    "de Deus → Ligado, ou diz 'reativa o olho de "
+    "deus'.")
 
 
 def definir_camada(camada_id, ligada, pasta=None):
@@ -249,7 +277,7 @@ def _gravar_cache(cache, pasta=None):
 
 def _abrir_real(url, timeout=TIMEOUT_S):
     req = urllib.request.Request(
-        url, headers={"User-Agent": "Ultron/7.7.8"})
+        url, headers={"User-Agent": "Ultron/7.10.5"})
     with urllib.request.urlopen(
             req, timeout=timeout) as resp:
         return resp.read(4 * 1024 * 1024)
@@ -705,6 +733,12 @@ def reconhecer(texto):
     t = t.replace("olho de deuz", "olho de deus") \
          .replace("olio de deus", "olho de deus") \
          .replace("olho de deos", "olho de deus")
+    if re.match(r"^(reativa|reativar|liga|ligar|"
+                r"ativa|ativar) (o )?olho de deus$", t):
+        return {"tipo": "olho_reativar"}
+    if re.match(r"^(desativa|desativar|desliga|"
+                r"desligar) (o )?olho de deus$", t):
+        return {"tipo": "olho_desativar"}
     if _RE_ABRIR.match(t) and "olho de deus" in t:
         return {"tipo": "olho_abrir"}
     if _RE_RESUMO.match(t):
@@ -735,6 +769,25 @@ def executar(pedido, pasta=None, abridor=None):
     a acao leva o Diario honesto."""
     pedido = pedido or {}
     tipo = pedido.get("tipo")
+    if tipo == "olho_reativar":
+        if definir_ativado(True, pasta):
+            return ("Olho de Deus reativado, Senhor. "
+                    "Diz 'abre o olho de deus' pra "
+                    "tela; ele volta ao menu ao "
+                    "reiniciar o Ultron."), {
+                "tipo": "olho_reativar",
+                "manter_tela": True}
+        return ("Tropecei reativando o Olho de "
+                "Deus, Senhor — não juro que ficou."), None
+    if tipo == "olho_desativar":
+        definir_ativado(False, pasta)
+        return ("Olho de Deus desativado, Senhor — "
+                "fora do menu ao reiniciar e sem "
+                "buscar nada em segundo plano."), {
+            "tipo": "olho_desativar",
+            "manter_tela": True}
+    if not esta_ativado(pasta):
+        return _TEXTO_DESATIVADO, None
     if tipo == "olho_abrir":
         return ("Abrindo o Olho de Deus leve, "
                 "Senhor — mapa 2D com camadas "

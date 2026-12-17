@@ -141,7 +141,7 @@ def criar_ou_editar(nome, gatilho, acoes, pasta=None,
     acoes_limpa = [a for a in (acoes or []) if a in ACOES]
     if not acoes_limpa:
         return False, ("Escolhe pelo menos uma ação do "
-                       "catálogo, Carlos — rotina vazia não "
+                       "catálogo, Senhor — rotina vazia não "
                        "faz nada."), carregar(pasta)
     rotinas = carregar(pasta)
     alvo = None
@@ -153,7 +153,7 @@ def criar_ou_editar(nome, gatilho, acoes, pasta=None,
                 normalizar(r["nome"]) != normalizar(
                     nome_antigo or nome):
             return False, ("Esse gatilho já é da rotina "
-                           "'%s', Carlos — troca a frase ou "
+                           "'%s', Senhor — troca a frase ou "
                            "edita aquela." % r["nome"]), rotinas
     nova = {"nome": nome, "gatilho": gatilho_limpo,
             "acoes": acoes_limpa[:MAX_ACOES], "ligada": True,
@@ -166,18 +166,18 @@ def criar_ou_editar(nome, gatilho, acoes, pasta=None,
                 break
     if alvo is None:
         if len(rotinas) >= MAX_ROTINAS:
-            return False, ("Já são %d rotinas, Carlos — apaga "
+            return False, ("Já são %d rotinas, Senhor — apaga "
                            "uma antes de criar outra."
                            % MAX_ROTINAS), rotinas
         rotinas.append(nova)
-        texto = ("Rotina '%s' criada, Carlos: diz '%s' que eu "
+        texto = ("Rotina '%s' criada, Senhor: diz '%s' que eu "
                  "faço %s." % (nome, gatilho_limpo,
                                ", ".join(ACOES[a].lower()
                                          for a in nova["acoes"])))
     else:
         nova["ligada"] = rotinas[alvo].get("ligada", True)
         rotinas[alvo] = nova
-        texto = ("Rotina '%s' atualizada, Carlos: gatilho "
+        texto = ("Rotina '%s' atualizada, Senhor: gatilho "
                  "'%s', %d ação(ões)."
                  % (nome, gatilho_limpo, len(nova["acoes"])))
     return True, texto, salvar(rotinas, pasta)
@@ -190,11 +190,11 @@ def apagar(nome_ou_gatilho, pasta=None):
                  if normalizar(r["nome"]) != alvo
                  and normalizar(r["gatilho"]) != alvo]
     if len(restantes) == len(rotinas):
-        return False, ("Não achei rotina '%s', Carlos — "
+        return False, ("Não achei rotina '%s', Senhor — "
                        "confere o nome em Configuracoes -> Rotinas."
                        % str(nome_ou_gatilho)[:40]), rotinas
     salvar(restantes, pasta)
-    return True, ("Rotina apagada, Carlos. As outras "
+    return True, ("Rotina apagada, Senhor. As outras "
                   "continuam como estavam."), restantes
 
 
@@ -207,11 +207,11 @@ def alternar(nome_ou_gatilho, ligada=None, pasta=None):
             r["ligada"] = (not r["ligada"]) if ligada is None \
                 else bool(ligada)
             salvar(rotinas, pasta)
-            return True, ("Rotina '%s' %s, Carlos."
+            return True, ("Rotina '%s' %s, Senhor."
                           % (r["nome"],
                              "ligada" if r["ligada"]
                              else "desligada")), rotinas
-    return False, "Não achei essa rotina, Carlos.", rotinas
+    return False, "Não achei essa rotina, Senhor.", rotinas
 
 
 # --------------------------------------------------- reconhecimento --
@@ -353,9 +353,9 @@ def reconhecer_gestao(texto):
 def texto_lista(pasta=None, rotinas=None):
     rotinas = rotinas if rotinas is not None else carregar(pasta)
     if not rotinas:
-        return ("Nenhuma rotina ainda, Carlos — cria na tela "
+        return ("Nenhuma rotina ainda, Senhor — cria na tela "
                 "Rotinas: nome, frase-gatilho e as ações.")
-    linhas = ["Suas rotinas por palavra-gatilho, Carlos:"]
+    linhas = ["Suas rotinas por palavra-gatilho, Senhor:"]
     for r in rotinas:
         estado = "" if r.get("ligada", True) else " (desligada)"
         linhas.append(
@@ -393,9 +393,9 @@ def texto_resultado(rotina, resultado):
     feitos = (resultado or {}).get("feitos") or []
     tropecos = (resultado or {}).get("tropecos") or []
     if not feitos and not tropecos:
-        return ("Rotina '%s' sem ação nenhuma, Carlos — "
+        return ("Rotina '%s' sem ação nenhuma, Senhor — "
                 "edita ela em Configuracoes -> Rotinas." % nome)
-    linhas = ["Rotina '%s' rodando, Carlos:" % nome]
+    linhas = ["Rotina '%s' rodando, Senhor:" % nome]
     linhas.extend("• %s" % f for f in feitos)
     for t in tropecos:
         linhas.append("• %s: não consegui agora, sem fingir "

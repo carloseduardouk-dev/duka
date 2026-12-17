@@ -24,9 +24,7 @@ ATALHO_PADRAO = "Ctrl+Alt+U"
 PALAVRA_CHAMADA = "ultron aparece"
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def reconhecer(texto):

@@ -69,9 +69,7 @@ PADRAO = {
 }
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def _slug(texto):
@@ -335,7 +333,7 @@ class MotorSensores(object):
         with self._lock:
             definicao = self._definicao(sid)
             if definicao is None:
-                return False, ("Não achei esse sensor, Carlos — "
+                return False, ("Não achei esse sensor, Senhor — "
                                "os que conheço: %s."
                                % ", ".join(
                                    s["nome"] for s in
@@ -344,7 +342,7 @@ class MotorSensores(object):
             registro["silenciado_ate"] = \
                 agora.timestamp() + max(1, int(minutos)) * 60
             self._salvar()
-            texto = ("Silenciei o sensor %s por %s, Carlos — "
+            texto = ("Silenciei o sensor %s por %s, Senhor — "
                      "crítico ainda fura o silêncio."
                      % (definicao["nome"],
                         _fmt_duracao(int(minutos) * 60)))
@@ -358,10 +356,10 @@ class MotorSensores(object):
         with self._lock:
             definicao = self._definicao(sid)
             if definicao is None:
-                return False, "Não achei esse sensor, Carlos."
+                return False, "Não achei esse sensor, Senhor."
             self._registro(sid)["silenciado_ate"] = 0
             self._salvar()
-            return True, ("Voltei a avisar do sensor %s, Carlos."
+            return True, ("Voltei a avisar do sensor %s, Senhor."
                           % definicao["nome"])
 
     # -- contexto (chegada conhecida / vigia / futuro RuView) -----
@@ -474,14 +472,14 @@ class MotorSensores(object):
             registro["avisou_abertura"] = False
             self._diario_cb(
                 "Sensor %s apareceu pela primeira vez dizendo "
-                "'aberto', Carlos — registrei sem alarmar; se "
+                "'aberto', Senhor — registrei sem alarmar; se "
                 "ficar aberto alem do limite eu aviso." % nome)
             self._publicar(definicao, "aberto")
             return
         if conhecido and not desconhecido:
             registro["avisou_abertura"] = False
             texto = ("O %s abriu logo depois de uma chegada "
-                     "conhecida, Carlos — tratei como você "
+                     "conhecida, Senhor — tratei como você "
                      "chegando, sem alarme. Se ficar aberto "
                      "além de %s eu aviso de novo."
                      % (nome.lower(),
@@ -529,7 +527,7 @@ class MotorSensores(object):
                 "'fechado'." % nome)
             return
         # Confirma uma vez so (a transicao garante isso).
-        texto = "✅ O %s fechou agora (%s), Carlos." % (
+        texto = "✅ O %s fechou agora (%s), Senhor." % (
             nome.lower(), agora.strftime("%H:%M"))
         self._diario_cb("Sensor %s fechou — confirmei uma vez."
                         % nome)
@@ -693,11 +691,11 @@ class MotorSensores(object):
                 texto += " (último sinal de vida há %s)." % \
                     _fmt_duracao(item["ultimo_sinal_s"] or 0)
             return texto
-        return "Não achei esse sensor, Carlos."
+        return "Não achei esse sensor, Senhor."
 
     def texto_todos(self, agora=None):
         itens = self.lista(agora=agora)
-        linhas = ["Sensores da casa, Carlos:"]
+        linhas = ["Sensores da casa, Senhor:"]
         for item in itens:
             if not item["estado"]:
                 linhas.append("• %s: ainda sem sinal." %
@@ -1042,7 +1040,7 @@ def reconhecer(texto, cfg=None):
 
 def texto_ajuda():
     return (
-        "Sensor do portão é ESP32 + reed switch, Carlos: o "
+        "Sensor do portão é ESP32 + reed switch, Senhor: o "
         "ímã vai na parte que move, o reed na parte fixa, dois "
         "fios (GPIO + GND, pull-up interno) e alimentação só "
         "USB 5V — nada de motor nem rede elétrica. O firmware "
@@ -1072,7 +1070,7 @@ def executar_chat(pedido, servico=None, agora=None):
         definicao = motor._definicao(pedido.get("sensor") or "")
         nome = definicao["nome"].lower() if definicao else \
             "isso"
-        return ("Eu só percebo o %s, Carlos — não abro nem "
+        return ("Eu só percebo o %s, Senhor — não abro nem "
                 "fecho nada de verdade (sem motor, sem rede "
                 "elétrica). Pergunta 'o %s tá aberto?' que eu "
                 "digo o estado que o sensor viu."
@@ -1080,7 +1078,7 @@ def executar_chat(pedido, servico=None, agora=None):
     if tipo in ("silenciar", "dessilenciar"):
         sid = pedido.get("sensor")
         if not sid:
-            return ("Silencio qual, Carlos? Diz o nome: %s."
+            return ("Silencio qual, Senhor? Diz o nome: %s."
                     % ", ".join(s["nome"] for s in
                                 motor.cfg.get("sensores") or []))
         if tipo == "silenciar":

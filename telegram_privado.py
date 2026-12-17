@@ -1,4 +1,15 @@
-# telegram_privado.py — Ultron v7.8.4 (base v7.8.3)
+# telegram_privado.py — Ultron v7.9.4 (base v7.9.3)
+# v7.9.4: chave pelo Telegram so do dono e
+# 'procura uma key nova' (pagina oficial, ele
+# gera na conta dele) so do dono: aprovado
+# barrado, estranho em silencio, /atualizar
+# primeiro.
+# v7.9.2: quem respondeu/limites dos cerebros so
+# do dono (aprovado barrado, /atualizar primeiro).
+# v7.8.5: 'mostra/esconde vozes indisponiveis'
+# (interruptor do Catalogo de Voz) e so do
+# dono: aprovado barrado, estranho em
+# silencio, /atualizar primeiro.
 # v7.8.4: Upload GitHub diario/abrir repo so do
 # dono tambem nas frases novas (liga/desliga
 # upload diario/automatico/todo dia, abre o
@@ -791,6 +802,32 @@ _RE_SO_DONO = (
     (r"\b(senha|senhas|token|cofre|segredo|segredos|"
      r"credencial|credenciais|api key|chave de api|"
      r"chave do|login)\b", "segredo"),
+    # v7.9.4: chave pelo Telegram e procurar key
+    # nova (pagina oficial) sao so do dono;
+    # aprovado barrado, estranho em silencio.
+    (r"\b(procura|procurar|proucura|gera|gerar|"
+     r"cria|criar|pega|pegar|busca|buscar|arruma|"
+     r"arrumar|quero|preciso)\b.*\b(key|keys|"
+     r"chave|token)\b.*\b(nova|novo|outra|outro)\b|"
+     r"\b(key|chave) (nova|do groq|do gemini|do "
+     r"openrouter|da nvidia)\b|\btesta a chave\b",
+     "chave/key nova"),
+    # v7.9.4: ditado pro navegador (escrever no PC
+    # + Enter) e so do dono; aprovado barrado.
+    (r"\b(fale|fala|escreva|escreve|digita|digite|"
+     r"diga|diz|manda|envia)\b.*\b(navegador|muse|"
+     r"musa)\b", "ditado navegador"),
+    # v7.9.4: canal Muse<->Ultron ('MUSE: ...') e
+    # so do dono; aprovado nao ganha o canal.
+    (r"^muse\s*:", "conversa muse"),
+    # v7.9.4: erros de hoje/diagnostico (cerebros
+    # e casa) e conectar no HA sao so do dono.
+    (r"\b(erros? (de )?hoje|o que deu errado|"
+     r"diagnostico (d[oa]s? )?(cerebros?|casa|"
+     r"servidor|home)|conect\w* (no|na|o|a)? ?"
+     r"(home assist\w*|assistente da casa|casa)|"
+     r"reconect\w* (a )?casa|bluetooth do "
+     r"servidor)\b", "diagnostico/conectar casa"),
     # foto/video/presenca/olhos da casa + print (v7.5.5:
     # tela pode mostrar coisa pessoal, so do dono)
     (r"\b(print|printe|prnt|screenshot|captura de "
@@ -798,9 +835,34 @@ _RE_SO_DONO = (
     # v7.6.8: abrir app na TV aprovado PODE (comando
     # simples); pareamento/configuracao da TV segue
     # so do dono (regra de sistema abaixo).
-    (r"\b(pareia|parear|configura|configurar)\b.*"
-     r"\b(tv|televisao|adb)\b",
+    (r"\b(pareia|parear|pareamento|configura|"
+     r"configurar|conecta|conectar|reconecta)\b.*"
+     r"\b(tv|televisao|adb|philips)\b|"
+     r"\bcodigo (da|de|do) (tv|televisao|philips|"
+     r"adb)\b",
      "configurar TV"),
+    # v7.9.9: Roku da sala conectar/adicionar/
+    # testar/procurar e so do dono (aprovado pode
+    # ligar/abrir app na TV, nao configurar).
+    (r"\b(conect\w*|adicion\w*|configur\w*|"
+     r"instal\w*|testa|testar|procura|procurar|"
+     r"descobre|descobrir|pareia|parear|"
+     r"integr\w*)\b.*\b(roku|rocu|rokku|"
+     r"tv da sala)\b|\b(roku|rocu)\b.*"
+     r"\b(home assist\w*|assistente da casa)\b",
+     "roku da sala"),
+    # v7.10.1: inventario da rede/conectar aparelho
+    # e so do dono (nome/IP/MAC da casa dele);
+    # aprovado barrado, estranho em silencio.
+    (r"\b(procura|procurar|proucura|acha|achar|"
+     r"descobre|descobrir|lista|listar|inventario|"
+     r"quem ta|o que tem|conecta|conectar|coneta|"
+     r"adiciona|adicionar|configura|configurar|"
+     r"pareia|parear|marca|marcar)\b.*"
+     r"\b(rede|wifi|wi fi|cabo|aparelhos?|"
+     r"dispositivos?)\b|\baparelhos? novos?\b|"
+     r"\binventario da rede\b",
+     "rede local"),
     # varredura/aprendizado/cena/portao (v7.6.8):
     # so do dono; aprovado luz/TV/volume/musica.
     (r"varredura da casa|varre a casa|o que (voce )?"
@@ -867,6 +929,17 @@ _RE_SO_DONO = (
      r"atualizar|atualiza) (o |a )?"
      r"(pc|computador|ultron|programa|pacote|"
      r"sistema|casa|home assistant)\b", "sistema"),
+    # v7.10.8: 'desliga'/'desligar'/'reinicia' soltos
+    # sao o Ultron ele mesmo (com sim no desligar):
+    # so do dono. 'desliga a luz/tv' nao casa (alvo
+    # da casa continua normal pro aprovado).
+    (r"^(desliga|desligar|desligue|reinicia|"
+     r"reiniciar|reinicie)( ai| agora)?"
+     r"( (o |a )?(ultron|voce|vc))?[.!?]*$",
+     "sistema"),
+    (r"^(pode|manda) (desligar|desliga|reiniciar|"
+     r"reinicia)( (o |a )?(ultron|voce|vc))?[.!?]*$",
+     "sistema"),
     # v7.7.6: atualizar solto/typos (o comando novo
     # da Inicio) tambem e so do dono pro aprovado.
     (r"^(atualiza+|atualize+|atualizar+|atualizai|"
@@ -881,6 +954,18 @@ _RE_SO_DONO = (
      r"(atualiza+|atualizar+|atualisa+|atuaiza+|"
      r"atuliza+)( (ai|agora|logo))?[.!?]*$",
      "sistema"),
+    # v7.11.1: criar/editar painel/pagina inicial
+    # do HA e configuracao: so do dono.
+    (r"\b(painel|pagina inicial|dashboard)\b.*"
+     r"\b(casa|home|assistente)\b|"
+     r"\b(cria|monta|mexe|edita|atualiza|sobrescreve)"
+     r"\b.*\b(painel|pagina inicial|dashboard)\b",
+     "painel da casa"),
+    # v7.11.2: diagnostico/otimiza/desfaz do PC e
+    # so do dono (mexe no PC dele).
+    (r"\bdiagnost\w*\b|\bonde\b.{0,15}\btravando\b|"
+     r"\botimiz\w*\b|\bdesfaz\b.{0,25}\botimizacao\b",
+     "diagnostico/otimizar pc"),
     # instalador portatil (v7.7.3): gerar pacote pra
     # outro PC e so do dono; aprovado barrado.
     (r"instalador|instala(r)? (em outro|no windows|"
@@ -901,6 +986,29 @@ _RE_SO_DONO = (
     (r"\b(adiciona|adicionar|adisiona|coloca|"
      r"colocar|poe|bota|botar)\b.*\bvoz\b",
      "voz manual"),
+    # v7.8.5: interruptor das indisponiveis do
+    # Catalogo de Voz e so do dono (mostrar/
+    # esconder + vozes indisponiveis, com typos
+    # e negacao: aprovado nao mexe nem negando).
+    (r"\b(mostra|mostrar|mostre|exibe|exibir|"
+     r"exiba|esconde|esconder|esconda|oculta|"
+     r"ocultar|oculte|liga|ligar|desliga|"
+     r"desligar|ativa|ativar|desativa|desativar|"
+     r"quero ver|nao quero ver)\b.*"
+     r"\b(vozes|voz|vos)\b.*"
+     r"\b(indisponiveis|indisponivel|"
+     r"indispoviveis)\b|"
+     r"\b(indisponiveis|indisponivel)\b.*"
+     r"\b(catalogo)\b.*\b(voz|vozes)\b",
+     "catalogo de voz"),
+    # v7.8.5: camada/zoom do mapa da Inicio e so
+    # do dono (mexe na tela/config dele).
+    (r"\b(mapa)\b.*\b(satelite|sateliti|radar|"
+     r"vento|ruas|zoom|zum)\b|"
+     r"\b(satelite|sateliti|radar|vento)\b.*"
+     r"\bmapa\b|\b(aproxima|afasta)\b.*\bmapa\b|"
+     r"\b(zoom|zum)\b.*\bmapa\b",
+     "mapa da inicio"),
     # papel vivo (v7.6.7): configurar a tela do PC
     # dele (interruptor, botoes, varredura) e so do
     # dono; aprovado barrado, estranho em silencio.
@@ -930,6 +1038,30 @@ _RE_SO_DONO = (
      r"\b(abre|abrir|abra|mostra|mostrar)\b.*"
      r"\b(github|repositorio)\b",
      "olho de deus/upload github"),
+    # v7.8.9: estilo do grafo da Memoria (vortice/
+    # galaxia/rede/cerebro) e so do dono; 'memoria'
+    # ja caia em dado pessoal, 'grafo' nao.
+    (r"\b(grafo|vortice|vortex)\b.*"
+     r"\b(vortice|vortex|galaxia|rede|cerebro|"
+     r"memoria)\b|\bmodo (vortice|vortex|galaxia|"
+     r"rede|cerebro)\b|\b(muda|troca|poe|coloca|"
+     r"abre|mostra)\b.*\b(grafo|vortice|vortex)\b",
+     "grafo da memoria"),
+    # v7.9.1: cerebro trocavel (fixar motor,
+    # automatico, qual/motores vivos, tela) e so
+    # do dono; aprovado barrado, estranho silencio.
+    (r"\b(troca|troque|muda|mude|fixa|fixar|poe|"
+     r"coloca|usa|use|volta|voltar)\b.*"
+     r"\b(cerebro|cerebo|motor|llama|lama|ollama|"
+     r"gemini|groq|nemotron|nvidia|openrouter|"
+     r"automatico)\b|\bqual (cerebro|motor)\b|"
+     r"\bmotores vivos\b|\bcerebros vivos\b|"
+     r"\bquem respondeu\b|"
+     r"\blimites? (dos|das|de) (cerebros|motores)\b|"
+     r"\btela (do )?cerebro\b|"
+     r"\bcerebro (automatico|llama|gemini|groq|"
+     r"nemotron)\b",
+     "cerebro trocavel"),
     # biblioteca offline (v7.6.4): listar/ligar/
     # desligar/baixar modulo e so do dono.
     (r"biblioteca( offline| do ultron)?|"
@@ -997,9 +1129,79 @@ _RE_SO_DONO = (
     (r"\b(tranca|destranca|abre|fecha) (a |o )?"
      r"(porta|portao|fechadura)\b|\balarme\b",
      "seguranca da casa"),
+    # v7.9.5: pagina do HA/Bluetooth/atualizacoes/
+    # investigacao no navegador/mapa/ajuda pra
+    # Muse sao so do dono; aprovado barrado.
+    # 'bluetooth do celular' comum nao entra aqui
+    # (sem verbo de comando do servidor).
+    (r"\b(?:olha|olhar|ve|ver|abre|abrir|mostra|"
+     r"confere|procura|investiga|le|ler|resolve|"
+     r"arruma|explica|diagnostico|da um jeito|"
+     r"desativa|atualiza)\b.*\b(?:home ?assist|"
+     r"assistente da casa|bluetooth|mapa do "
+     r"bluetooth|atualizacoes da casa|"
+     r"atualizacoes do home)\b|"
+     r"\b(?:procura|investiga|mexe|le|olha|ve)"
+     r"\b.*\b(?:erros?|avisos?|logs?)\b.*\b"
+     r"(?:navegador|pagina)\b|"
+     r"\bpede ajuda (?:pra|para|a) (?:muse|musa)"
+     r"\b|\bexplica esse mapa\b",
+     "pagina ha/bluetooth"),
+    # v7.9.6: navegacao no navegador do PC, catalogo
+    # HA direto, rotas aprendidas e procurar botao
+    # de reiniciar sao so do dono; aprovado barrado.
+    (r"\b(?:rola|rolar|desce|sobe|volta|avanca|"
+     r"recarrega|foca|troca|fecha|abre|cria|clica|"
+     r"clicar|digita|digite|escreve)\b.*\b(?:"
+     r"navegador|pagina|aba|botao)\b|"
+     r"\b(?:nova aba|print da pagina|entidades do|"
+     r"entidades ligadas|rotas aprendidas|"
+     r"aprendeu da casa|aprendeu do navegador|"
+     r"botao de reiniciar|reiniciar sem reiniciar|"
+     r"sem reiniciar)\b|"
+     r"\b(?:liga|desliga|acende|apaga)\b.*\b(?:"
+     r"entidade|no home assist|pelo home assist)\b",
+     "navegador/casa direto"),
+    # v7.9.7: inventario/aprendizado HA, automacoes/
+    # cenas, historico/logs, backup, apelidos, diag
+    # diario, carta e docs oficiais sao so do dono.
+    (r"\b(?:inventario|automac\w*|cenas?|historico|"
+     r"backup|apelido|diagnostico diario|docs? "
+     r"oficiais|presenca|logs? de erro)\b.*\b(?:casa|"
+     r"home|assistente|entidade|tv|luz)\b|"
+     r"\b(?:cria|criar|apaga|apagar|restaura|"
+     r"restaurar)\b.*\b(?:automac\w*|cena|backup)\b|"
+     r"\bcarta\b.*\b(?:casa|aprendizado|muse)\b",
+     "inventario/aprendizado casa"),
+    # v7.10.2: atualizar casa/Core/OS/servidor,
+    # sequencia/passive Bluetooth e erros completos
+    # do HA sao so do dono.
+    (r"\b(?:atualiza|atualizar|atualize|instala|"
+     r"instalar)\b.*\b(?:home ?assist\w*|casa|"
+     r"core|haos|servidor|assistente da casa)\b|"
+     r"\bsequencia\b.*\bbluetooth\b|"
+     r"\b(?:passive scan|scan passivo)\b|"
+     r"\b(?:conta|contar|quantos)\b.*\berros?\b"
+     r".*\b(?:home ?assist\w*|casa)\b",
+     "casa atualizar/bluetooth/erros"),
+    # v7.10.4: inventario/lista completa de apps
+    # da TV e confirmacao 'abriu' da tentativa
+    # pendente sao so do dono (aprovado pode abrir
+    # app na TV, nao listar o inventario nem
+    # confirmar rota do dono).
+    (r"\b(lista|listar|quais|o que tem|"
+     r"inventario)\b.*\b(apps?|aplicativos?|"
+     r"instalad\w*)\b.*\b(tv|televisao|philips|"
+     r"quarto)\b|\bapps? instalados? (na |da )?"
+     r"(tv|televisao)\b|"
+     r"\blista completa\b.*\b(tv|televisao)\b",
+     "inventario da TV"),
+    (r"^(abriu|funcionou|deu certo|ta aberto|"
+     r"esta aberto|nao abriu|nao funcionou)$",
+     "confirmar abertura na TV"),
     # confirmacao solta: nao confirma acao do dono
     (r"^(sim|nao|pode|confirma|confirmo|sim pode|"
-     r"sim,? (instala|atualiza|apaga|limpa|reinicia|"
+     r"sim,? (instala|atualiza|apaga|limpa|reinicia|desliga|"
      r"roda)|pode (instalar|atualizar|apagar|"
      r"reiniciar))$", "confirmar acao do dono"),
 )
@@ -1009,6 +1211,11 @@ def motivo_so_dono(texto):
     """Categoria se o pedido e so do dono, senao ''.
     'Apaga a luz' e 'desliga a TV' continuam normais:
     so o objeto perigoso barra."""
+    # v7.9.4: canal Muse<->Ultron so do dono
+    # (normalizar tiraria os dois-pontos).
+    if re.match(r"\s*muse\s*:", str(texto or ""),
+                re.IGNORECASE):
+        return "conversa muse"
     t = normalizar(texto)
     t = re.sub(r"^(ei |oi )?(ultron )+", "", t)
     if not t:

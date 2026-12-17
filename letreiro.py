@@ -413,7 +413,7 @@ def mesclar_manchetes(listas, limite=MAX_MANCHETES,
 
 def _baixar(url, timeout=5, limite=2_000_000):
     req = urllib.request.Request(
-        url, headers={"User-Agent": "Ultron/7.1.3 "
+        url, headers={"User-Agent": "Ultron/7.10.5 "
                       "(leitor de manchetes do Carlos)"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read(limite)
@@ -641,7 +641,7 @@ def texto_catalogo_jornais(caminho=None):
             sem_rss.append(jornal["nome"])
     partes = [
         "Estou catalogando os jornais do Brasil pra ler "
-        "com você, Carlos. Com RSS público e na minha "
+        "com você, Senhor. Com RSS público e na minha "
         "roda de leitura: %s." % ", ".join(lendo)]
     if "MSN Brasil" in sem_rss:
         partes.append(
@@ -975,7 +975,7 @@ def resumo_local_noticia(manchete):
     item = normalizar_manchete(manchete)
     fonte = item["fonte"] or "letreiro"
     return (
-        "Pela manchete d%s, Carlos, é isto: %s. "
+        "Pela manchete d%s, Senhor, é isto: %s. "
         "Não tenho a matéria inteira aqui pra resumir "
         "além disso sem inventar." % (
             "o " + fonte if fonte == "G1" else "a " + fonte,
@@ -1116,7 +1116,7 @@ def buscar_texto_materia(link, timeout=8, buscador=None):
             return ""
     try:
         req = urllib.request.Request(
-            link, headers={"User-Agent": "Ultron/7.1.3"})
+            link, headers={"User-Agent": "Ultron/7.10.5"})
         with urllib.request.urlopen(
                 req, timeout=timeout) as resposta:
             bruto = resposta.read(2 * 1024 * 1024)

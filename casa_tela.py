@@ -1,4 +1,13 @@
-# casa_tela.py — Ultron v7.7.4 (base v7.6.6)
+# casa_tela.py — Ultron v7.10.5 (base v7.10.4)
+# v7.10.5: Casa > TVs pre-preenche IP/porta da
+# reserva (192.168.2.113:44245 da foto dele,
+# depuracao ativa; 45241 aposentada) e o campo
+# mascarado segue limpando ao apertar.
+# v7.10.3: Casa > TVs mostra media+remote/apps
+# anunciados e ganha pareamento da RESERVA ADB
+# do quarto (IP/porta/codigo mascarado, limpa ao
+# apertar, nunca guardado); caminho normal segue
+# o assistente da casa anunciado, ADB confessado.
 # v7.7.4: Casa > TVs = quarto (Philips) e sala
 # (Roku) so pelo assistente da casa, estado/apps
 # anunciados, botoes 28px; sem campo de codigo/
@@ -75,11 +84,11 @@ except Exception:
 
 ESTILO_ATIVO = ("background-color: #263318; color: #a3e635; "
                 "border: 1px solid #365314; border-radius: 6px; "
-                "font-weight: bold; font-size: 11px; "
+                "font-weight: bold; font-size: 12px; "
                 "padding: 2px 6px;")
 ESTILO_NORMAL = ("background-color: #18191d; color: #f4f4f5; "
                  "border: 1px solid #27272a; border-radius: 6px; "
-                 "font-size: 11px; padding: 2px 6px;")
+                 "font-size: 12px; padding: 2px 6px;")
 ESTILO_CAMPO = ("background-color: #18191d; color: #f4f4f5; "
                 "border: 1px solid #27272a; border-radius: 8px; "
                 "padding: 4px 8px; font-size: 12px;")
@@ -131,7 +140,7 @@ class TelaCasa(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 4, 6, 4)
-        layout.setSpacing(6)
+        layout.setSpacing(8)
         titulo = QLabel("Casa")
         titulo.setStyleSheet(
             "font-size: %dpx; font-weight: bold;"
@@ -139,7 +148,7 @@ class TelaCasa(QWidget):
         layout.addWidget(titulo)
         # v7.2.1: duas secoes, botoes pequenos, sem rolagem.
         linha_secoes = QHBoxLayout()
-        linha_secoes.setSpacing(4)
+        linha_secoes.setSpacing(6)
         self.btn_secao_ha = _botao("Home Assistant")
         self.btn_secao_ha.clicked.connect(
             lambda: self._mostrar_secao(0))
@@ -167,7 +176,7 @@ class TelaCasa(QWidget):
         self.pilhas_secoes.addWidget(pagina_ha)
         layout = QVBoxLayout(pagina_ha)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
+        layout.setSpacing(8)
         titulo_ha = QLabel("Home Assistant")
         titulo_ha.setStyleSheet(
             "font-size: %dpx; font-weight: bold;"
@@ -176,7 +185,7 @@ class TelaCasa(QWidget):
         # v7.3.1: duas sub-abas sem rolagem — conexao/
         # cena e entidades (paginadas, botoes 28 px).
         linha_sub = QHBoxLayout()
-        linha_sub.setSpacing(4)
+        linha_sub.setSpacing(6)
         self.btn_ha_conexao = _botao("Conexão e cena")
         self.btn_ha_conexao.clicked.connect(
             lambda: self._mostrar_ha_sub(0))
@@ -193,16 +202,16 @@ class TelaCasa(QWidget):
         self.pilha_ha.addWidget(pagina_conexao)
         layout = QVBoxLayout(pagina_conexao)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
+        layout.setSpacing(8)
         self.lbl_estado = QLabel("")
         self.lbl_estado.setWordWrap(True)
         self.lbl_estado.setStyleSheet(
-            "color: #fbbf24; font-size: 11px;")
+            "color: #fbbf24; font-size: 12px;")
         layout.addWidget(self.lbl_estado)
         # v7.6.8: varredura sempre ligada + aprendido
         # + mao (ultima acao/conexao com hora).
         linha_varredura = QHBoxLayout()
-        linha_varredura.setSpacing(4)
+        linha_varredura.setSpacing(6)
         self.btn_varredura = _botao("")
         self.btn_varredura.clicked.connect(
             self._alternar_varredura)
@@ -214,7 +223,7 @@ class TelaCasa(QWidget):
         linha_varredura.addWidget(self.btn_aprendido)
         layout.addLayout(linha_varredura)
         linha_descoberta = QHBoxLayout()
-        linha_descoberta.setSpacing(4)
+        linha_descoberta.setSpacing(6)
         self.btn_descoberta = _botao("")
         self._descoberta_confirmando = False
         self.btn_descoberta.clicked.connect(
@@ -225,21 +234,26 @@ class TelaCasa(QWidget):
         self.lbl_mao = QLabel("")
         self.lbl_mao.setWordWrap(True)
         self.lbl_mao.setStyleSheet(
-            "color: #a1a1aa; font-size: 11px;")
+            "color: #b8b8c2; font-size: 12px;")
         layout.addWidget(self.lbl_mao)
         self._atualizar_varredura_tela()
 
         lbl_cena = QLabel("Cena 'Cheguei' faz (toca pra "
                           "ligar/desligar):")
         lbl_cena.setStyleSheet(
-            "color: #a1a1aa; font-size: 11px;")
+            "color: #b8b8c2; font-size: 12px;")
         layout.addWidget(lbl_cena)
         grade = QGridLayout()
-        grade.setSpacing(4)
+        grade.setSpacing(6)
         self.botoes_cena = {}
+        _curtos_cena = {
+            "luzes": "Acender luzes",
+            "ar": "Ar-condicionado",
+            "tv": "Ligar TV"}
         for i, (acao, rotulo) in enumerate(
                 casa_ha.ACOES_CENA.items()):
-            b = _botao(rotulo)
+            b = _botao(_curtos_cena.get(acao, rotulo))
+            b.setToolTip(rotulo)
             b.clicked.connect(
                 lambda _c=False, a=acao: self._alternar_cena(a))
             grade.addWidget(b, i // 3, i % 3)
@@ -252,7 +266,7 @@ class TelaCasa(QWidget):
             self.cfg.get("url_ha") or casa_ha.URL_PADRAO)
         layout.addWidget(self.input_url)
         linha = QHBoxLayout()
-        linha.setSpacing(4)
+        linha.setSpacing(6)
         self.input_entidade = _campo("Cena no HA (scene.cheguei)")
         self.input_entidade.setText(
             self.cfg.get("entidade_cena") or "")
@@ -264,7 +278,7 @@ class TelaCasa(QWidget):
         layout.addLayout(linha)
 
         linha_token = QHBoxLayout()
-        linha_token.setSpacing(4)
+        linha_token.setSpacing(6)
         self.input_token = _campo(
             "Token de longa duração (só neste PC)",
             mascarado=True)
@@ -283,7 +297,7 @@ class TelaCasa(QWidget):
             "cofre, mascarado. Nunca no Telegram.")
         lbl_token.setWordWrap(True)
         lbl_token.setStyleSheet(
-            "color: #a1a1aa; font-size: 11px;")
+            "color: #b8b8c2; font-size: 12px;")
         layout.addWidget(lbl_token)
 
         lbl_sinais = QLabel(
@@ -292,10 +306,10 @@ class TelaCasa(QWidget):
             "não dispara a cena.")
         lbl_sinais.setWordWrap(True)
         lbl_sinais.setStyleSheet(
-            "color: #a1a1aa; font-size: 11px;")
+            "color: #b8b8c2; font-size: 12px;")
         layout.addWidget(lbl_sinais)
         linha_sinais = QHBoxLayout()
-        linha_sinais.setSpacing(4)
+        linha_sinais.setSpacing(6)
         self.btn_sinal_celular = _botao("Celular no Wi-Fi")
         self.btn_sinal_celular.clicked.connect(
             lambda: self._alternar_sinal("celular_no_wifi"))
@@ -318,7 +332,7 @@ class TelaCasa(QWidget):
         self.lbl_status = QLabel("")
         self.lbl_status.setWordWrap(True)
         self.lbl_status.setStyleSheet(
-            "color: #a3e635; font-size: 11px;")
+            "color: #a3e635; font-size: 12px;")
         layout.addWidget(self.lbl_status)
         layout.addStretch()
         self._montar_pagina_entidades()
@@ -357,7 +371,7 @@ class TelaCasa(QWidget):
             pagina_sensores = QWidget()
             layout_sensores = QVBoxLayout(pagina_sensores)
             aviso_s = QLabel(
-                "Sensores tropeçaram ao abrir, Carlos — a "
+                "Sensores tropeçaram ao abrir, Senhor — a "
                 "Casa continua de pé. Me manda um print que "
                 "eu corrijo.")
             aviso_s.setWordWrap(True)
@@ -406,7 +420,7 @@ class TelaCasa(QWidget):
         pagina = QWidget()
         lay = QVBoxLayout(pagina)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(4)
+        lay.setSpacing(6)
         titulo = QLabel("Mapa da família")
         titulo.setStyleSheet(
             "font-size: %dpx; font-weight: bold;"
@@ -415,17 +429,17 @@ class TelaCasa(QWidget):
         self.lbl_mapa = QLabel("")
         self.lbl_mapa.setWordWrap(True)
         self.lbl_mapa.setStyleSheet(
-            "color: #f4f4f5; font-size: 11px;")
+            "color: #f4f4f5; font-size: 12px;")
         lay.addWidget(self.lbl_mapa)
         self.lbl_mapa_lugares = QLabel("")
         self.lbl_mapa_lugares.setWordWrap(True)
         self.lbl_mapa_lugares.setStyleSheet(
-            "color: #a1a1aa; font-size: 11px;")
+            "color: #b8b8c2; font-size: 12px;")
         lay.addWidget(self.lbl_mapa_lugares)
         # Vincular: um botao por pessoa, gira candidatos.
         self.botoes_mapa_vinculo = {}
         linha_vinculo = QHBoxLayout()
-        linha_vinculo.setSpacing(4)
+        linha_vinculo.setSpacing(6)
         for chave, rotulo in (("carlos", "Eu"),
                               ("reinaldo", "Pai"),
                               ("leila", "Mãe")):
@@ -437,7 +451,7 @@ class TelaCasa(QWidget):
             self.botoes_mapa_vinculo[chave] = b
         lay.addLayout(linha_vinculo)
         linha = QHBoxLayout()
-        linha.setSpacing(4)
+        linha.setSpacing(6)
         self.btn_mapa_atualizar = _botao("Atualizar agora")
         self.btn_mapa_atualizar.clicked.connect(
             self._atualizar_mapa)
@@ -458,13 +472,13 @@ class TelaCasa(QWidget):
         lay.addLayout(linha)
         self.lbl_mapa_status = QLabel(
             "Avisos de chegada/saída (casa e trabalho) "
-            "só no seu Telegram, Carlos — nada de acender "
+            "só no seu Telegram, Senhor — nada de acender "
             "luz/TV sozinho por enquanto. Google Maps eu "
             "abro no seu navegador (login só lá); quem eu "
             "leio é o servidor da casa.")
         self.lbl_mapa_status.setWordWrap(True)
         self.lbl_mapa_status.setStyleSheet(
-            "color: #a3e635; font-size: 11px;")
+            "color: #a3e635; font-size: 12px;")
         lay.addWidget(self.lbl_mapa_status)
         lay.addStretch()
         self.pilhas_secoes.addWidget(pagina)
@@ -526,7 +540,7 @@ class TelaCasa(QWidget):
                     texto = mapa_familia.texto_status(
                         estados=dados)
             except Exception:
-                texto = ("Tropecei lendo o mapa, Carlos "
+                texto = ("Tropecei lendo o mapa, Senhor "
                          "— não invento onde ninguém tá.")
             self.mapa_pronto.emit(texto)
 
@@ -546,7 +560,7 @@ class TelaCasa(QWidget):
         opcoes = [""] + [c["entity_id"] for c in candidatos]
         if len(opcoes) == 1:
             self.lbl_mapa_status.setText(
-                "Sem candidato pra vincular ainda, Carlos "
+                "Sem candidato pra vincular ainda, Senhor "
                 "— aperta Atualizar agora com o celular "
                 "mandando pro servidor da casa.")
             return
@@ -559,7 +573,7 @@ class TelaCasa(QWidget):
         salvo["entidade"] = novo
         mapa_familia.salvar_config(cfg)
         self.lbl_mapa_status.setText(
-            "Vínculo guardado, Carlos: %s"
+            "Vínculo guardado, Senhor: %s"
             % (novo or "automático pelo nome"))
         self._atualizar_mapa()
 
@@ -572,7 +586,7 @@ class TelaCasa(QWidget):
         mapa_familia.salvar_config(cfg)
         self._atualizar_mapa_local()
         self.lbl_mapa_status.setText(
-            "Avisos do mapa %s, Carlos (só Telegram)."
+            "Avisos do mapa %s, Senhor (só Telegram)."
             % ("ligados" if cfg["avisos_ligados"]
                else "desligados"))
 
@@ -586,10 +600,10 @@ class TelaCasa(QWidget):
         except Exception:
             abriu = False
         self.lbl_mapa_status.setText(
-            "Google Maps aberto no seu navegador, Carlos "
+            "Google Maps aberto no seu navegador, Senhor "
             "— login só lá dentro."
             if abriu else
-            "O navegador não respondeu agora, Carlos — "
+            "O navegador não respondeu agora, Senhor — "
             "abre o Maps no celular.")
 
     def _mostrar_guia_mapa(self):
@@ -608,11 +622,13 @@ class TelaCasa(QWidget):
             % (self.tamanho_atual + 1))
         lay.addWidget(titulo)
         self.lbl_tv = QLabel(
-            "TV agora é só pelo assistente da "
-            "casa, Senhor. Sem pareamento direto.")
+            "TV pelo assistente da casa primeiro, "
+            "Senhor (caminho anunciado, efeito "
+            "conferido); ADB pareado só de reserva "
+            "no quarto, confessado.")
         self.lbl_tv.setWordWrap(True)
         self.lbl_tv.setStyleSheet(
-            "color: #fbbf24; font-size: 11px;")
+            "color: #fbbf24; font-size: 12px;")
         lay.addWidget(self.lbl_tv)
         self.lbl_tv_destino = {}
         self.botoes_tv = {}
@@ -623,11 +639,11 @@ class TelaCasa(QWidget):
                          "assistente da casa…")
             lbl.setWordWrap(True)
             lbl.setStyleSheet(
-                "color: #a1a1aa; font-size: 11px;")
+                "color: #b8b8c2; font-size: 12px;")
             lay.addWidget(lbl)
             self.lbl_tv_destino[destino] = lbl
             linha = QHBoxLayout()
-            linha.setSpacing(4)
+            linha.setSpacing(6)
             for acao, texto_botao in (
                     ("ligar", "Ligar"),
                     ("desligar", "Desligar"),
@@ -646,6 +662,59 @@ class TelaCasa(QWidget):
         self.btn_atualizar_tvs.clicked.connect(
             self._atualizar_tv)
         lay.addWidget(self.btn_atualizar_tvs)
+        # Reserva ADB do quarto (v7.10.3): codigo
+        # mascarado, limpa ao apertar, nunca
+        # guardado/logado. So reserva confessada.
+        lbl_adb = QLabel(
+            "Reserva ADB (quarto): depuração "
+            "Wi-Fi ativa em 192.168.2.113:44245 "
+            "(sua foto) — tento ela primeiro. "
+            "Parear: IP/porta de pareamento + "
+            "código da tela, campo mascarado, "
+            "código nunca guardado.")
+        lbl_adb.setWordWrap(True)
+        lbl_adb.setStyleSheet(
+            "color: #b8b8c2; font-size: 12px;")
+        lay.addWidget(lbl_adb)
+        linha_adb = QHBoxLayout()
+        linha_adb.setSpacing(6)
+        self.input_tv_ip = _campo("IP da TV")
+        self.input_tv_porta = _campo("porta")
+        try:
+            import tv as _tv_estado
+            _estado_tv = \
+                _tv_estado.carregar_estado_tv()
+            self.input_tv_ip.setText(
+                _estado_tv.get("ip")
+                or _tv_estado.IP_TV_QUARTO_CONHECIDO)
+            _porta_tv = int(
+                _estado_tv.get("porta_adb") or 0)
+            if _porta_tv in \
+                    _tv_estado.PORTAS_ADB_APOSENTADAS \
+                    or not _porta_tv:
+                _porta_tv = _tv_estado.\
+                    PORTA_ADB_CONHECIDA_QUARTO
+            self.input_tv_porta.setText(
+                str(_porta_tv))
+        except Exception:
+            self.input_tv_ip.setText("192.168.2.113")
+            self.input_tv_porta.setText("44245")
+        self.input_tv_codigo = _campo(
+            "código 6 dígitos", mascarado=True)
+        self.btn_parear_adb = _botao("Parear ADB")
+        self.btn_parear_adb.clicked.connect(
+            lambda: self._parear_adb_reserva(True))
+        self.btn_conectar_adb = _botao(
+            "Conectar ADB")
+        self.btn_conectar_adb.clicked.connect(
+            lambda: self._parear_adb_reserva(False))
+        for widget in (self.input_tv_ip,
+                       self.input_tv_porta,
+                       self.input_tv_codigo,
+                       self.btn_parear_adb,
+                       self.btn_conectar_adb):
+            linha_adb.addWidget(widget)
+        lay.addLayout(linha_adb)
         lay.addStretch()
         self.pilhas_secoes.addWidget(pagina)
 
@@ -683,8 +752,9 @@ class TelaCasa(QWidget):
             self.lbl_tv_destino["sala"].setText(
                 linhas[1])
             self.lbl_tv.setText(
-                "TV agora é só pelo assistente da "
-                "casa, Senhor.")
+                "TV pelo assistente da casa "
+                "primeiro, Senhor; ADB só de "
+                "reserva no quarto.")
         else:
             self.lbl_tv.setText(texto)
 
@@ -701,8 +771,7 @@ class TelaCasa(QWidget):
             try:
                 if acao == "youtube":
                     _ok, texto = casa_ha.abrir_app_tv(
-                        "YouTube", alvo=destino,
-                        relatar_erro=relatorios.append)
+                        "YouTube", alvo=destino)
                 else:
                     _ok, texto = casa_ha.\
                         controlar_tv_ha(
@@ -738,6 +807,36 @@ class TelaCasa(QWidget):
                         return
                 except Exception:
                     pass
+            self.tv_pronto.emit(texto)
+
+        threading.Thread(target=_rodar,
+                         daemon=True).start()
+
+    def _parear_adb_reserva(self, com_codigo):
+        ip = self.input_tv_ip.text().strip()
+        porta = self.input_tv_porta.text().strip()
+        codigo = self.input_tv_codigo.text().strip()
+        self.input_tv_codigo.clear()
+        self.lbl_tv.setText(
+            "Falando com a reserva ADB da Philips, "
+            "Senhor…")
+
+        def _rodar():
+            try:
+                import tv as _tv_adb
+                if com_codigo:
+                    _ok, texto = \
+                        _tv_adb.parear_adb_codigo(
+                            ip=ip or None,
+                            porta=porta or None,
+                            codigo=codigo)
+                else:
+                    _ok, texto = _tv_adb.conectar_adb(
+                        ip=ip or None,
+                        porta=porta or None)
+            except Exception:
+                texto = ("Tropecei na reserva ADB, "
+                         "Senhor — nada confirmado.")
             self.tv_pronto.emit(texto)
 
         threading.Thread(target=_rodar,
@@ -916,7 +1015,7 @@ class TelaCasa(QWidget):
                 texto = casa_ha.texto_estado()
             except Exception:
                 texto = ("Tropecei conferindo o Home "
-                         "Assistant, Carlos — sem fingir "
+                         "Assistant, Senhor — sem fingir "
                          "conexão.")
             self.estado_pronto.emit(texto)
             casa_ha.cache().atualizar_async(
@@ -943,7 +1042,7 @@ class TelaCasa(QWidget):
         casa_ha.salvar_config(self.cfg)
         self._pintar_cena()
         self.lbl_status.setText(
-            "Cena 'Cheguei' atualizada e guardada, Carlos.")
+            "Cena 'Cheguei' atualizada e guardada, Senhor.")
 
     def _cena_agora(self):
         janela = self.janela_principal
@@ -951,7 +1050,7 @@ class TelaCasa(QWidget):
         if callable(enviar):
             enviar("cena cheguei")
             self.lbl_status.setText(
-                "Pedindo a cena na Conversa, Carlos — lá eu "
+                "Pedindo a cena na Conversa, Senhor — lá eu "
                 "conto o que realmente aconteceu.")
 
     # ------------------------------------------------ sinais --
@@ -985,16 +1084,16 @@ class TelaCasa(QWidget):
         pagina = QWidget()
         lay = QVBoxLayout(pagina)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(4)
+        lay.setSpacing(6)
         self.lbl_ent_resumo = QLabel("")
         self.lbl_ent_resumo.setWordWrap(True)
         self.lbl_ent_resumo.setStyleSheet(
-            "color: #fbbf24; font-size: 11px;")
+            "color: #fbbf24; font-size: 12px;")
         lay.addWidget(self.lbl_ent_resumo)
         self.linhas_ent = []
         for i in range(5):
             linha = QHBoxLayout()
-            linha.setSpacing(4)
+            linha.setSpacing(6)
             b_nome = _botao("—")
             b_nome.clicked.connect(
                 lambda _c=False, idx=i:
@@ -1014,13 +1113,13 @@ class TelaCasa(QWidget):
             self.linhas_ent.append(
                 (b_nome, b_ligar, b_desligar))
         linha_pag = QHBoxLayout()
-        linha_pag.setSpacing(4)
+        linha_pag.setSpacing(6)
         self.btn_ent_anterior = _botao("Anterior")
         self.btn_ent_anterior.clicked.connect(
             lambda: self._paginar_entidades(-1))
         self.lbl_ent_pagina = QLabel("")
         self.lbl_ent_pagina.setStyleSheet(
-            "color: #a1a1aa; font-size: 11px;")
+            "color: #b8b8c2; font-size: 12px;")
         self.btn_ent_proxima = _botao("Próxima")
         self.btn_ent_proxima.clicked.connect(
             lambda: self._paginar_entidades(1))
@@ -1037,10 +1136,10 @@ class TelaCasa(QWidget):
             "Toca numa entidade pra controlar ela aqui.")
         self.lbl_ent_sel.setWordWrap(True)
         self.lbl_ent_sel.setStyleSheet(
-            "color: #a1a1aa; font-size: 11px;")
+            "color: #b8b8c2; font-size: 12px;")
         lay.addWidget(self.lbl_ent_sel)
         linha_nome = QHBoxLayout()
-        linha_nome.setSpacing(4)
+        linha_nome.setSpacing(6)
         self.input_nome_ent = _campo("Nome dela (editável)")
         linha_nome.addWidget(self.input_nome_ent, stretch=1)
         self.input_area_ent = _campo("Área da casa (quarto…)")
@@ -1051,7 +1150,7 @@ class TelaCasa(QWidget):
         linha_nome.addWidget(self.btn_salvar_nome_ent)
         lay.addLayout(linha_nome)
         linha_ctrl = QHBoxLayout()
-        linha_ctrl.setSpacing(4)
+        linha_ctrl.setSpacing(6)
         self.botoes_ent_ctrl = {}
         for acao, rotulo in (
                 ("volume_menos", "Vol −"),
@@ -1066,7 +1165,7 @@ class TelaCasa(QWidget):
             self.botoes_ent_ctrl[acao] = b
         lay.addLayout(linha_ctrl)
         linha_app = QHBoxLayout()
-        linha_app.setSpacing(4)
+        linha_app.setSpacing(6)
         self.input_app_ent = _campo(
             "App pra abrir (Netflix, YouTube…)")
         linha_app.addWidget(self.input_app_ent, stretch=1)
@@ -1078,7 +1177,7 @@ class TelaCasa(QWidget):
         linha_app.addWidget(self.btn_abrir_app_ent)
         lay.addLayout(linha_app)
         linha_midia = QHBoxLayout()
-        linha_midia.setSpacing(4)
+        linha_midia.setSpacing(6)
         self.input_midia_ent = _campo(
             "Link da mídia pra mandar pra TV")
         linha_midia.addWidget(self.input_midia_ent,
@@ -1091,7 +1190,7 @@ class TelaCasa(QWidget):
         self.lbl_ent_status = QLabel("")
         self.lbl_ent_status.setWordWrap(True)
         self.lbl_ent_status.setStyleSheet(
-            "color: #a3e635; font-size: 11px;")
+            "color: #a3e635; font-size: 12px;")
         lay.addWidget(self.lbl_ent_status)
         lay.addStretch()
         self.pilha_ha.addWidget(pagina)
@@ -1111,7 +1210,7 @@ class TelaCasa(QWidget):
         self._pintar_entidades()
         if not casa_ha.tem_token():
             self.lbl_ent_resumo.setText(
-                "Sem token ainda, Carlos — cola ele na "
+                "Sem token ainda, Senhor — cola ele na "
                 "sub-aba Conexão e cena que eu listo as "
                 "entidades de verdade aqui.")
             return
@@ -1215,9 +1314,20 @@ class TelaCasa(QWidget):
         if isinstance(ent["volume"], (int, float)):
             detalhe += " · volume %d%%" % round(
                 ent["volume"] * 100)
-        if ent["source_list"]:
+        apps_ent = list(ent.get("source_list")
+                        or []) + list(
+                            ent.get("activity_list")
+                            or [])
+        if apps_ent:
             detalhe += " · apps: " + ", ".join(
-                ent["source_list"][:8])
+                apps_ent[:8])
+        if ent.get("current_activity"):
+            detalhe += (" · atividade: "
+                        + ent["current_activity"])
+        if ent.get("app_name") or ent.get("app_id"):
+            detalhe += " · app: " + str(
+                ent.get("app_name")
+                or ent.get("app_id"))
         self.lbl_ent_sel.setText(
             "%s — %s (%s)" % (ent["nome"],
                               ent["estado"] or "?",
@@ -1227,7 +1337,7 @@ class TelaCasa(QWidget):
     def _salvar_nome_entidade(self):
         if not self._ent_selecionada:
             self.lbl_ent_status.setText(
-                "Escolhe uma entidade primeiro, Carlos.")
+                "Escolhe uma entidade primeiro, Senhor.")
             return
         self.lbl_ent_status.setText(
             casa_ha.definir_nome_area(
@@ -1246,7 +1356,7 @@ class TelaCasa(QWidget):
                                confirmado=False):
         if not self._ent_selecionada:
             self.lbl_ent_status.setText(
-                "Escolhe uma entidade primeiro, Carlos.")
+                "Escolhe uma entidade primeiro, Senhor.")
             return
         eid = self._ent_selecionada
         self.lbl_ent_status.setText(
@@ -1255,10 +1365,9 @@ class TelaCasa(QWidget):
         def _rodar():
             try:
                 if acao == "abrir_app":
-                    # v7.6.6 (erro 400): ADB pareado
-                    # primeiro, HA so validado — o
-                    # botao nao manda select_source
-                    # cru pra entidade sem o app.
+                    # v7.10.3: caminho HA anunciado
+                    # primeiro, ADB reserva do
+                    # quarto confessada.
                     _ok, texto = casa_ha.abrir_app_tv(
                         valor or "")
                 else:
@@ -1266,7 +1375,7 @@ class TelaCasa(QWidget):
                         eid, acao, valor=valor,
                         confirmado=confirmado)
             except Exception:
-                texto = ("Tropecei controlando, Carlos "
+                texto = ("Tropecei controlando, Senhor "
                          "— nada confirmado.")
             self.ent_status_pronto.emit(texto)
 
@@ -1281,7 +1390,7 @@ class TelaCasa(QWidget):
         if not self._ent_selecionada or not valor:
             self.lbl_ent_status.setText(
                 "Escolhe a TV e cola o link da mídia "
-                "primeiro, Carlos.")
+                "primeiro, Senhor.")
             return
         chave = (self._ent_selecionada, valor)
         if self._midia_confirmando != chave:
@@ -1326,7 +1435,7 @@ class TelaCasa(QWidget):
         if not silencioso:
             self.lbl_status.setText(
                 mensagem_token or (
-                    "Guardado neste PC, Carlos. Aperta "
+                    "Guardado neste PC, Senhor. Aperta "
                     "'Testar conexão' pra conferir."))
         self._atualizar_estado_local()
 

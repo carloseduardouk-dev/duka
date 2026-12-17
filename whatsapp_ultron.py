@@ -97,9 +97,7 @@ O_QUE_FALTA = (
     "por padrão e não responde ninguém sem leitura.")
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def _caminho_estado(pasta_dados=None):
@@ -640,7 +638,11 @@ def preparar_envio(nome, texto, contatos=None,
                     "só no seu PC)."
                     % (contato, contato))}
     final = mascarar_telefone(telefone)
+    # v7.9.1: rascunho pra revisao dele (cerebro
+    # trocavel): nada sai sem o sim explicito.
     return {"ok": True, "estado": "aguardando_sim",
+            "rascunho_revisao": True,
+            "precisa_confirmar": True,
             "contato": contato, "texto": texto,
             "telefone": telefone, "final": final,
             "mensagem": (

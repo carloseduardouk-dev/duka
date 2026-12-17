@@ -65,6 +65,7 @@ SERVICOS_MDNS = (
     "_airplay._tcp.local", "_raop._tcp.local",
     "_googlecast._tcp.local", "_androidtvremote2._tcp.local",
     "_adb-tls-connect._tcp.local", "_adb-tls-pairing._tcp.local",
+    "_adb._tcp.local",  # v7.10.4: redescobrir porta ADB da TV
     "_kdeconnect._udp.local", "_hap._tcp.local",
     "_homekit._tcp.local", "_miio._udp.local",
     "_shelly._tcp.local", "_esphomelib._tcp.local",
@@ -88,9 +89,7 @@ _TXT_PROIBIDO = ("token", "password", "senha", "secret",
                  "serial", "mac", "uuid", "key", "auth")
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def _limpo(texto):
@@ -378,7 +377,7 @@ def _baixar_descricao(url, timeout=3):
     abertura = urllib.request.build_opener(
         _RedirecionamentoLocal())
     pedido = urllib.request.Request(
-        url, headers={"User-Agent": "Ultron/6.9.9"})
+        url, headers={"User-Agent": "Ultron/7.10.5"})
     with abertura.open(pedido, timeout=timeout) as resp:
         cabecalhos = {str(k).lower(): str(v)
                       for k, v in resp.headers.items()}
@@ -673,7 +672,7 @@ def escutar_ssdp(timeout=2.5, fabrica_socket=None,
 
 
 def escutar_mdns(timeout=2.5, fabrica_socket=None,
-                 passivo=True):
+                 passivo=True, servicos=None):
     respostas = []
     fio = None
     if passivo and fabrica_socket is None:
@@ -683,8 +682,9 @@ def escutar_mdns(timeout=2.5, fabrica_socket=None,
             daemon=True)
         fio.start()
     respostas.extend(_escutar_ativo(
-        ENDERECO_MDNS, montar_consulta_mdns(), timeout,
-        fabrica_socket))
+        ENDERECO_MDNS,
+        montar_consulta_mdns(servicos or SERVICOS_MDNS),
+        timeout, fabrica_socket))
     if fio is not None:
         fio.join(timeout=1)
     return respostas[:MAX_PACOTES]
@@ -930,7 +930,7 @@ def texto_evento(registro, pedido_muse=False):
                        % ", ".join(servicos))
     base = (
         "Forcei a identificação do aparelho desconhecido, "
-        "Carlos, só pelo que ele anuncia de si na rede: "
+        "Senhor, só pelo que ele anuncia de si na rede: "
         "%s, nome '%s'%s. Nomeei ele aqui, registrei no "
         "Diário e na memória. É o visível dele — conta, "
         "arquivo, foto e conversa de ninguém eu não "

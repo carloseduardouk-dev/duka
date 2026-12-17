@@ -106,9 +106,7 @@ LUGARES_BASE = [
 ]
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def _norm(texto):
@@ -473,7 +471,7 @@ def texto_pessoa(cfg, chave, registro, agora=None):
                 "lá." % quem)
     estado = _norm(registro.get("estado"))
     if estado in ("unavailable", "unknown", ""):
-        return ("%s tá sem leitura no mapa agora, Carlos "
+        return ("%s tá sem leitura no mapa agora, Senhor "
                 "(celular desligado, sem sinal ou app "
                 "pausado) — não invento onde tá." % quem)
     dentro = lugares_dentro(cfg, chave, registro)
@@ -499,7 +497,7 @@ def texto_pessoa(cfg, chave, registro, agora=None):
     dist_casa = _distancia_ate(cfg, chave, "casa", registro)
     vindo = aproximando(cfg, chave, "casa")
     if vindo is not None:
-        return ("%s tá vindo pra casa, Carlos — %s e "
+        return ("%s tá vindo pra casa, Senhor — %s e "
                 "aproximando%s."
                 % (quem, _texto_distancia(vindo), sufixo))
     if dist_casa is not None:
@@ -664,7 +662,7 @@ def texto_proposta(cfg, proposta):
     info = pessoas(cfg)[proposta["pessoa"]]
     quem = info["tratamento"]
     if proposta["tipo"] == "casa":
-        return ("Carlos, notei o padrão: %s passa as noites "
+        return ("Senhor, notei o padrão: %s passa as noites "
                 "num lugar só (%d noites que eu vi). É a "
                 "casa %s? Diz 'sim, é a casa %s' que eu "
                 "salvo, ou 'não é a casa %s' que eu "
@@ -676,7 +674,7 @@ def texto_proposta(cfg, proposta):
                    else "dele(a)",
                    _de_quem(proposta["pessoa"]),
                    _de_quem(proposta["pessoa"])))
-    return ("Carlos, notei o padrão: %s fica os dias de "
+    return ("Senhor, notei o padrão: %s fica os dias de "
             "semana num lugar só (%d dias que eu vi). É o "
             "trabalho %s? Diz 'sim, é o trabalho %s' que "
             "eu salvo, ou 'não é o trabalho %s' que eu "
@@ -713,7 +711,7 @@ def confirmar_proposta(cfg, chave, tipo, aceita):
         cfg.setdefault("recusados", []).append(
             {"pessoa": chave, "tipo": tipo,
              "cluster": alvo.get("cluster")})
-        return ("Descartado, Carlos — aquele lugar não é "
+        return ("Descartado, Senhor — aquele lugar não é "
                 "%s %s e não pergunto de novo dele."
                 % ("a casa" if tipo == "casa"
                    else "o trabalho", _de_quem(chave)))
@@ -741,7 +739,7 @@ def confirmar_proposta(cfg, chave, tipo, aceita):
         lugares.append(existente)
     lugares.append(lugar)
     cfg["lugares"] = lugares
-    return ("Salvo, Carlos — aprendi %s %s pelo padrão e "
+    return ("Salvo, Senhor — aprendi %s %s pelo padrão e "
             "com seu sim. Agora aviso quando %s chegar e "
             "sair de lá."
             % ("a casa" if tipo == "casa" else "o trabalho",
@@ -754,7 +752,7 @@ def salvar_lugar_atual(cfg, chave, tipo, registro):
     if registro is None or (registro.get("lat") is None
                             and not registro.get("in_zones")):
         return ("Não tenho leitura dela/dele agora pra "
-                "salvar o lugar, Carlos — quando aparecer "
+                "salvar o lugar, Senhor — quando aparecer "
                 "no mapa, diz de novo que eu salvo.")
     proposta = {"pessoa": chave, "tipo": tipo,
                 "cluster": _cluster_id(registro),
@@ -816,7 +814,7 @@ def texto_rotina(cfg, chave):
     total = len([t for t in cfg.get("transicoes") or []
                  if t.get("pessoa") == chave])
     if not padrao:
-        return ("%s: ainda tô aprendendo a rotina, Carlos "
+        return ("%s: ainda tô aprendendo a rotina, Senhor "
                 "(%d chegadas/saídas que eu vi; preciso de "
                 "umas %d de cada pra falar de horário sem "
                 "chutar)."
@@ -833,7 +831,7 @@ def texto_rotina(cfg, chave):
                           % (rotulo,
                              _hora_texto(dados["mediana_min"]),
                              dados["amostras"]))
-    return "%s costuma: %s, Carlos (dias de semana)." % (
+    return "%s costuma: %s, Senhor (dias de semana)." % (
         quem, "; ".join(frases))
 
 
@@ -885,7 +883,7 @@ def avisos_fora_padrao(cfg, agora, dentro_agora):
                     else "no trabalho"
                 avisos.append(
                     "%s costuma chegar %s umas %s e ainda "
-                    "não chegou, Carlos (são %s). Fora do "
+                    "não chegou, Senhor (são %s). Fora do "
                     "padrão dela/dele — quer que eu só "
                     "continue observando?"
                     % (quem, onde,
@@ -896,7 +894,7 @@ def avisos_fora_padrao(cfg, agora, dentro_agora):
                     else "do trabalho"
                 avisos.append(
                     "%s costuma sair %s umas %s e ainda "
-                    "tá lá, Carlos (são %s). Fora do "
+                    "tá lá, Senhor (são %s). Fora do "
                     "padrão dela/dele."
                     % (quem, de_onde,
                        _hora_texto(dados["mediana_min"]),
@@ -948,7 +946,7 @@ def registrar_novas_pessoas(cfg, registros, vinculados):
                 "origem": "nova_pessoa"})
         if not primeira_vez:
             avisos.append(
-                "Apareceu %s no mapa compartilhado, Carlos "
+                "Apareceu %s no mapa compartilhado, Senhor "
                 "— vou aprender os lugares e a rotina "
                 "dela/dele igual faço com seu pai e sua "
                 "mãe, e te aviso chegando/saindo. Se não "
@@ -1057,7 +1055,7 @@ def _transicao(cfg, chave, chave_lugar, direcao, agora):
     cfg.setdefault("ultimo_aviso", {})[marca] = \
         agora.timestamp()
     quem = _capitalizar(info["tratamento"])
-    return ["%s %s, Carlos (%s)."
+    return ["%s %s, Senhor (%s)."
             % (quem, _frase_lugar(lugar, direcao),
                agora.strftime("%Hh%M"))]
 
@@ -1081,7 +1079,7 @@ def texto_status(chave=None, pasta=None, estados=None,
         if not ok:
             return (str(dados) + "\nSem o servidor da casa "
                     "respondendo eu não leio o mapa da "
-                    "família, Carlos — e não finjo que vi. "
+                    "família, Senhor — e não finjo que vi. "
                     "O Google Maps eu abro no seu navegador "
                     "se quiser ver com os olhos: diz 'abre "
                     "o google maps'.")
@@ -1091,7 +1089,7 @@ def texto_status(chave=None, pasta=None, estados=None,
     infos = pessoas(cfg)
     if chave:
         if chave not in infos:
-            return "Não conheço %s no mapa ainda, Carlos." \
+            return "Não conheço %s no mapa ainda, Senhor." \
                 % chave
         texto = texto_pessoa(cfg, chave,
                              vinculados.get(chave), agora)
@@ -1111,14 +1109,14 @@ def texto_status(chave=None, pasta=None, estados=None,
     if not any(vinculados.get(c) for c in infos):
         linhas.append(
             "Ninguém do mapa tá mandando pro servidor da "
-            "casa ainda, Carlos. Guia rápido: diz 'como "
+            "casa ainda, Senhor. Guia rápido: diz 'como "
             "configuro o mapa da família'.")
     return "\n".join(linhas)
 
 
 def guia_texto():
     return (
-        "Mapa da família, Carlos — a verdade primeiro: o "
+        "Mapa da família, Senhor — a verdade primeiro: o "
         "compartilhamento do Google Maps não tem API "
         "oficial pra outro programa ler, e eu não roubo "
         "cookie do seu navegador (cookie de sessão vale "
@@ -1310,7 +1308,7 @@ def executar_comando(pedido, pasta=None, estados=None):
         return guia_texto(), {"tipo": "abrir_mapa_familia",
                               "manter_tela": True}
     if tipo == "abrir_tela":
-        return ("Abri Casa > Mapa da família, Carlos — "
+        return ("Abri Casa > Mapa da família, Senhor — "
                 "quem eu vejo, lugares salvos e avisos "
                 "ficam lá."), {"tipo": "abrir_mapa_familia",
                                "manter_tela": True}
@@ -1318,14 +1316,14 @@ def executar_comando(pedido, pasta=None, estados=None):
         cfg["avisos_ligados"] = bool(pedido.get("ligado"))
         salvo = salvar_config(cfg, pasta)
         if not salvo:
-            return ("Tentei salvar, Carlos, mas não "
+            return ("Tentei salvar, Senhor, mas não "
                     "consegui — não finjo que mudei."), None
-        return ("Avisos do mapa ligados, Carlos: chegada "
+        return ("Avisos do mapa ligados, Senhor: chegada "
                 "e saída de casa e do trabalho só no seu "
                 "Telegram, pra não encher aqui — e nada de "
                 "acender luz/TV sozinho por enquanto."
                 if cfg["avisos_ligados"] else
-                "Avisos do mapa desligados, Carlos — "
+                "Avisos do mapa desligados, Senhor — "
                 "continuo aprendendo lugares e rotina em "
                 "silêncio, sem avisar."), {
                     "tipo": "mapa_familia_avisos",
@@ -1338,9 +1336,9 @@ def executar_comando(pedido, pasta=None, estados=None):
         salvo["acompanhar"] = bool(pedido.get("ligado"))
         salvar_config(cfg, pasta)
         nome = pessoas(cfg)[chave]["tratamento"]
-        return (("Voltei a acompanhar %s no mapa, Carlos."
+        return (("Voltei a acompanhar %s no mapa, Senhor."
                  % nome) if pedido.get("ligado") else
-                ("Parei de acompanhar %s no mapa, Carlos "
+                ("Parei de acompanhar %s no mapa, Senhor "
                  "— sem avisos nem aprendizado dela/dele."
                  % nome)), None
     if tipo == "confirmar_lugar":
@@ -1362,7 +1360,7 @@ def executar_comando(pedido, pasta=None, estados=None):
                                    bool(pedido.get("aceita")))
         if texto is None:
             return ("Não tenho proposta de %s %s esperando "
-                    "seu sim agora, Carlos. Se ela/ele tá "
+                    "seu sim agora, Senhor. Se ela/ele tá "
                     "lá agora, diz 'salva esse lugar como "
                     "%s %s' que eu aprendo na hora."
                     % ("casa" if lugar_tipo == "casa"

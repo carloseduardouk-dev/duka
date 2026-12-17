@@ -1,4 +1,6 @@
-# gemini.py
+# gemini.py — Ultron v7.9.2
+# v7.9.2: headers/usage reais pro failover_leve
+# (limite/custo honestos); chave nunca ecoada.
 # Chama o Gemini gratis do Google AI Studio, sem precisar de Ollama.
 # A chave fica num arquivo separado (gemini_config.json), e nao na
 # memoria do Ultron, porque a memoria vai junto no texto enviado a IA.
@@ -65,6 +67,27 @@ def salvar_gemini_config(chave, modelo, pasta=None):
         return False
 
 
+def _registrar_info(cabecalhos, dados):
+    try:
+        import failover_leve as _fo
+        # usageMetadata do Gemini vira usage generico
+        # (so tokens informados; custo nao inventado).
+        if isinstance(dados, dict) and isinstance(
+                dados.get("usageMetadata"), dict):
+            um = dados["usageMetadata"]
+            dados = dict(dados, usage={
+                "prompt_tokens": um.get("promptTokenCount"),
+                "completion_tokens": um.get(
+                    "candidatesTokenCount"),
+                "total_tokens": um.get("totalTokenCount")})
+        info = _fo.extrair_info_limite_custo(
+            dict(cabecalhos or {}), dados)
+        if info:
+            _fo.registrar_info("gemini", info)
+    except Exception:
+        pass
+
+
 def chamar_gemini(prompt, chave, modelo="gemini-2.5-flash", timeout=30, url_base=None):
     # Chama a API REST do Gemini. So usa a biblioteca padrao do Python.
     # Nunca joga erro para fora: qualquer problema vira uma frase
@@ -87,16 +110,53 @@ def chamar_gemini(prompt, chave, modelo="gemini-2.5-flash", timeout=30, url_base
         )
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             dados = json.loads(resp.read().decode("utf-8"))
+            _registrar_info(resp.headers, dados)
     except urllib.error.HTTPError as e:
+        _registrar_info(getattr(e, "headers", None), None)
+        # v7.9.4: codigo/motivo REAL do Google
+        # (error.status), sanitizado e curto — o
+        # tropeco nao fica generico. Chave nunca.
+        _detalhe = ""
+        try:
+            _corpo_erro = json.loads(
+                e.read().decode("utf-8", "replace"))
+            _erro_g = (_corpo_erro or {}).get(
+                "error") or {}
+            _status_g = str(
+                _erro_g.get("status") or "")[:40]
+            if _status_g:
+                _detalhe = " (%s)" % _status_g
+            if _status_g == "API_KEY_INVALID" or \
+                    "api key" in str(
+                        _erro_g.get("message")
+                        or "").lower():
+                return ("Erro Gemini: chave invalida "
+                        "ou sem permissao%s. Crie uma "
+                        "chave nova no Google AI "
+                        "Studio e cole de novo."
+                        % _detalhe)
+        except Exception:
+            pass
         if e.code == 400:
-            return "Erro Gemini: chave ou modelo invalido. Confira a chave colada na aba Cerebro e o modelo escolhido."
+            return ("Erro Gemini: chave ou modelo "
+                    "invalido%s. Confira a chave "
+                    "colada na aba Cerebro e o "
+                    "modelo escolhido." % _detalhe)
         if e.code in (401, 403):
             return "Erro Gemini: chave invalida ou sem permissao. Crie uma chave nova no Google AI Studio e cole de novo."
         if e.code == 429:
             return "Erro Gemini: limite gratis atingido por agora. Espera um pouco e tenta de novo."
-        return f"Erro Gemini: o Google respondeu com erro {e.code}. Tenta de novo em um minuto."
-    except Exception:
-        return "Erro Gemini: sem internet ou o Gemini esta fora do ar agora. Confere a conexao e tenta de novo."
+        return ("Erro Gemini: o Google respondeu "
+                "com erro %d%s. Tenta de novo em "
+                "um minuto." % (e.code, _detalhe))
+    except Exception as exc:
+        # v7.9.4: causa real (dns/timeout/sem rota/
+        # recusado), nunca "sem internet" generico.
+        try:
+            import diagnostico_cerebros as _diag
+            return _diag.marcador_rede("Gemini", exc)
+        except Exception:
+            return "Erro Gemini: rede:erro (erro nao identificado na chamada)."
 
     try:
         partes = []
@@ -167,9 +227,13 @@ def chamar_gemini_visao(prompt, caminho_imagem, chave,
         return ("Erro Gemini: o Google respondeu com erro "
                 "%d ao olhar a imagem. Tenta de novo em um "
                 "minuto." % e.code)
-    except Exception:
-        return ("Erro Gemini: sem internet ou o Gemini "
-                "esta fora do ar agora.")
+    except Exception as exc:
+        try:
+            import diagnostico_cerebros as _diag
+            return _diag.marcador_rede("Gemini", exc)
+        except Exception:
+            return ("Erro Gemini: rede:erro (erro nao "
+                    "identificado na chamada).")
     try:
         partes = []
         for cand in dados.get("candidates", []):

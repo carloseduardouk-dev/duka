@@ -265,7 +265,7 @@ _DIAS_PT = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 
 
 def _get_json(url, timeout=6):
-    req = urllib.request.Request(url, headers={"User-Agent": "Ultron/5.5"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Ultron/7.10.5"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
 

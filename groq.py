@@ -1,4 +1,7 @@
-# groq.py
+# groq.py — Ultron v7.9.2
+# v7.9.2: headers de limite/usage reais vao pro
+# failover_leve (limite/custo honestos, sem
+# inventar); chave nunca no retorno/estado.
 # Chama a Groq gratis (console.groq.com), sem precisar de Ollama.
 # A chave fica num arquivo separado (groq_config.json), e nao na
 # memoria do Ultron, porque a memoria vai junto no texto enviado a IA.
@@ -112,6 +115,17 @@ def salvar_groq_config(chave, modelo, pasta=None):
         return False
 
 
+def _registrar_info(cabecalhos, dados):
+    try:
+        import failover_leve as _fo
+        info = _fo.extrair_info_limite_custo(
+            dict(cabecalhos or {}), dados)
+        if info:
+            _fo.registrar_info("groq", info)
+    except Exception:
+        pass
+
+
 def chamar_groq(prompt, chave, modelo="openai/gpt-oss-120b", timeout=30):
     # Chama a API da Groq (formato compativel com OpenAI).
     # So usa a biblioteca padrao do Python.
@@ -131,7 +145,9 @@ def chamar_groq(prompt, chave, modelo="openai/gpt-oss-120b", timeout=30):
         )
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             dados = json.loads(resp.read().decode("utf-8"))
+            _registrar_info(resp.headers, dados)
     except urllib.error.HTTPError as e:
+        _registrar_info(getattr(e, "headers", None), None)
         if e.code == 400:
             return "Erro Groq: modelo invalido ou pedido rejeitado. Confira o modelo escolhido na aba Cerebro."
         if e.code in (401, 403):
@@ -139,8 +155,14 @@ def chamar_groq(prompt, chave, modelo="openai/gpt-oss-120b", timeout=30):
         if e.code == 429:
             return "Erro Groq: limite gratis atingido por agora. Espera um pouco e tenta de novo."
         return f"Erro Groq: a Groq respondeu com erro {e.code}. Tenta de novo em um minuto."
-    except Exception:
-        return "Erro Groq: sem internet ou a Groq esta fora do ar agora. Confere a conexao e tenta de novo."
+    except Exception as exc:
+        # v7.9.4: causa real (dns/timeout/sem rota/
+        # recusado), nunca "sem internet" generico.
+        try:
+            import diagnostico_cerebros as _diag
+            return _diag.marcador_rede("Groq", exc)
+        except Exception:
+            return "Erro Groq: rede:erro (erro nao identificado na chamada)."
 
     try:
         escolhas = dados.get("choices", [])

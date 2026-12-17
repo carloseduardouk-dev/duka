@@ -156,7 +156,7 @@ class TelaMiniNavegador(QWidget):
                 QWebEnginePage)
         except Exception:
             self.lbl_status.setText(
-                "Motor web não instalado neste PC, Carlos — "
+                "Motor web não instalado neste PC, Senhor — "
                 "não vou fingir que abri aqui dentro. "
                 "Escreve na Conversa \"preciso instalar o "
                 "navegador embutido\" que eu instalo o pacote "

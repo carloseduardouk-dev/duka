@@ -321,7 +321,7 @@ def nome_barrado(nome, confianca, agora=None,
                  estado=None, brilho=None,
                  qualidade_boa=None):
     """True se esse nome NAO pode rotular o rosto:
-    confianca fraca/ausente, Carlos em cooldown pos-
+    confianca fraca/ausente, Senhor em cooldown pos-
     correcao, escuro/luz baixa demais pra distancia,
     ou qualidade do rosto insuficiente (v7.6.3).
     Rosto barrado = pessoa sem nome."""
@@ -1711,7 +1711,7 @@ def cadastrar_por_fotos(caminhos, nome, base=None, cv2=None):
         elif erro:
             erros.append(erro)
     if not amostras:
-        return False, ("Não cadastrei %s, Carlos: %s. Nenhuma "
+        return False, ("Não cadastrei %s, Senhor: %s. Nenhuma "
                        "foto foi alterada." % (
                            nome, "; ".join(erros) or
                            "nenhum rosto detectável"))

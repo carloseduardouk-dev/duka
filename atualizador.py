@@ -1,4 +1,20 @@
-# atualizador.py — Ultron v7.8.4 (base v7.8.3)
+# atualizador.py — Ultron v7.10.8 (base v7.9.2)
+# v7.10.8 (erro real 08:57: zip v7.10.7 recusado
+# 1x por nao ler oculto/calendario.py): leitura
+# de entrada do zip com retry curto (reabre o zip,
+# espera 0,3/0,6 s — arquivo em uso/travado passa)
+# na validacao E na extracao pro staging; so
+# depois de TODOS os arquivos no staging troca
+# por cima (nunca parcial). Recusa confessa causa
+# curta e relata sanitizado no correio.
+# v7.9.2: cerebro_failover_estado.json (cooldown/
+# contagem local/limite informado, sem segredo)
+# no NUNCA_SOBRESCREVER: sobrevive ao update.
+# v7.8.5: escolha do interruptor 'Mostrar
+# indisponiveis' mora no voz_estado.json em
+# voz/, ja fora do zip e no NUNCA_SOBRESCREVER
+# desde a v7.6.8: sobrevive ao update, padrao
+# desligado pra estado antigo sem o campo.
 # v7.8.4: interruptor/data do upload diario
 # moram no github_upload_estado.json, ja no
 # NUNCA_SOBRESCREVER desde a v7.7.8: sobrevivem
@@ -179,6 +195,7 @@ import re
 import shutil
 import stat
 import tempfile
+import time
 import unicodedata
 import zipfile
 from datetime import date, datetime
@@ -277,6 +294,7 @@ NUNCA_SOBRESCREVER = (ARQUIVO_VERSAO, ARQUIVO_MARCADOR,
                       # (v7.1.7): estado local, nunca
                       # do zip nem sobrescrito por ele.
                       "vigia_saida_estado.json",
+    "camera_episodio_estado.json",
                       "fechamentos_estado.json",
                       # v7.1.8: rotinas do Carlos, modo
                       # discreto, reservas NVIDIA/OpenRouter
@@ -341,6 +359,17 @@ NUNCA_SOBRESCREVER = (ARQUIVO_VERSAO, ARQUIVO_MARCADOR,
                       "casa_aprendizado.json",
                       "casa_cenas.json",
                       "casa_mao_estado.json",
+                      # v7.11.1: backup/estado do painel
+                      # da casa (config anterior dele).
+                      "casa_painel_backup.json",
+                      "casa_painel_estado.json",
+                      # v7.11.2: registro da otimizacao
+                      # leve (desfazer/quarentena).
+                      "otimizacao_leve.json",
+                      # v7.11.7: modo defesa
+                      # (ligado/desligado dele).
+                      "defesa_estado.json",
+                      "defesa_rede_estado.json",
                       # v7.3.2: preferencia acordar com o
                       # PC + logs de abertura/janela sao
                       # estado local, nunca do zip.
@@ -420,11 +449,56 @@ NUNCA_SOBRESCREVER = (ARQUIVO_VERSAO, ARQUIVO_MARCADOR,
                       "olho_deus_estado.json",
                       "olho_deus_cache.json",
                       "github_upload_estado.json",
+                      # v7.8.5: camada/zoom explicitos
+                      # do mapa da Inicio sao estado
+                      # local, nunca vem do zip.
+                      "mapa_estado.json",
                       # v7.8.1: registro das vozes
                       # manuais (par .onnx/.json mora
                       # em voz/manuais/, fora do zip)
                       # e estado local, nunca do zip.
-                      "vozes_manuais.json")
+                      "vozes_manuais.json",
+                      # v7.9.1: escolha do motor fixado/
+                      # automatico e estado local, fora
+                      # do zip, sobrevive ao update.
+                      "cerebro_motor_estado.json",
+                      # v7.9.2: failover leve estado
+                      # local fora do zip.
+                      "cerebro_failover_estado.json",
+                      # v7.9.5: sites lembrados com
+                      # aprovacao dele + cooldown do
+                      # pedido de ajuda pra Muse sao
+                      # estado local, fora do zip.
+                      "casa_pagina_sites.json",
+                      "casa_pagina_ajuda.json",
+                      # v7.9.6: rotas aprendidas da
+                      # casa/navegador sao estado
+                      # local, fora do zip.
+                      "casa_rotas_aprendidas.json",
+                      # v7.9.7: inventario/apelidos/
+                      # propostas/docs/diag diario da
+                      # casa sao estado local.
+                      "casa_inventario.json",
+                      # v7.10.1: inventario leve da
+                      # rede (conhecido/novo) e estado
+                      # local, fora do zip.
+                      "rede_inventario_estado.json",
+                      "rede_conhecidos.json",
+                      "descoberta_estado.json",
+                      # v7.10.3: rotas aprendidas
+                      # HA/TV + episodios de ajuda
+                      # sao estado local fora do zip.
+                      "ha_tv_aprendizado.json",
+                      # v7.10.5: inventario/rotas/
+                      # endpoint ADB da TV sao estado
+                      # local fora do zip (44245 etc).
+                      "tv_apps.json",
+                      "tv_estado.json",
+                      "tv_pareamento.json",
+                      # v7.10.6: orientacoes da Muse
+                      # registradas local (sanitizadas)
+                      # sao estado local fora do zip.
+                      "orientacoes_muse.json")
 
 _RE_VERSAO = re.compile(r"v?(\d+)\.(\d+)(?:\.(\d+))?")
 
@@ -803,6 +877,55 @@ def _pode_extrair(relativo):
     return base.lower().endswith(EXTENSOES_OK)
 
 
+TENTATIVAS_LEITURA_ZIP = 3
+ESPERAS_LEITURA_ZIP_S = (0.3, 0.6)
+
+
+def _ler_entrada_zip(caminho_zip, nome_entrada,
+                     tentativas=None, dormir=None):
+    """Le 1 entrada reabrindo o zip a cada tentativa
+    (v7.10.8): falha transitoria de leitura (zip em
+    uso/travado, disco ocupado) ganha retry curto;
+    falha persistente levanta a ultima excecao sem
+    tocar em arquivo nenhum."""
+    total = int(tentativas or TENTATIVAS_LEITURA_ZIP)
+    dormir = dormir or time.sleep
+    ultimo_erro = None
+    for tentativa in range(max(1, total)):
+        try:
+            with zipfile.ZipFile(caminho_zip) as zf:
+                return zf.read(nome_entrada)
+        except Exception as exc:
+            ultimo_erro = exc
+            if tentativa < total - 1:
+                espera = ESPERAS_LEITURA_ZIP_S[min(
+                    tentativa,
+                    len(ESPERAS_LEITURA_ZIP_S) - 1)]
+                try:
+                    dormir(espera)
+                except Exception:
+                    pass
+    raise ultimo_erro
+
+
+def _abrir_zip_com_retry(caminho_zip, dormir=None):
+    dormir = dormir or time.sleep
+    ultimo_erro = None
+    for tentativa in range(TENTATIVAS_LEITURA_ZIP):
+        try:
+            return zipfile.ZipFile(caminho_zip)
+        except Exception as exc:
+            ultimo_erro = exc
+            if tentativa < TENTATIVAS_LEITURA_ZIP - 1:
+                try:
+                    dormir(ESPERAS_LEITURA_ZIP_S[min(
+                        tentativa,
+                        len(ESPERAS_LEITURA_ZIP_S) - 1)])
+                except Exception:
+                    pass
+    raise ultimo_erro
+
+
 def validar_zip(caminho_zip):
     """Valida sem tocar em nada e sem executar codigo do zip.
 
@@ -817,7 +940,7 @@ def validar_zip(caminho_zip):
             "isso não é um .zip. Arrasta o arquivo "
             "ultron-vX.Y.zip da atualização.")
     try:
-        zf = zipfile.ZipFile(caminho_zip)
+        zf = _abrir_zip_com_retry(caminho_zip)
     except Exception:
         raise ErroAtualizacao(
             "esse zip está quebrado ou não é um zip de verdade. "
@@ -908,11 +1031,14 @@ def validar_zip(caminho_zip):
         for info, destino in arquivos:
             if destino.lower().endswith(".py"):
                 try:
-                    codigo = zf.read(info)
+                    codigo = _ler_entrada_zip(
+                        caminho_zip, info.filename)
                 except Exception:
                     raise ErroAtualizacao(
-                        "não consegui ler %s dentro do zip. "
-                        "Recusado, não mexi em nada." % destino)
+                        "não consegui ler %s dentro do zip "
+                        "mesmo tentando de novo (arquivo em "
+                        "uso/travado?). Recusado, não mexi "
+                        "em nada." % destino)
                 try:
                     compile(codigo, destino, "exec")
                 except SyntaxError as exc:
@@ -929,7 +1055,9 @@ def validar_zip(caminho_zip):
                             m.group(1).decode("utf-8", "replace"))
             elif destino == "LEIA-ME.md" and not versao:
                 try:
-                    texto = zf.read(info)[:4000].decode(
+                    texto = _ler_entrada_zip(
+                        caminho_zip,
+                        info.filename)[:4000].decode(
                         "utf-8", "replace")
                 except Exception:
                     texto = ""
@@ -1116,13 +1244,24 @@ def aplicar_atualizacao(caminho_zip, pasta=None, automatica=False,
     staging = tempfile.mkdtemp(
         prefix=".atualizacao-staging-", dir=pasta)
     try:
-        with zipfile.ZipFile(caminho_zip) as zf:
-            for info, destino in info_zip["arquivos"]:
-                alvo = os.path.join(staging, *destino.split("/"))
-                os.makedirs(os.path.dirname(alvo), exist_ok=True)
-                with zf.open(info) as origem, \
-                        open(alvo, "wb") as saida:
-                    shutil.copyfileobj(origem, saida)
+        # v7.10.8: cada arquivo lido com retry curto
+        # pro staging; se um nao ler, recusa ANTES de
+        # trocar qualquer arquivo (nunca parcial).
+        for info, destino in info_zip["arquivos"]:
+            alvo = os.path.join(staging, *destino.split("/"))
+            os.makedirs(os.path.dirname(alvo), exist_ok=True)
+            try:
+                dados = _ler_entrada_zip(
+                    caminho_zip, info.filename)
+            except Exception:
+                raise ErroAtualizacao(
+                    "não consegui ler %s dentro do zip "
+                    "mesmo tentando de novo (arquivo em "
+                    "uso/travado?). Recusado antes de "
+                    "trocar qualquer arquivo, não mexi "
+                    "em nada." % destino)
+            with open(alvo, "wb") as saida:
+                saida.write(dados)
         try:
             for destino in destinos:
                 origem = os.path.join(staging, *destino.split("/"))
@@ -1743,6 +1882,20 @@ def atualizar_a_pedido(pasta=None, downloads=None,
             automatica=False, origem_pedido=origem,
             zip_origem=busca["origem"])
     except ErroAtualizacao as exc:
+        try:
+            import log_reinicio as _log_erro
+            _log_erro.relatar_erro_async({
+                "area": "atualizador",
+                "tentou": "validar/instalar zip novo "
+                          "do correio/downloads",
+                "aconteceu": "zip recusado: %s"
+                             % str(exc)[:160],
+                "causa_possivel": "arquivo do zip em "
+                                  "uso/travado, zip "
+                                  "quebrado ou pacote "
+                                  "invalido"})
+        except Exception:
+            pass
         return dict(
             base, estado="recusou", zip=busca["caminho"],
             versao=busca["versao"],

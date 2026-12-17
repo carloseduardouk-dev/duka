@@ -1,4 +1,7 @@
-# casa_aprendizado.py — Ultron v7.6.8
+# casa_aprendizado.py — Ultron v7.10.3 (base v7.10.2)
+# v7.10.3: capacidades/apps anunciados de
+# media_player E remote (source/activity/app_id)
+# aprendidos sem desaprender.
 # Ordens do Senhor: "Varredura HA, sempre ligado" +
 # "Aprender tudo HA". Inventario persistente do
 # assistente da casa: entidades, dominio, nome,
@@ -34,6 +37,7 @@ _CAP_DOMINIO = {
     "fan": ("ligar/desligar",),
     "media_player": ("ligar/desligar", "volume",
                      "pausar/tocar"),
+    "remote": ("controle remoto",),
     "climate": ("ligar/desligar", "temperatura"),
     "cover": ("abrir/fechar",),
     "lock": ("trancar/destrancar",),
@@ -50,10 +54,7 @@ _CAP_DOMINIO = {
 }
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t
-                   if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def _norm(texto):
@@ -112,13 +113,24 @@ def capacidades_de(entity_id, attrs):
                for m in modos):
             caps.append("cor")
     if dominio == "media_player":
-        if attrs.get("source_list"):
-            caps.append("apps/fontes anunciados")
         recursos = attrs.get("supported_features")
+        if attrs.get("source_list") and isinstance(
+                recursos, int) and recursos & 2048:
+            caps.append("apps/fontes anunciados "
+                        "(select_source)")
         if isinstance(recursos, int) and \
-                not (recursos & 2048):
-            caps = [c for c in caps
-                    if c != "apps/fontes anunciados"]
+                recursos & 512:
+            caps.append("abrir app/midia "
+                        "(play_media)")
+        if attrs.get("app_id") or \
+                attrs.get("app_name"):
+            caps.append("app atual anunciado")
+    if dominio == "remote":
+        if attrs.get("activity_list"):
+            caps.append("atividades/apps "
+                        "anunciados (activity)")
+        if attrs.get("current_activity"):
+            caps.append("atividade atual anunciada")
     if dominio == "climate" and \
             attrs.get("hvac_modes"):
         caps.append("modos: " + ", ".join(
@@ -186,6 +198,49 @@ def aprender(estados, locais=None, pasta=None,
                                 or "") in (
                 "unavailable", "unknown"),
         })
+        # v7.10.3: apps/source/activity anunciados
+        # aprendidos em uniao (nunca desaprende:
+        # leitura vazia nao apaga o que ja anunciou).
+        if dominio in ("media_player", "remote"):
+            anunciados = []
+            for chave in ("source_list",
+                          "activity_list"):
+                for valor in (attrs.get(chave)
+                              or []):
+                    if str(valor).strip() and \
+                            str(valor) not in \
+                            anunciados:
+                        anunciados.append(str(valor))
+            for chave in ("app_list",
+                          "supported_apps", "apps"):
+                bruto = attrs.get(chave)
+                if isinstance(bruto, dict):
+                    bruto = list(bruto.keys())
+                for valor in bruto or []:
+                    nome_app = str(
+                        valor.get("name")
+                        or valor.get("app_name")
+                        if isinstance(valor, dict)
+                        else valor)
+                    if nome_app.strip() and \
+                            nome_app not in anunciados:
+                        anunciados.append(nome_app)
+            antigos = registro.get(
+                "apps_anunciados") or []
+            registro["apps_anunciados"] = (
+                list(antigos) + [a for a in
+                                 anunciados
+                                 if a not in antigos]
+            )[:60]
+            atual = str(attrs.get("app_name")
+                        or attrs.get("source")
+                        or attrs.get(
+                            "current_activity") or "")
+            if atual:
+                registro["app_atual"] = atual
+            if attrs.get("app_id"):
+                registro["app_id"] = str(
+                    attrs["app_id"])
         # Padrao observado: hora em que costuma
         # estar ligada (contagem leve, sem acao).
         if registro["estado"] in (

@@ -1,4 +1,47 @@
-# telegram_bot.py — Ultron v7.5.6 (base v7.5.5)
+# telegram_bot.py — Ultron v7.12.7 (base v7.11.6)
+# v7.12.6: parear depuracao sem fio do tablet pelo
+# Telegram NUNCA pede codigo: responde curto mandando
+# o Senhor ao PC (Conversa local, dialogo mascarado).
+# Aprovado segue barrado.
+# v7.12.5: teste do tablet Samsung atendido AQUI,
+# no handler do dono, antes do callback pro
+# entalho/cerebro. Erro real 14:58: frase exata
+# caiu no Llama do processo velho e nenhum
+# relatorio saiu. Agora ack imediato + executor
+# local em thread + relatorio neste chat; o
+# entalho so registra o evento no Diario.
+# v7.11.6: sendMediaGroup — album ordenado de
+# prints das abas so pro dono pareado, lotes de
+# ate 10 com legenda por foto; lote que falhar
+# tenta foto a foto e confessa o que nao foi.
+# v7.10.6: MUSE: do dono que nao e segredo isolado
+# e orientacao — nao apaga como segredo, nao coleta
+# chave, nao vira comando de barra/privado; quem
+# classifica e o entalho/conversa_muse. Aprovado/
+# estranho/grupo seguem barrados/silencio.
+# v7.10.4: mensagem longa (inventario completo
+# da TV) corta em linha, nunca no meio do nome.
+# v7.9.6: navegacao/casa direto/rotas so do dono
+# (telegram_privado barra aprovado); procurar
+# botao reiniciar sem reiniciar nunca arma sim.
+# v7.9.5: pagina HA/Bluetooth/mapa/investigacao
+# so do dono (telegram_privado barra aprovado);
+# /atualizar segue primeiro no menu.
+# v7.9.4 (Senhor insistiu: chave pelo Telegram so
+# do dono pareado, maxima protecao): segredo
+# detectado aqui, ANTES de encaminhar pra
+# Conversa/cerebro/log/diario, e a mensagem e
+# apagada na hora (deleteMessage). Dono privado:
+# encaminha com contexto (message_id, tipo_chat,
+# mensagem_apagada) pro entalho guardar no cofre
+# e testar uma por vez (chave_telegram.py).
+# Aprovado: apaga e barra com a frase so-do-dono,
+# sem guardar. Estranho: apaga e silencio total,
+# sem guardar nem gerar pedido. Grupo/canal:
+# apaga se der e ignora, nunca aceita. Token do
+# proprio bot: apaga, nao guarda nem troca pelo
+# Telegram (so tela Celular/Conversa do PC) e
+# avisa da nuvem/exposicao. Valor nunca ecoado.
 # v7.5.6: /atualizar e o PRIMEIRO comando do
 # menu visual do dono (setMyCommands so no chat
 # dele; telegram_privado.MENU_DONO) e da /ajuda
@@ -128,6 +171,34 @@ try:
 except Exception:  # copia incompleta: so o dono manda
     telegram_privado = None
 
+try:
+    import segredo_conversa
+except Exception:  # sem detector: so token do bot barra
+    segredo_conversa = None
+
+try:
+    import chave_telegram
+except Exception:  # frases de reserva abaixo
+    chave_telegram = None
+
+try:
+    import conversa_muse
+except Exception:  # sem classificador: fluxo antigo
+    conversa_muse = None
+
+
+def _eh_muse_sem_segredo_isolado(texto):
+    """MUSE: orientacao/conversa (v7.10.6): True
+    quando nao e segredo isolado do dono."""
+    if conversa_muse is None:
+        return False
+    try:
+        return (conversa_muse.reconhecer(texto)
+                is not None and not conversa_muse.
+                eh_segredo_isolado(texto))
+    except Exception:
+        return False
+
 PASTA_ULTRON = os.path.dirname(os.path.abspath(__file__))
 ARQUIVO_TOKEN = "telegram_token.cofre"
 ARQUIVO_ESTADO = "telegram_estado.json"
@@ -143,6 +214,32 @@ LONG_POLL_S = 25               # espera do getUpdates
 TIMEOUT_ENVIO_S = 15
 TIMEOUT_VIDEO_S = 60       # trecho de video sobe devagar
 MAX_TEXTO_TELEGRAM = 4000      # limite da API e 4096
+
+
+def dividir_texto_telegram(texto,
+                           limite=MAX_TEXTO_TELEGRAM):
+    """Blocos <= limite cortando em linha (v7.10.4:
+    inventario da TV nao corta no meio do nome).
+    Linha maior que o limite corta na marra."""
+    texto = str(texto or "")
+    if len(texto) <= limite:
+        return [texto] if texto else []
+    blocos, atual = [], ""
+    for linha in texto.split("\n"):
+        while len(linha) > limite:
+            if atual:
+                blocos.append(atual.rstrip("\n"))
+                atual = ""
+            blocos.append(linha[:limite])
+            linha = linha[limite:]
+        if len(atual) + len(linha) + 1 > limite \
+                and atual:
+            blocos.append(atual.rstrip("\n"))
+            atual = ""
+        atual += linha + "\n"
+    if atual.strip():
+        blocos.append(atual.rstrip("\n"))
+    return blocos
 MAX_FILA_AVISOS = 20
 # Silencio de madrugada pros avisos nao urgentes: o
 # mesmo padrao do Modo Vivo (0h ate 6h).
@@ -269,7 +366,16 @@ def limpar_token(texto, token=None):
     texto = str(texto or "")
     if token:
         texto = texto.replace(str(token), "[token removido]")
-    return _RE_TOKEN_NO_TEXTO.sub("[token removido]", texto)
+    texto = _RE_TOKEN_NO_TEXTO.sub(
+        "[token removido]", texto)
+    # v7.9.4: mascara segredo generico (gsk_, org_,
+    # JWT etc.) em qualquer saida do bot.
+    if segredo_conversa is not None:
+        try:
+            texto = segredo_conversa.mascarar_texto(texto)
+        except Exception:
+            pass
+    return texto
 
 
 def detectar_token(texto):
@@ -314,7 +420,7 @@ def salvar_token(token, pasta=None):
                        "Carlos — campo vazio eu não guardo.")
     if not token_valido(token):
         return False, ("Esse texto não tem cara de token "
-                       "do BotFather, Carlos (é algo como "
+                       "do BotFather, Senhor (é algo como "
                        "123456789:AA...). Não guardei nada; "
                        "confere se copiou o token inteiro.")
     registro = None
@@ -335,10 +441,10 @@ def salvar_token(token, pasta=None):
             json.dumps(registro).encode("utf-8"))
     except Exception:
         return False, ("Não consegui guardar o token aqui "
-                       "no PC, Carlos — nada ficou "
+                       "no PC, Senhor — nada ficou "
                        "guardado. Tenta de novo.")
     return True, ("Token guardado aqui no PC (arquivo "
-                  "local, permissão 600), Carlos. Ele não "
+                  "local, permissão 600), Senhor. Ele não "
                   "vai pro chat, pro Diário nem pro "
                   "correio.")
 
@@ -369,7 +475,7 @@ def tem_token(pasta=None):
 def apagar_token(pasta=None):
     caminho = _caminho(pasta, ARQUIVO_TOKEN)
     if not os.path.exists(caminho):
-        return False, ("Não tinha token guardado, Carlos "
+        return False, ("Não tinha token guardado, Senhor "
                        "— nada pra apagar.")
     try:
         tamanho = os.path.getsize(caminho)
@@ -386,7 +492,7 @@ def apagar_token(pasta=None):
     except Exception:
         return False, ("Tropecei apagando o token, "
                        "Carlos — confere o estado na tela.")
-    return True, ("Token apagado, Carlos. O bot fica "
+    return True, ("Token apagado, Senhor. O bot fica "
                   "desligado até colar um token novo aqui.")
 
 
@@ -508,16 +614,85 @@ def _transporte_foto_urllib(token, metodo, params,
     return resultado.get("result")
 
 
+def _transporte_grupo_urllib(token, metodo, params,
+                             arquivos, timeout):
+    """POST multipart sendMediaGroup: params +
+    varios arquivos (campo, caminho, nome, tipo).
+    URL com token nunca entra em erro/log."""
+    fronteira = "ultron-" + secrets.token_hex(12)
+    partes = []
+    for chave, valor in (params or {}).items():
+        partes.append(
+            ("--%s\r\nContent-Disposition: form-data; "
+             "name=\"%s\"\r\n\r\n%s\r\n"
+             % (fronteira, chave, valor)).encode("utf-8"))
+    for campo, caminho, nome_arquivo, tipo in arquivos:
+        with open(caminho, "rb") as f:
+            dados_foto = f.read()
+        partes.append(
+            ("--%s\r\nContent-Disposition: form-data; "
+             "name=\"%s\"; filename=\"%s\"\r\n"
+             "Content-Type: %s\r\n\r\n"
+             % (fronteira, campo, nome_arquivo,
+                tipo)).encode("utf-8"))
+        partes.append(dados_foto)
+        partes.append(b"\r\n")
+    partes.append(("--%s--\r\n" % fronteira)
+                  .encode("utf-8"))
+    dados = b"".join(partes)
+    url = "https://api.telegram.org/bot%s/%s" % (
+        token, metodo)
+    pedido = urllib.request.Request(
+        url, data=dados,
+        headers={"Content-Type":
+                 "multipart/form-data; boundary=%s"
+                 % fronteira})
+    try:
+        with urllib.request.urlopen(
+                pedido, timeout=timeout) as resposta:
+            bruto = resposta.read()
+    except urllib.error.HTTPError as exc:
+        detalhe = ""
+        try:
+            corpo = json.loads(
+                exc.read().decode("utf-8", "replace"))
+            detalhe = str(corpo.get("description") or "")
+        except Exception:
+            detalhe = ""
+        raise ErroTelegram(
+            traduzir_erro_telegram(detalhe, exc.code),
+            codigo=exc.code)
+    except ErroTelegram:
+        raise
+    except Exception:
+        raise ErroTelegram(MSG_SEM_CONEXAO)
+    try:
+        resultado = json.loads(
+            bruto.decode("utf-8", "replace"))
+    except Exception:
+        raise ErroTelegram(MSG_TROPECO_GENERICO)
+    if not resultado.get("ok"):
+        raise ErroTelegram(
+            traduzir_erro_telegram(
+                str(resultado.get("description") or ""),
+                resultado.get("error_code")),
+            codigo=resultado.get("error_code"))
+    return resultado.get("result")
+
+
 class ClienteTelegram(object):
     """Cliente minimo da Bot API (stdlib). O transporte
     e injetavel pros testes usarem uma API falsa."""
 
     def __init__(self, token, transporte=None,
-                 transporte_foto=None):
+                 transporte_foto=None,
+                 transporte_grupo=None):
         self._token = str(token or "")
         self._transporte = transporte or _transporte_urllib
         self._transporte_foto = transporte_foto or \
             _transporte_foto_urllib
+        self._transporte_grupo = transporte_grupo or \
+            _transporte_grupo_urllib
 
     def _chamar(self, metodo, params=None, timeout=TIMEOUT_ENVIO_S):
         try:
@@ -561,12 +736,28 @@ class ClienteTelegram(object):
         return self._chamar("deleteMyCommands", params,
                             timeout=TIMEOUT_ENVIO_S)
 
+    def delete_message(self, chat_id, message_id):
+        """deleteMessage (v7.9.4): apaga a mensagem
+        com segredo do chat. True so se a API
+        confirmou; qualquer falha vira False sem
+        ecoar texto nem token."""
+        if chat_id is None or message_id is None:
+            return False
+        try:
+            resultado = self._chamar(
+                "deleteMessage",
+                {"chat_id": int(chat_id),
+                 "message_id": int(message_id)},
+                timeout=TIMEOUT_ENVIO_S)
+        except Exception:
+            return False
+        return resultado is not False
+
     def send_message(self, chat_id, texto):
         texto = limpar_token(texto, self._token).strip()
         if not texto:
             return False
-        for inicio in range(0, len(texto), MAX_TEXTO_TELEGRAM):
-            pedaco = texto[inicio:inicio + MAX_TEXTO_TELEGRAM]
+        for pedaco in dividir_texto_telegram(texto):
             self._chamar(
                 "sendMessage",
                 {"chat_id": int(chat_id), "text": pedaco},
@@ -592,6 +783,41 @@ class ClienteTelegram(object):
             raise ErroTelegram(MSG_TROPECO_GENERICO)
         return True
 
+
+    def send_media_group(self, chat_id, itens):
+        """Album ordenado (sendMediaGroup): itens =
+        [(caminho, legenda)], 2-10 fotos, legenda
+        em cada uma. Fora disso devolve False sem
+        chamar a API (quem chama fatia em lotes)."""
+        itens = [(c, limpar_token(l, self._token)
+                  .strip()[:1024])
+                 for c, l in (itens or [])
+                 if c and os.path.isfile(c)]
+        if not 2 <= len(itens) <= 10:
+            return False
+        media = []
+        arquivos = []
+        for i, (caminho, legenda) in enumerate(itens):
+            campo = "foto%d" % i
+            media.append({
+                "type": "photo",
+                "media": "attach://%s" % campo,
+                "caption": legenda})
+            arquivos.append((
+                campo, caminho,
+                os.path.basename(caminho) or "print.png",
+                "image/png"))
+        try:
+            self._transporte_grupo(
+                self._token, "sendMediaGroup",
+                {"chat_id": int(chat_id),
+                 "media": json.dumps(media)},
+                arquivos, TIMEOUT_ENVIO_S)
+        except ErroTelegram:
+            raise
+        except Exception:
+            raise ErroTelegram(MSG_TROPECO_GENERICO)
+        return True
 
     def send_video(self, chat_id, caminho_video,
                    legenda=""):
@@ -787,6 +1013,7 @@ def _estado_padrao():
         "codigo_pareamento": "",
         "codigo_expira": 0,
         "tentativas_codigo": 0,
+        "trava_codigo": {},
         "offset": 0,
         "fila_avisos": [],
         "ultimo_aviso_texto": "",
@@ -945,6 +1172,41 @@ class ServicoTelegram(object):
             return "aprovado"
         return "estranho"
 
+    def apagar_mensagem(self, chat_id, message_id):
+        """Apaga uma mensagem do chat (v7.9.4, chave
+        pelo Telegram). True/False, nunca levanta,
+        nunca registra texto/valor. Sem cliente ou
+        sem message_id: False (quem chama avisa pra
+        apagar manualmente)."""
+        if chat_id is None or message_id is None:
+            return False
+        cliente = self._obter_cliente()
+        if cliente is None or not hasattr(
+                cliente, "delete_message"):
+            return False
+        try:
+            return bool(cliente.delete_message(
+                chat_id, message_id))
+        except Exception:
+            return False
+
+    def _segredo_detectado(self, texto):
+        """Deteccao cedo (v7.9.4), antes de qualquer
+        encaminhamento: padroes existentes do
+        segredo_conversa + token do bot. Devolve o
+        dict interno ou None; o valor nunca sai
+        daqui em frase/log — so o servico importa
+        pra decidir a excecao do token do bot."""
+        if detectar_token(texto):
+            return {"servico": "telegram",
+                    "tipo": "telegram"}
+        if segredo_conversa is not None:
+            try:
+                return segredo_conversa.detectar(texto)
+            except Exception:
+                return None
+        return None
+
     def texto_estado_curto(self):
         publico = self.estado_publico()
         if not publico["tem_token"]:
@@ -978,6 +1240,9 @@ class ServicoTelegram(object):
             self.estado["codigo_expira"] = (
                 self._relogio() + CODIGO_VALIDADE_S)
             self.estado["tentativas_codigo"] = 0
+            # Dono na tela do PC gerando codigo novo
+            # e presenca fisica: limpa a trava.
+            self.estado["trava_codigo"] = {}
             self._salvar_estado()
             return codigo
 
@@ -1016,7 +1281,7 @@ class ServicoTelegram(object):
                 if not tem_token(self.pasta):
                     return False, (
                         "Pra ligar o bot eu preciso do "
-                        "token primeiro, Carlos — cria o "
+                        "token primeiro, Senhor — cria o "
                         "bot no @BotFather e cola o token "
                         "no campo aqui da tela Celular.")
                 self.estado["ligado"] = True
@@ -1029,7 +1294,7 @@ class ServicoTelegram(object):
                     self.codigo_atual()
                 self._emitir("ligou")
                 return True, (
-                    "Bot do Telegram ligado, Carlos. "
+                    "Bot do Telegram ligado, Senhor. "
                     + ("Já estamos pareados: pode me "
                        "chamar pelo celular."
                        if self.estado.get("chat_id")
@@ -1250,6 +1515,71 @@ class ServicoTelegram(object):
                 tipo="envio")
             return False
 
+    def enviar_album_resposta(self, itens):
+        """Album de prints pedido pelo dono: lotes
+        ordenados de ate 10 (sendMediaGroup), resto
+        de 1 vai sendPhoto, tudo so pro chat
+        pareado. Lote que falhar tenta foto a foto
+        na mesma ordem. Devolve dict honesto
+        {enviadas, total, lotes, falhas:[indices]}
+        — quem chama confessa e usa a reserva."""
+        itens = [(c, limpar_token(l).strip())
+                 for c, l in (itens or []) if c]
+        resultado = {"enviadas": 0,
+                     "total": len(itens),
+                     "lotes": 0, "falhas": []}
+        if not itens:
+            return resultado
+        with self._lock:
+            if not self.estado.get("ligado") or \
+                    self.estado.get("chat_id") is None:
+                resultado["falhas"] = list(
+                    range(len(itens)))
+                return resultado
+            chat_id = self.estado.get("chat_id")
+        cliente = self._obter_cliente()
+        if cliente is None:
+            resultado["falhas"] = list(
+                range(len(itens)))
+            return resultado
+        for inicio in range(0, len(itens), 10):
+            lote = itens[inicio:inicio + 10]
+            resultado["lotes"] += 1
+            try:
+                if len(lote) == 1:
+                    ok = bool(cliente.send_photo(
+                        chat_id, lote[0][0],
+                        lote[0][1]))
+                else:
+                    ok = bool(cliente.send_media_group(
+                        chat_id, lote))
+            except ErroTelegram as exc:
+                self._registrar_erro(
+                    str(exc),
+                    codigo=getattr(exc, "codigo", None),
+                    tipo="envio")
+                ok = False
+            except Exception:
+                ok = False
+            if ok:
+                resultado["enviadas"] += len(lote)
+                continue
+            # Lote falhou: foto a foto, mesma ordem,
+            # pra nao perder o pacote inteiro.
+            for j, (caminho, legenda) in \
+                    enumerate(lote):
+                try:
+                    foi = bool(cliente.send_photo(
+                        chat_id, caminho, legenda))
+                except Exception:
+                    foi = False
+                if foi:
+                    resultado["enviadas"] += 1
+                else:
+                    resultado["falhas"].append(
+                        inicio + j)
+        return resultado
+
     def enviar_video_resposta(self, caminho_video,
                               legenda=""):
         """Trecho do video ao vivo que ELE pediu:
@@ -1367,13 +1697,20 @@ class ServicoTelegram(object):
             return "ignorado"
         mensagem = update.get("message") or {}
         chat = mensagem.get("chat") or {}
-        # So conversa privada: grupo/canal nunca manda.
-        if chat.get("type") not in (None, "private"):
-            return "ignorado"
         chat_id = chat.get("id")
         texto = str(mensagem.get("text")
                     or mensagem.get("caption")
                     or "").strip()
+        message_id = mensagem.get("message_id")
+        # Chave pelo Telegram (v7.9.4): deteccao CEDO,
+        # antes de eco/log/diario/roteador/cerebro.
+        # Grupo/canal nunca aceita: apaga se der e
+        # ignora em silencio, sem guardar nada.
+        if chat.get("type") not in (None, "private"):
+            if texto and self._segredo_detectado(texto):
+                self.apagar_mensagem(
+                    chat_id, message_id)
+            return "ignorado"
         if chat_id is None or not texto:
             return "ignorado"
         remetente = mensagem.get("from") or {}
@@ -1388,8 +1725,59 @@ class ServicoTelegram(object):
                 remetente.get("first_name") or "")[:60]
             contexto["username"] = str(
                 remetente.get("username") or "")[:60]
+            contexto["message_id"] = message_id
+            contexto["tipo_chat"] = chat.get("type") \
+                or "private"
             papel = self.papel_chat(chat_id)
             contexto["papel"] = papel
+            det = self._segredo_detectado(texto)
+            if det and papel == "dono" and \
+                    _eh_muse_sem_segredo_isolado(texto):
+                # Orientacao da Muse mencionando
+                # chave/token: nao apaga, nao coleta,
+                # nao pede chave (v7.10.6). Segredo
+                # isolado do dono segue o cofre.
+                det = None
+            if det:
+                # Apaga na hora, seja de quem for:
+                # segredo nao fica no chat. So o dono
+                # privado segue pro cofre (entalho).
+                apagada = self.apagar_mensagem(
+                    int(chat_id), message_id)
+                contexto["segredo_telegram"] = True
+                contexto["mensagem_apagada"] = apagada
+                if papel == "estranho":
+                    # Silencio total: sem resposta, sem
+                    # guardar, sem pedido de aprovacao.
+                    return "ignorado"
+                if papel == "aprovado":
+                    # Barrado, sem guardar nem ecoar.
+                    if telegram_privado is not None:
+                        self.enviar_resposta_para(
+                            int(chat_id),
+                            telegram_privado.FRASE_SO_DONO)
+                    return "segredo_barrado"
+                if det.get("servico") == "telegram":
+                    # Token do proprio bot: excecao
+                    # mantida, nao guarda nem troca
+                    # pelo Telegram (tela Celular/PC).
+                    if chave_telegram is not None:
+                        frase = chave_telegram. \
+                            com_avisos(
+                                chave_telegram.
+                                FRASE_TOKEN_BOT,
+                                apagada)
+                    else:
+                        frase = (
+                            "Isso é o token do meu bot, "
+                            "Senhor: pelo Telegram não "
+                            "guardo. Cola no campo "
+                            "mascarado da tela Celular, "
+                            "no PC.")
+                    self.enviar_resposta(frase)
+                    return "segredo_barrado"
+                return self._mensagem_do_dono(
+                    texto, contexto=contexto)
             if papel == "dono":
                 return self._mensagem_do_dono(
                     texto, contexto=contexto)
@@ -1399,12 +1787,32 @@ class ServicoTelegram(object):
             return self._mensagem_de_estranho(
                 int(chat_id), remetente)
 
+        # Sem pareamento, segredo nao pareia nem
+        # guarda: apaga se der e silencio.
+        if self._segredo_detectado(texto):
+            self.apagar_mensagem(chat_id, message_id)
+            return "ignorado"
+
         # Ainda nao pareado: so o codigo da tela pareia.
         candidato = texto
         if candidato.lower().startswith("/start"):
             candidato = candidato[6:].strip()
         candidato = candidato.replace("-", "").replace(" ", "")
         with self._lock:
+            # v7.12.2 trava de tentativas (licao
+            # PIN): trancado, nem o codigo certo
+            # entra ate a espera acabar. Silencio
+            # pro estranho, como sempre.
+            try:
+                import trava_tentativas as _trava
+                _trava_estado = self.estado.get(
+                    "trava_codigo") or {}
+                if _trava.bloqueado(
+                        _trava_estado,
+                        agora=self._relogio()):
+                    return "codigo_trancado"
+            except Exception:
+                _trava = None
             vigente = self._codigo_vigente()
             if vigente and candidato == vigente:
                 self.estado["chat_id"] = int(chat_id)
@@ -1415,6 +1823,7 @@ class ServicoTelegram(object):
                 self.estado["codigo_pareamento"] = ""
                 self.estado["codigo_expira"] = 0
                 self.estado["tentativas_codigo"] = 0
+                self.estado["trava_codigo"] = {}
                 self._salvar_estado()
                 nome = self.estado["nome_pareado"]
             elif vigente and re.fullmatch(r"\d{6}", candidato):
@@ -1427,6 +1836,38 @@ class ServicoTelegram(object):
                     # na tela, pareia daqui pra frente.
                     self.estado["codigo_pareamento"] = ""
                     self.estado["codigo_expira"] = 0
+                    # v7.12.2: espera CRESCENTE
+                    # (15, 30, 60 min...) + alerta de
+                    # insistencia 1x por episodio.
+                    try:
+                        import trava_tentativas \
+                            as _trava2
+                        _estado_trava = \
+                            _trava2.estado_novo()
+                        _antes = self.estado.get(
+                            "trava_codigo") or {}
+                        _estado_trava["nivel"] = int(
+                            _antes.get("nivel")
+                            or 0)
+                        _estado_trava["alertado"] = \
+                            bool(_antes.get(
+                                "alertado"))
+                        for _ in range(
+                                MAX_TENTATIVAS_CODIGO):
+                            _res_trava = _trava2.\
+                                registrar_falha(
+                                    _estado_trava,
+                                    agora=self.
+                                    _relogio())
+                        self.estado["trava_codigo"] = \
+                            _estado_trava
+                        if _res_trava.get("alertar"):
+                            self._emitir(
+                                "codigo_insistencia",
+                                espera_s=_res_trava.
+                                get("espera_s") or 0)
+                    except Exception:
+                        pass
                 self._salvar_estado()
                 return "codigo_errado"
             else:
@@ -1446,20 +1887,44 @@ class ServicoTelegram(object):
     def _mensagem_do_dono(self, texto, contexto=None):
         limpo = texto.strip()
         baixo = limpo.lower()
-        if detectar_token(limpo):
-            # Token nunca entra na Conversa/Diario: recusa
-            # aqui, sem ecoar e sem encaminhar.
-            self.enviar_resposta(
-                "Token aqui não, %s — nem pelo Telegram. "
-                "Ele só é colado no campo mascarado da "
-                "tela Celular, no PC. Não guardei nem "
-                "repeti nada." % NOME_DONO)
-            return "ignorado"
+        if (contexto or {}).get("segredo_telegram"):
+            # Chave do dono (v7.9.4): ja apagada no
+            # processar_update. Nao vira comando barra,
+            # ajuda nem comando do bot privado: vai
+            # direto pro entalho, que guarda no cofre
+            # e testa uma por vez, sem eco/cerebro.
+            pass
+        elif detectar_token(limpo):
+            # Token do bot nunca entra na Conversa/
+            # Diario nem e guardado pelo Telegram
+            # (v7.9.4): apaga a mensagem e recusa sem
+            # ecoar. Segunda trava do processar_update.
+            ctx = contexto or {}
+            apagada = self.apagar_mensagem(
+                ctx.get("chat_id"),
+                ctx.get("message_id"))
+            if chave_telegram is not None:
+                frase = chave_telegram.com_avisos(
+                    chave_telegram.FRASE_TOKEN_BOT,
+                    apagada)
+            else:
+                frase = ("Token aqui não, %s — nem pelo "
+                         "Telegram. Ele só é colado no "
+                         "campo mascarado da tela "
+                         "Celular, no PC. Não guardei "
+                         "nem repeti nada." % NOME_DONO)
+            self.enviar_resposta(frase)
+            return "segredo_barrado"
         # Menu de comandos (v7.5.4): /comando e atalho
         # local pra frase natural equivalente, sem
         # cerebro. Desconhecido nao cai no cerebro.
+        # Segredo do dono pula tudo isso (v7.9.4).
+        _segredo = bool((contexto or {}).get(
+            "segredo_telegram"))
+        _muse = _eh_muse_sem_segredo_isolado(limpo)
         barra = None
-        if telegram_privado is not None:
+        if telegram_privado is not None \
+                and not _segredo and not _muse:
             barra = telegram_privado.\
                 reconhecer_comando_barra(limpo)
         if barra is not None:
@@ -1478,7 +1943,8 @@ class ServicoTelegram(object):
             if contexto is not None:
                 contexto["comando_barra"] = \
                     barra.get("comando")
-        elif baixo == "ajuda":
+        elif baixo == "ajuda" and not _segredo \
+                and not _muse:
             if telegram_privado is not None:
                 self.enviar_resposta(
                     telegram_privado.texto_ajuda_barra(
@@ -1487,7 +1953,8 @@ class ServicoTelegram(object):
                 self.enviar_resposta(
                     "Às ordens, %s." % NOME_DONO)
             return "ajuda"
-        elif baixo.startswith("/"):
+        elif baixo.startswith("/") and not _segredo \
+                and not _muse:
             limpo = limpo[1:].strip()
             if not limpo:
                 return "ignorado"
@@ -1496,7 +1963,13 @@ class ServicoTelegram(object):
         # nao rouba conversa comum ('aprova o
         # orcamento' nao e comando, ver telegram_
         # privado.reconhecer_comando_dono).
-        privado = self.comando_dono_local(limpo)
+        # v7.12.5: tablet Samsung local neste
+        # handler, antes de privado/callback/cerebro.
+        if not _segredo and not _muse and \
+                self._atender_tablet_telegram(limpo):
+            return "tablet_samsung"
+        privado = (None if (_segredo or _muse)
+                   else self.comando_dono_local(limpo))
         if privado is not None:
             resposta_privado, evento = privado
             self.enviar_resposta(resposta_privado)
@@ -1531,6 +2004,84 @@ class ServicoTelegram(object):
         if resposta:
             self.enviar_resposta(str(resposta))
         return "mensagem"
+
+    def _atender_tablet_telegram(self, texto):
+        """Teste/pareamento do tablet do dono (v7.12.6).
+
+        Local deterministico NESTE handler: ack na
+        hora, executor em thread (rede demora) e
+        relatorio de sucesso/falha neste chat. Nunca
+        cerebro, nunca senha/PIN/forca bruta (limites
+        no tablet_samsung.py). True se atendeu."""
+        try:
+            import tablet_samsung as _tab
+            # v7.12.6: pareamento primeiro; codigo
+            # nunca pelo Telegram.
+            pedido_par = _tab.reconhecer_pareamento(
+                texto)
+            if pedido_par:
+                tipo_par = pedido_par.get("tipo")
+                if tipo_par == \
+                        "tablet_samsung_parear_negado":
+                    self.enviar_resposta(
+                        "Beleza, Senhor. Não pareio "
+                        "o tablet agora. Não mexi "
+                        "em nada.")
+                elif tipo_par == \
+                        "tablet_samsung_parear_guia":
+                    self.enviar_resposta(
+                        _tab.texto_guia_pareamento())
+                else:
+                    self.enviar_resposta(
+                        _tab.texto_pareamento_telegram())
+                return True
+            pedido = _tab.reconhecer(texto)
+        except Exception:
+            return False
+        if not pedido:
+            return False
+        tipo = pedido.get("tipo")
+        if tipo == "tablet_samsung_negado":
+            self.enviar_resposta(
+                "Beleza, Senhor. Não testo o tablet "
+                "agora. Não mexi em nada.")
+            return True
+        if tipo == "tablet_samsung_guia":
+            self.enviar_resposta(_tab.texto_guia())
+            return True
+        self.enviar_resposta(
+            "Testando seu tablet Samsung pela rede "
+            "agora, Senhor — sem chutar senha, sem "
+            "apagar dado e sem travar ele. Já mando "
+            "o relatório de sucesso ou falha.")
+
+        def _rodar():
+            try:
+                executor = getattr(
+                    self, "_executor_tablet", None)
+                if executor is not None:
+                    resultado = executor()
+                else:
+                    resultado = _tab.executar()
+                texto_rel = (resultado or {}).get(
+                    "texto") or ""
+            except Exception:
+                texto_rel = (
+                    "Relatório do tablet, Senhor: "
+                    "FALHA — tropecei no teste local "
+                    "e não fingi resultado. Não "
+                    "chutei senha nem mexi em dado.")
+            if texto_rel:
+                self.enviar_resposta(texto_rel)
+            self._emitir(
+                "tablet_samsung",
+                texto=texto_rel[:300])
+
+        self._thread_tablet = threading.Thread(
+            target=_rodar, daemon=True,
+            name="ultron-tablet-telegram")
+        self._thread_tablet.start()
+        return True
 
     def registrar_menu_comandos(self):
         """Menu visual SO no chat do dono (v7.5.4):
@@ -1623,11 +2174,16 @@ class ServicoTelegram(object):
         limpo = texto.strip()
         baixo = limpo.lower()
         if detectar_token(limpo):
-            self.enviar_resposta_para(
+            # Aprovado com token/segredo: apaga e
+            # barra, sem guardar nem ecoar (v7.9.4).
+            self.apagar_mensagem(
                 chat_id,
-                "Token aqui não — nem pelo Telegram. "
-                "Não guardei nem repeti nada.")
-            return "ignorado"
+                (contexto or {}).get("message_id"))
+            if telegram_privado is not None:
+                self.enviar_resposta_para(
+                    chat_id,
+                    telegram_privado.FRASE_SO_DONO)
+            return "segredo_barrado"
         # Menu de comandos (v7.5.4): aprovado so usa
         # os normais; so-do-dono barra com frase curta
         # e a ajuda dele nao expoe o resto.
@@ -1668,6 +2224,20 @@ class ServicoTelegram(object):
             limpo = limpo[1:].strip()
             if not limpo:
                 return "ignorado"
+        # v7.12.5: teste do tablet e so do dono.
+        try:
+            import tablet_samsung as _tab_apr
+            _pedido_apr = _tab_apr.reconhecer(limpo) \
+                or _tab_apr.reconhecer_pareamento(
+                    limpo)
+        except Exception:
+            _pedido_apr = None
+        if _pedido_apr:
+            if telegram_privado is not None:
+                self.enviar_resposta_para(
+                    chat_id,
+                    telegram_privado.FRASE_SO_DONO)
+            return "so_dono"
         if telegram_privado is not None:
             admin = telegram_privado.\
                 reconhecer_comando_dono(

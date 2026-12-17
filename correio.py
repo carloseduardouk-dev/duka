@@ -1,4 +1,11 @@
-# correio.py — Ultron v7.7.4 (base v7.6.3)
+# correio.py — Ultron v7.11.6 (base v7.11.5)
+# v7.11.6: prints das abas vao pro Telegram;
+# correio recebe so o indice leve (pacote pesado
+# postar_pacote_prints so reserva se falhar).
+# v7.11.5: pacote print-abas (todas as abas +
+# pílula + índice) — conjunto conta como UM item
+# na regra das 5 imagens e só o conjunto mais
+# novo fica; zip/carta/log nunca tocados.
 # v7.7.4: mandar ideia pro correio != ler o
 # correio (reconhecer_correio/enviar_ideia_
 # correio): ideia-*.md com texto exato, segredo
@@ -116,9 +123,7 @@ _SEGREDO_RE = re.compile(
 _CARTA_RE = re.compile(r"^carta-da-muse-.*\.md$", re.IGNORECASE)
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def pasta_correio(pasta_dados=None):
@@ -817,8 +822,9 @@ def enviar_ideia_correio(ideia, agora=None,
         resultado["erro"] = (
             "isso tem cara de chave/token/senha, "
             "Senhor — segredo nunca vai pro "
-            "correio. Cola na Conversa do PC que "
-            "eu guardo mascarado no cofre.")
+            "correio. Cola na Conversa do PC ou no "
+            "meu Telegram privado que apago a "
+            "mensagem e guardo mascarado no cofre.")
         return resultado
     pasta = pasta_correio(pasta_dados)
     try:
@@ -1071,7 +1077,11 @@ _RE_FOTO_CORREIO = re.compile(
     r"^foto-quarto-\d{8}-\d{6}\.(?:jpg|md)$")
 _RE_IMAGEM_CORREIO = re.compile(
     r"^(?:print-(?:pc|tv)-\d{8}-\d{6}\.png|"
+    r"print-abas-\d{8}-\d{6}-(?:\d{2}-[a-z0-9-]+"
+    r"\.png|indice\.md)|"
     r"foto-quarto-\d{8}-\d{6}\.(?:jpg|md))$")
+_RE_PACOTE_ABAS = re.compile(
+    r"^(print-abas-\d{8}-\d{6})-")
 
 
 def _base_imagem_correio(nome):
@@ -1080,6 +1090,10 @@ def _base_imagem_correio(nome):
     do correio."""
     if not _RE_IMAGEM_CORREIO.match(nome or ""):
         return ""
+    pacote = _RE_PACOTE_ABAS.match(nome or "")
+    if pacote:
+        # Conjunto print-abas inteiro = um item.
+        return pacote.group(1)
     return nome.rsplit(".", 1)[0]
 
 
@@ -1117,8 +1131,24 @@ def _limpar_imagens_correio(rodar, rclone, remoto,
                     for n in manter}
     itens = _itens_imagem_correio(
         (saida or "").splitlines())
-    bases_ficam = {base for base, _arqs
-                   in itens[:MAX_IMAGENS_CORREIO]}
+    # v7.11.5: só o conjunto print-abas mais novo
+    # fica; as outras imagens preenchem até 5 itens.
+    pacotes = [b for b, _a in itens
+               if b.startswith("print-abas-")]
+    bases_ficam = set()
+    pacotes_manter = [b for b in bases_manter
+                      if b.startswith("print-abas-")]
+    if pacotes_manter:
+        bases_ficam.add(sorted(pacotes_manter)[-1])
+    elif pacotes:
+        bases_ficam.add(pacotes[0])
+    for base, _arqs in itens:
+        if len(bases_ficam) >= MAX_IMAGENS_CORREIO:
+            break
+        if base.startswith("print-abas-") \
+                and base not in bases_ficam:
+            continue
+        bases_ficam.add(base)
     bases_ficam |= bases_manter
     apagados = []
     falhas = 0
@@ -1141,9 +1171,26 @@ def _limpar_imagens_correio(rodar, rclone, remoto,
         pasta = pasta_correio(pasta_dados)
         itens_locais = _itens_imagem_correio(
             os.listdir(pasta))
-        bases_locais_ficam = {
-            base for base, _arqs
-            in itens_locais[:MAX_IMAGENS_CORREIO]}
+        pacotes_locais = [
+            b for b, _a in itens_locais
+            if b.startswith("print-abas-")]
+        bases_locais_ficam = set()
+        pacotes_manter_locais = [
+            b for b in bases_manter
+            if b.startswith("print-abas-")]
+        if pacotes_manter_locais:
+            bases_locais_ficam.add(
+                sorted(pacotes_manter_locais)[-1])
+        elif pacotes_locais:
+            bases_locais_ficam.add(pacotes_locais[0])
+        for base, _arqs in itens_locais:
+            if len(bases_locais_ficam) \
+                    >= MAX_IMAGENS_CORREIO:
+                break
+            if base.startswith("print-abas-") \
+                    and base not in bases_locais_ficam:
+                continue
+            bases_locais_ficam.add(base)
         bases_locais_ficam |= bases_manter
         for base, arquivos in itens_locais:
             if base in bases_locais_ficam:
@@ -1318,4 +1365,177 @@ def postar_foto(caminho_local, legenda, agora=None,
             "postei a foto com a legenda, mas %d "
             "imagem(ns) velha(s) nao sairam do "
             "correio" % falhas)
+    return resultado
+
+
+def postar_pacote_prints(arquivos, indice_texto,
+                         agora=None, pasta_dados=None,
+                         runner=None,
+                         caminho_rclone=None):
+    """Sobe o pacote print-abas (v7.11.5): cada
+    print vira print-abas-AAAAMMDD-HHMMSS-NN-slug
+    .png + print-abas-...-indice.md, pra Muse ver
+    todas as abas e corrigir bugs. arquivos =
+    [(caminho_local, slug)]. Retenção: só o
+    conjunto mais novo fica e o total segue a
+    regra das 5 imagens (conjunto = um item);
+    zip/carta/log/diário nunca tocados. Índice
+    passa pelo filtro anti-segredo. Devolve
+    {postado, nomes, nome_indice, apagados,
+    limpeza_ok, erro}; nunca levanta."""
+    import tempfile
+    resultado = {"postado": False, "nomes": [],
+                 "nome_indice": "", "apagados": [],
+                 "limpeza_ok": False, "erro": ""}
+    agora = agora or datetime.now()
+    carimbo = agora.strftime("%Y%m%d-%H%M%S")
+    validos = []
+    for caminho, slug in arquivos or []:
+        try:
+            if os.path.getsize(caminho) > 0:
+                validos.append((caminho, slug))
+        except Exception:
+            pass
+    if not validos:
+        resultado["erro"] = "pacote vazio, nao postei"
+        return resultado
+    rodar = runner or _rodar
+    rclone, remoto, erro = detectar_remoto(
+        runner=runner, caminho_rclone=caminho_rclone)
+    if erro:
+        resultado["erro"] = erro
+        return resultado
+    nomes = []
+    for numero, (caminho, slug) in enumerate(
+            validos, 1):
+        slug_limpo = re.sub(
+            r"[^a-z0-9-]+", "-",
+            str(slug or "aba").lower()).strip("-") \
+            or "aba"
+        nome = "print-abas-%s-%02d-%s.png" % (
+            carimbo, numero, slug_limpo)
+        ok, detalhe = _copiar(rodar, [
+            rclone, "copyto", caminho,
+            "%s:%s/%s" % (remoto, PASTA_REMOTA, nome),
+            "--timeout", "30s"])
+        if not ok:
+            resultado["nomes"] = nomes
+            resultado["erro"] = (
+                "rclone nao subiu o print %s (%s)"
+                % (nome, detalhe or "sem resposta"))
+            return resultado
+        nomes.append(nome)
+    resultado["nomes"] = nomes
+    nome_indice = "print-abas-%s-indice.md" % carimbo
+    resultado["nome_indice"] = nome_indice
+    indice_limpo, _rem = texto_seguro(
+        indice_texto or "")
+    fd, caminho_indice = tempfile.mkstemp(
+        prefix="ultron-indice-abas-", suffix=".md")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(indice_limpo or
+                    "# Print de todas as abas\n")
+        ok, detalhe = _copiar(rodar, [
+            rclone, "copyto", caminho_indice,
+            "%s:%s/%s" % (remoto, PASTA_REMOTA,
+                          nome_indice),
+            "--timeout", "30s"])
+        if not ok:
+            resultado["erro"] = (
+                "subi os prints, mas o indice nao "
+                "foi (%s)" % (detalhe or "sem resposta"))
+            return resultado
+    finally:
+        try:
+            os.unlink(caminho_indice)
+        except Exception:
+            pass
+    resultado["postado"] = True
+    apagados, falhas, erro_listar = \
+        _limpar_imagens_correio(
+            rodar, rclone, remoto,
+            set(nomes) | {nome_indice},
+            pasta_dados=pasta_dados)
+    resultado["apagados"] = apagados
+    if erro_listar:
+        resultado["erro"] = (
+            "postei o pacote, mas nao consegui "
+            "listar o correio pra apagar o conjunto "
+            "velho")
+        return resultado
+    resultado["limpeza_ok"] = falhas == 0
+    if falhas:
+        resultado["erro"] = (
+            "postei o pacote, mas %d imagem(ns) "
+            "velha(s) nao sairam do correio" % falhas)
+    return resultado
+
+
+def postar_indice_prints(indice_texto, agora=None,
+                         pasta_dados=None, runner=None,
+                         caminho_rclone=None):
+    """So o indice leve dos prints das abas
+    (v7.11.6): as imagens foram pro Telegram do
+    dono; no correio fica o resumo .md (data,
+    versao, abas, falhas) sem duplicar o pacote
+    pesado. Retencao igual: so o conjunto
+    print-abas mais novo fica (o indice novo
+    aposenta pacote velho), zip/carta/log nunca
+    tocados. Indice passa pelo filtro
+    anti-segredo. Nunca levanta."""
+    import tempfile
+    resultado = {"postado": False, "nome_indice": "",
+                 "apagados": [], "limpeza_ok": False,
+                 "erro": ""}
+    agora = agora or datetime.now()
+    carimbo = agora.strftime("%Y%m%d-%H%M%S")
+    nome_indice = "print-abas-%s-indice.md" % carimbo
+    resultado["nome_indice"] = nome_indice
+    rodar = runner or _rodar
+    rclone, remoto, erro = detectar_remoto(
+        runner=runner, caminho_rclone=caminho_rclone)
+    if erro:
+        resultado["erro"] = erro
+        return resultado
+    indice_limpo, _rem = texto_seguro(
+        indice_texto or "")
+    fd, caminho_indice = tempfile.mkstemp(
+        prefix="ultron-indice-abas-", suffix=".md")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(indice_limpo or
+                    "# Print de todas as abas\n")
+        ok, detalhe = _copiar(rodar, [
+            rclone, "copyto", caminho_indice,
+            "%s:%s/%s" % (remoto, PASTA_REMOTA,
+                          nome_indice),
+            "--timeout", "30s"])
+        if not ok:
+            resultado["erro"] = (
+                "rclone nao subiu o indice (%s)"
+                % (detalhe or "sem resposta"))
+            return resultado
+    finally:
+        try:
+            os.unlink(caminho_indice)
+        except Exception:
+            pass
+    resultado["postado"] = True
+    apagados, falhas, erro_listar = \
+        _limpar_imagens_correio(
+            rodar, rclone, remoto, {nome_indice},
+            pasta_dados=pasta_dados)
+    resultado["apagados"] = apagados
+    if erro_listar:
+        resultado["erro"] = (
+            "postei o indice, mas nao consegui "
+            "listar o correio pra apagar o conjunto "
+            "velho")
+        return resultado
+    resultado["limpeza_ok"] = falhas == 0
+    if falhas:
+        resultado["erro"] = (
+            "postei o indice, mas %d imagem(ns) "
+            "velha(s) nao sairam do correio" % falhas)
     return resultado

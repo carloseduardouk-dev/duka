@@ -1,4 +1,6 @@
-# config_cerebro.py — Ultron v7.2.6 (base v6.7.3)
+# config_cerebro.py — Ultron v7.9.2 (base v7.9.1)
+# v7.9.2: aba Cerebro mostra limites/custo honestos
+# + contagem local/cooldown (failover leve).
 # v7.2.6: automatico padrao, tela Cerebros simples
 # (estado/limite/ultima troca/forcar), local recomendado
 # qwen3.5:4b em um passo.
@@ -109,6 +111,10 @@ class TelaCerebroTab(QWidget):
         self.lbl_diag = getattr(self.tela, "lbl_diag", {})
         self.btn_testar_cerebros = getattr(
             self.tela, "btn_testar_cerebros", None)
+        self.lbl_limites = getattr(
+            self.tela, "lbl_limites", None)
+        self.lbl_motores_vivos = getattr(
+            self.tela, "lbl_motores_vivos", None)
 
     def _garantir_atributos_janela(self, janela):
         # Espelha o início de TelaCerebro.__init__: valores padrão

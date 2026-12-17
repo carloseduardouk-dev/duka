@@ -107,6 +107,10 @@ CATALOGO_AUTOAJUSTES = {
     "ollama_num_predict": {
         "descricao": "Tamanho máximo da resposta local",
         "tipo": "int", "min": 60, "max": 400},
+    "ollama_num_thread": {
+        "descricao": "Threads do cérebro local/Ollama "
+                     "(deixa núcleo livre)",
+        "tipo": "int", "min": 1, "max": 8},
     "fundo_pausado": {
         "descricao": "Fundo não essencial pausado por pressão "
                      "(autoevolução/reflexão adiadas, 0/1)",
@@ -497,12 +501,12 @@ def autoevoluir(servico, origem="manual", agora=None,
     estado = servico.estado
     if not estado.get("autoevolucao", True):
         return {"ok": False, "motivo": "desligada",
-                "resposta": "Autoevolução tá desligada, Carlos "
+                "resposta": "Autoevolução tá desligada, Senhor "
                 "— não pensei em nada nem mexi em nada. Liga no "
                 "Diário do Ultron ou fala 'liga a autoevolução'."}
     if not estado.get("ligado") or estado.get("pausado"):
         return {"ok": False, "motivo": "modo_vivo_parado",
-                "resposta": "Modo Vivo tá %s, Carlos — "
+                "resposta": "Modo Vivo tá %s, Senhor — "
                 "autoevolução respeita isso e não mexeu em "
                 "nada." % ("pausado" if estado.get("pausado")
                            else "desligado")}
@@ -579,7 +583,7 @@ def autoevoluir(servico, origem="manual", agora=None,
         servico.motor.salvar()
     except Exception:
         pass
-    linhas = ["Pensei em como melhorar, Carlos — 3 ideias%s:"
+    linhas = ["Pensei em como melhorar, Senhor — 3 ideias%s:"
               % ("" if usou_cerebro else
                  " (o cérebro %s, então gerei localmente "
                  "do meu Diário, memória e PC)"

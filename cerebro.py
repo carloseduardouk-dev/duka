@@ -1,4 +1,36 @@
-# cerebro.py — Ultron v7.8.3 (base v7.8.2)
+# cerebro.py — Ultron v7.9.2 (base v7.9.1)
+# v7.9.2 (Senhor escolheu o failover leve
+# surrupiado com credito do FreeLLMAPI,
+# tashfeenahmed/freellmapi, MIT; nenhum codigo
+# de terceiros, sem servico separado nem porta
+# nova): limite 429/quota, queda rede/timeout/
+# 5xx ou chave recusada 401/403 pula pro proximo
+# da escada com nota curta de contexto local
+# (sem segredo/sensivel), dentro do orcamento
+# total de sempre; selo nomeia a troca ('Groq
+# bateu limite, respondeu Gemini'); cooldown/
+# backoff por provedor em estado fora do zip
+# (failover_leve.py) — descansando nao e chamado
+# de novo (nao martela); tela Cerebros mostra
+# limite/custo so o que o provedor informou
+# (header/resposta), senao 'nao informado', +
+# contagem local rotulada; sensivel/privado so
+# no local (gratuito/teste nenhum recebe), sem
+# local confessa e nao manda; todos mortos
+# confessa curto nomeando o que falhou.
+# v7.9.1 (Senhor: 'Cerebro trocavel, memoria
+# local', ideia OpenBot/@marcelot.delima com
+# credito, nenhum codigo de terceiros): selo
+# nomeia o motor que respondeu (local/Llama/
+# Groq/Gemini/Nemotron reserva/OpenRouter);
+# aplicar_roteamento aceita motor fixado (primeiro
+# da fila, resto da escada assume no failover com
+# o mesmo contexto; sensivel nunca pra reserva
+# mesmo fixada); tela Cerebros mostra vivo/morto/
+# nao testado por sonda real + em uso/fixado e
+# botoes de troca persistem fora do zip
+# (cerebro_trocavel.py). Memoria/habilidades sao
+# arquivos locais: trocar motor nao toca nelas.
 # Ajuste v7.8.3 (ordem do Senhor: "Nemotron cerebro
 # reserva codigo"): a vaga NVIDIA que ja existia
 # (provedor_openai.py, modelo padrao Nemotron 3
@@ -118,6 +150,10 @@ try:
     import provedor_openai as _reservas
 except Exception:
     _reservas = None
+try:
+    import failover_leve as _failover
+except Exception:
+    _failover = None
 from groq import (
     carregar_groq_config, salvar_groq_config, chamar_groq, listar_modelos_groq,
     nome_amigavel_modelo,
@@ -148,7 +184,7 @@ ORCAMENTO_CEREBRO_S = 15.0
 # NAO e mais mostrada na Conversa: quem mostra usa
 # frase_reserva(), que varia e diz o motivo real.
 RESPOSTA_CEREBRO_TRAVADO = (
-    "Sem cérebro agora, Senhor. Comandos locais ok.")
+    "Tô sem cérebro pra conversar agora, Senhor — mas comando daqui eu faço.")
 MODELO_LOCAL_PADRAO = "qwen3.5:4b"
 MODELO_LOCAL_LEVE = "qwen2.5:0.5b"
 
@@ -290,7 +326,10 @@ def selo_cerebro(provedor):
         return ("⬢ resolvi aqui no PC", True)
     if provedor in ("groq", "gemini", "nvidia",
                     "openrouter"):
-        return ("☁ usei cérebro na nuvem", False)
+        nome = {"groq": "Groq", "gemini": "Gemini",
+                "nvidia": "Nemotron (reserva)",
+                "openrouter": "OpenRouter (reserva)"}[provedor]
+        return ("☁ usei o %s" % nome, False)
     return ("⬢ pensei com o Llama daqui de casa", True)
 
 
@@ -305,6 +344,7 @@ _PRIVADO_RE = re.compile(
     r"salario|pix|cartao|whatsapp|watsapp|zap|e-?mail|"
     r"agenda|calendario|conversa com|"
     r"minha familia|meu filho|minha filha|diagnostico|"
+    r"arquivo pessoal|meus arquivos|meu arquivo|"
     r"remedio|exame)\b")
 _DIFICIL_RE = re.compile(
     r"\b(explique|explica|analise|analisa|compare|"
@@ -522,10 +562,10 @@ def rotear_pergunta(texto, local_disponivel=True,
         if local_disponivel:
             return dict(base, destino="local", privado=True,
                         motivo="privado fica aqui dentro")
-        return dict(base, destino="nuvem", privado=True,
-                    motivo="local fora do ar; só resumo "
-                           "autorizado pra nuvem principal, "
-                           "nunca reserva")
+        return dict(base, destino="local", privado=True,
+                    motivo="sensível só no local; sem "
+                           "local, confesso e não mando "
+                           "pra provedor gratuito")
     if not nuvem_disponivel:
         return dict(base, destino="local", privado=False,
                     motivo="offline, respondo aqui dentro")
@@ -573,12 +613,14 @@ def ajustar_reserva_codigo(ordem, decisao):
     return ajustada
 
 
-def aplicar_roteamento(ordem, decisao, cooldowns=None):
+def aplicar_roteamento(ordem, decisao, cooldowns=None,
+                       fixado=None):
     """Reordena a tentativa conforme a decisao. Segredo:
     ordem vazia. Sensivel/privado (WhatsApp, e-mail,
-    agenda, documento...): reservas fora sempre —
-    dado sensivel nunca vai pra cerebro de teste/
-    reserva. Codigo: vaga NVIDIA vira Nemotron de
+    agenda, segredo, arquivo pessoal): SO o local —
+    Groq/Gemini/Nemotron/OpenRouter sao gratuitos/
+    teste e nenhum recebe; sem local, ordem vazia e
+    quem chama confessa sem mandar. Codigo: vaga NVIDIA vira Nemotron de
     reserva, na mesma posicao da escada. Quem esta
     em cooldown de limite vai pro fim (troca sem
     travar), mas nao some se for o unico caminho."""
@@ -588,8 +630,16 @@ def aplicar_roteamento(ordem, decisao, cooldowns=None):
         return []
     if decisao.get("sensivel") or decisao.get("privado"):
         ordem = [item for item in ordem
-                 if item[0] not in RESERVAS]
+                 if item[0] == "ollama"]
     ordem = ajustar_reserva_codigo(ordem, decisao)
+    if fixado:
+        # Motor fixado pelo Senhor (v7.9.1) vai
+        # primeiro; se morrer, o resto da escada
+        # assume com o mesmo contexto (failover) e
+        # quem chama confessa. Sensivel ja tirou a
+        # reserva acima, mesmo fixada.
+        return sorted(ordem, key=lambda item: 0
+                      if item[0] == fixado else 1)
     # Escada: local primeiro sempre (destino "nuvem" so
     # acontece com local fora do ar, entao ele nem esta
     # na ordem). Cooldown reordena so entre a nuvem,
@@ -657,7 +707,7 @@ def filtrar_prompt_nuvem(prompt):
     return "\n".join(linhas)
 
 
-def selo_rota(provedor, decisao=None):
+def selo_rota(provedor, decisao=None, falhas=None):
     """Selo da Conversa dizendo onde rodou + por que.
     Codigo resolvido pela vaga NVIDIA: o selo marca
     a reserva de codigo pelo nome (Nemotron)."""
@@ -668,6 +718,14 @@ def selo_rota(provedor, decisao=None):
             (decisao or {}).get("reserva_codigo"):
         return ("☁ usei o Nemotron (reserva de "
                 "código) · os anteriores falharam", False)
+    # v7.9.2: houve troca, o selo nomeia quem
+    # falhou e quem respondeu ('Groq bateu
+    # limite, respondeu Gemini').
+    if _failover is not None and falhas \
+            and str(provedor).lower() != "local":
+        texto = _failover.selo_failover(provedor, falhas)
+        if "respondeu" in texto:
+            return texto, provedor in ("ollama", "local")
     texto, local = selo_cerebro(provedor)
     motivo = (decisao or {}).get("motivo") or ""
     if motivo:
@@ -738,7 +796,10 @@ def resolver_provedor(janela):
         )
 
     def _modelo_local():
-        return getattr(janela, "modelo_ativo", "") or MODELO_LOCAL_PADRAO
+        # v7.9.8: conversa no leve ja instalado.
+        return modelo_local_conversa(
+            getattr(janela, "modelo_ativo", "")
+            or MODELO_LOCAL_PADRAO)[0]
 
     def _ordem_automatica():
         # Ordem aprendida primeiro; a fixa completa o que faltar.
@@ -831,8 +892,9 @@ def ordem_provedores(janela, tarefa=None):
             return (provedor, cfg["chave"],
                     cfg.get("modelo") or "")
         return ("ollama", "",
-                getattr(janela, "modelo_ativo", "")
-                or MODELO_LOCAL_PADRAO)
+                modelo_local_conversa(
+                    getattr(janela, "modelo_ativo", "")
+                    or MODELO_LOCAL_PADRAO)[0])
 
     if modo == "local":
         return [_item("ollama")]
@@ -896,6 +958,84 @@ def listar_modelos_ollama(url=None, timeout=1.5):
     return True, modelos, ""
 
 
+def detalhes_ollama(url_tags=None, url_ps=None,
+                    timeout=1.5):
+    """(rodando, [{nome,tamanho_gb,parametros}],
+    carregado) — /api/tags + /api/ps (v7.9.4,
+    diagnostico honesto). Nunca levanta."""
+    url_tags = url_tags or os.environ.get(
+        "ULTRON_OLLAMA_TAGS_URL") or OLLAMA_TAGS_URL
+    try:
+        with urllib.request.urlopen(
+                url_tags, timeout=timeout) as resp:
+            dados = json.loads(
+                resp.read().decode("utf-8"))
+    except Exception:
+        return False, [], ""
+    try:
+        import diagnostico_cerebros as _diag
+        modelos = _diag.detalhes_modelos_ollama(dados)
+    except Exception:
+        modelos = []
+    carregado = ""
+    url_ps = url_ps or url_tags.replace(
+        "/api/tags", "/api/ps")
+    try:
+        with urllib.request.urlopen(
+                url_ps, timeout=timeout) as resp:
+            ps = json.loads(resp.read().decode("utf-8"))
+        nomes = [str(m.get("name") or "")
+                 for m in (ps or {}).get("models")
+                 or [] if isinstance(m, dict)]
+        carregado = ", ".join(
+            n for n in nomes if n)[:80]
+    except Exception:
+        carregado = ""
+    return True, modelos, carregado
+
+
+_cache_modelos_ollama = [0.0, None]
+
+
+def modelo_local_conversa(configurado="",
+                          instalados=None,
+                          listar=None, agora=None):
+    """v7.9.8: modelo Ollama da conversa = leve JA
+    instalado (descobrir antes via /api/tags com
+    cache curto; nunca baixar sem sim). Ollama
+    parado/desconhecido: mantem o configurado.
+    Devolve (modelo, motivo)."""
+    configurado = str(configurado or "").strip() \
+        or MODELO_LOCAL_PADRAO
+    if instalados is None:
+        agora = time.time() if agora is None else agora
+        if _cache_modelos_ollama[1] is not None and \
+                agora - _cache_modelos_ollama[0] < 60:
+            instalados = _cache_modelos_ollama[1]
+        else:
+            try:
+                rodando, achados, _motivo = (
+                    listar() if listar is not None
+                    else listar_modelos_ollama(
+                        timeout=0.8))
+            except Exception:
+                rodando, achados = False, []
+            instalados = list(achados or []) \
+                if rodando else []
+            _cache_modelos_ollama[0] = agora
+            _cache_modelos_ollama[1] = instalados
+    if not instalados:
+        return (configurado,
+                "Ollama parado ou sem modelo "
+                "descoberto; mantive o configurado")
+    try:
+        import cerebro_local as _cl_leve
+        return _cl_leve.escolher_leve_instalado(
+            instalados, configurado)
+    except Exception:
+        return configurado, "mantive o configurado"
+
+
 def modelo_ollama_instalado(modelo, instalados):
     """True se o modelo escolhido esta de fato baixado.
 
@@ -956,14 +1096,22 @@ def chamar_ollama_local(prompt, modelo, url=None,
     with socket.create_connection((host, porta),
                                   timeout=timeout_conexao):
         pass
+    _opcoes = {"num_ctx": int(num_ctx),
+               "num_predict": int(num_predict),
+               "temperature": 0.7}
+    try:
+        _threads = int(ajustes.get("ollama_num_thread")
+                       or 0)
+    except Exception:
+        _threads = 0
+    if _threads:
+        _opcoes["num_thread"] = max(1, min(8, _threads))
     corpo = json.dumps({
         "model": modelo, "prompt": prompt, "stream": False,
         # So acorda quando chamado e dorme 90 s depois,
         # devolvendo a RAM (v7.2.6).
         "keep_alive": "90s",
-        "options": {"num_ctx": int(num_ctx),
-                    "num_predict": int(num_predict),
-                    "temperature": 0.7},
+        "options": _opcoes,
     }).encode("utf-8")
     req = urllib.request.Request(
         url, data=corpo,
@@ -989,6 +1137,8 @@ def classificar_falha(provedor, texto="", excecao=None):
             return "chave_invalida"
         if codigo == 429:
             return "limite"
+        if isinstance(codigo, int) and 500 <= codigo <= 599:
+            return "caiu"
         if codigo == 404 and provedor == "ollama":
             return "sem_modelo"
         if codigo == 400:
@@ -996,18 +1146,24 @@ def classificar_falha(provedor, texto="", excecao=None):
         mensagem = str(excecao).lower()
         razao = str(getattr(excecao, "reason", "") or "").lower()
         junto = mensagem + " " + razao
+        # v7.9.4: causa real distinguida — DNS nao e
+        # "sem internet", timeout nao e queda.
+        try:
+            import diagnostico_cerebros as _diag_r
+            tipo_rede = _diag_r.classificar_erro_rede(
+                excecao)
+        except Exception:
+            tipo_rede = "erro"
+        if tipo_rede == "timeout":
+            return "lento"
+        if tipo_rede == "recusado":
+            return "ollama_parado" if provedor == "ollama" \
+                else "recusado"
+        if tipo_rede in ("dns", "sem_rota", "ssl"):
+            return tipo_rede
         if isinstance(excecao, (TimeoutError, socket.timeout)) \
                 or "timed out" in junto or "timeout" in junto:
             return "lento"
-        if isinstance(excecao, ConnectionRefusedError) \
-                or "connection refused" in junto \
-                or "errno 111" in junto:
-            return "ollama_parado" if provedor == "ollama" \
-                else "sem_internet"
-        if "name or service not known" in junto \
-                or "temporary failure in name resolution" in junto \
-                or "network is unreachable" in junto:
-            return "sem_internet"
         if provedor == "ollama" and isinstance(
                 excecao, (ConnectionError, OSError)):
             return "ollama_parado"
@@ -1022,8 +1178,43 @@ def classificar_falha(provedor, texto="", excecao=None):
     if "chave invalida" in t or "chave inválida" in t \
             or "sem permissao" in t or "sem permissão" in t:
         return "chave_invalida"
-    if "limite" in t:
+    if "limite" in t or "429" in t or "quota" in t \
+            or "rate limit" in t or "too many requests" in t:
         return "limite"
+    if "401" in t or "403" in t:
+        return "chave_invalida"
+    if any(c in t for c in ("erro 500", "erro 502",
+                            "erro 503", "erro 504",
+                            "error 500", "error 502",
+                            "error 503", "error 504",
+                            "internal server error",
+                            "bad gateway",
+                            "service unavailable")):
+        return "caiu"
+    # v7.9.4: marcador com causa real do provedor
+    # (gemini/provedor_openai/groq): dns/timeout/
+    # sem rota/recusado/ssl/http NNN registrados.
+    for _tipo in ("dns", "sem_rota", "recusado",
+                  "ssl"):
+        if ("rede:" + _tipo) in t or (
+                _tipo == "dns" and "dns" in t):
+            return _tipo
+    if "rede:timeout" in t:
+        return "lento"
+    import re as _re_http
+    _m_http = _re_http.search(
+        r"(?:erro|http) (\d{3})\b", t)
+    if _m_http:
+        _cod = int(_m_http.group(1))
+        if _cod in (401, 403):
+            return "chave_invalida"
+        if _cod == 429:
+            return "limite"
+        if 500 <= _cod <= 599:
+            return "caiu"
+        if _cod in (400, 404):
+            return "modelo_invalido"
+        return "http_%d" % _cod
     if "sem internet" in t or "fora do ar" in t:
         return "sem_internet"
     if "modelo invalido" in t or "modelo inválido" in t \
@@ -1049,6 +1240,7 @@ _MOTIVO_CURTO = {
     "chave_invalida": "tô sem cérebro pra conversa agora",
     "limite": "meu cérebro bateu no limite por agora",
     "sem_internet": "tô sem internet pra pensar agora",
+    "caiu": "meu cérebro caiu por agora",
     "ollama_parado": "meu cérebro local tá desligado",
     "sem_modelo": "meu cérebro local ainda não tá pronto",
     "modelo_invalido": "meu cérebro não serviu agora",
@@ -1056,60 +1248,31 @@ _MOTIVO_CURTO = {
     "vazio": "meu cérebro respondeu vazio",
     "sensivel": "isso é privado e meu cérebro local tá fora",
     "erro": "deu um tropeço aqui dentro",
+    "dns": "o DNS falhou pra pensar agora",
+    "sem_rota": "tô sem rota de rede pra pensar",
+    "recusado": "o provedor recusou a conexão",
+    "ssl": "falha de certificado no provedor",
 }
 
 # v7.3.7: frase curta sempre (regra do Carlos). Nada
 # de textao de cerebro morto.
 _FRASES_RESERVA = (
-    "Sem cérebro agora, Senhor. Comandos locais ok.",
-    "Cérebro fora agora, Senhor. Comando local ok.",
-    "Não consegui pensar, Senhor. Comandos locais ok.",
-    "Cabeça travou, Senhor. Comando local ok.",
+    "Tô sem cérebro pra conversar agora, Senhor — mas comando daqui eu faço.",
+    "Minha cabeça tá fora do ar agora, Senhor. O resto eu sigo tocando.",
+    "Não consegui pensar dessa vez, Senhor. Comando direto eu ainda obedeço.",
+    "Deu um branco aqui, Senhor — comando direto eu faço, conversa tento já já.",
 )
 _ultima_frase_reserva = [""]
 
 
 def frase_reserva(falhas=None, evitar=""):
-    """Frase de reserva em personagem, com o motivo real curto,
-    NUNCA igual a anterior (evitar = ultima mostrada; a
-    rotacao interna cobre quem nao passa nada)."""
-    falhas = [f for f in (falhas or []) if isinstance(f, dict)]
-    # Falha de tentativa de verdade manda mais que falha previa
-    # do diagnostico (ex.: Groq no limite agora > Ollama parado
-    # que nem foi tentado).
-    tentadas = [f for f in falhas if not f.get("previa")]
-    if tentadas:
-        falhas = tentadas
-    prioridade = ("sem_chave", "chave_invalida", "ollama_parado",
-                  "sem_modelo", "lento", "limite", "sem_internet",
-                  "modelo_invalido", "vazio", "erro")
-    escolhida = None
-    for motivo in prioridade:
-        for falha in falhas:
-            if falha.get("motivo") == motivo:
-                escolhida = falha
-                break
-        if escolhida:
-            break
-    if escolhida is None and falhas:
-        escolhida = falhas[-1]
-    if escolhida is not None:
-        nome = NOMES_PROVEDOR.get(escolhida.get("provedor"),
-                                  "cérebro")
-        nome = nome.replace(" (no seu PC)", "")
-        motivo = _MOTIVO_CURTO.get(
-            escolhida.get("motivo") or "erro",
-            _MOTIVO_CURTO["erro"]).format(nome=nome)
-    else:
-        motivo = "deu um tropeço aqui dentro"
-    evitar = evitar or _ultima_frase_reserva[0]
-    frases = [m.format(motivo=motivo) for m in _FRASES_RESERVA]
-    # Rotacao: a proxima depois da ultima mostrada, nao sempre
-    # a primeira diferente (senao vira A-B-A-B).
-    inicio = frases.index(evitar) + 1 if evitar in frases else 0
-    frase = frases[inicio % len(frases)]
-    _ultima_frase_reserva[0] = frase
-    return frase
+    """Todos mortos: confessa curto em portugues
+    simples, nomeando o que falhou (v7.9.2).
+    Nunca finge resposta nem mostra erro cru."""
+    if _failover is not None:
+        return _failover.confessar_todos_mortos(falhas)
+    return ("Sem cérebro agora, Senhor. "
+            "Não executei nada disso; comando local conhecido eu faço.")
 
 
 def _motivo_falha_curto(falha):
@@ -1124,6 +1287,7 @@ def _motivo_falha_curto(falha):
         "limite": "o %s bateu no limite grátis" % nome,
         "sem_internet":
             "não consegui falar com o %s" % nome,
+        "caiu": "o %s caiu" % nome,
         "lento": "o %s demorou demais" % nome,
         "sem_chave": "tô sem chave do %s" % nome,
         "ollama_parado": "meu cérebro local tá desligado",
@@ -1159,17 +1323,18 @@ def aviso_troca_cerebro(falhas, usado=None, ja_avisou=None):
     motivos = "; ".join(_motivo_falha_curto(f)
                         for f in novas)
     if usado:
-        # v7.3.4: aviso curto, sem relatorio tecnico.
+        # v7.9.2: aviso curto nomeando a troca.
+        if _failover is not None:
+            return _failover.aviso_troca(usado, novas)
         return "Troquei de cérebro e respondi, Senhor."
-    return ("Sem cérebro agora, Senhor. "
-            "Comandos locais ok.")
+    return frase_reserva(tentadas)
 
 
 def frase_sem_cerebro_curta():
     """Depois do aviso unico: curta, sem repetir o motivo
     da chave, com o caminho local sempre aberto."""
     return ("Sem cérebro agora, Senhor. "
-            "Comandos locais ok.")
+            "Não executei nada disso; comando local conhecido eu faço.")
 
 
 def reordenar_cooldown(ordem, cooldowns=None):
@@ -1203,7 +1368,7 @@ def aviso_sem_cerebro(diagnostico=None, modo="auto"):
     modelo = ollama.get("modelo") or MODELO_LOCAL_PADRAO
     if modo == "local":
         return ("Sem cérebro agora, Senhor. Baixa o "
-                "modelo: %s. Comandos locais ok."
+                "modelo: %s. Não executei nada disso; comando local conhecido eu faço."
                 % comando_baixar_modelo(modelo))
     # v7.6.6: pede UMA chave por vez (a primeira sem
     # chave), dizendo servico e motivo; colar aqui
@@ -1218,8 +1383,9 @@ def aviso_sem_cerebro(diagnostico=None, modo="auto"):
                     provedor, "sem_chave")
             except Exception:
                 break
-    return ("Sem cérebro agora, Senhor. Comandos "
-            "locais ok.")
+    return ("Sem cérebro agora, Senhor. Não "
+            "executei nada disso; comando local "
+            "conhecido eu faço.")
 
 
 def timeout_tentativa(provedor, tem_reserva=False):
@@ -1312,7 +1478,11 @@ def chamar_com_failover_detalhado(prompt, ordem, chamadores,
                                   ao_tentar=None, prompts=None,
                                   falhas_previas=None,
                                   orcamento_s=None,
-                                  relogio=None, tarefa=None):
+                                  relogio=None, tarefa=None,
+                                  pergunta=None,
+                                  conversa_recente=None,
+                                  respeitar_cooldown=True,
+                                  estado_pasta=None):
     """Failover com motivo: tenta cada cerebro da ordem ate um
     responder de verdade. Devolve (texto, provedor, falhas);
     se todos falharem, (None, None, falhas) — quem mostra na
@@ -1322,7 +1492,13 @@ def chamar_com_failover_detalhado(prompt, ordem, chamadores,
     o curto). falhas_previas: falhas ja sabidas pelo
     diagnostico (ex.: Ollama parado, nem tenta). Cada
     tentativa tem timeout adaptativo (timeout_tentativa) e
-    alimenta ao_tentar(provedor, ok, duracao)."""
+    alimenta ao_tentar(provedor, ok, duracao).
+    v7.9.2: quem esta em cooldown nao e chamado
+    (nao martela); na troca, o proximo recebe nota
+    curta de contexto local (pergunta/conversa
+    recente resumida, sem segredo/sensivel) junto
+    do mesmo pedido; contagem local/cooldown/selo
+    gravam em failover_leve (fora do zip)."""
     falhas = list(falhas_previas or [])
     ordem = list(ordem or [])
     # v7.3.8: orcamento total curto. Cada tentativa
@@ -1333,6 +1509,32 @@ def chamar_com_failover_detalhado(prompt, ordem, chamadores,
     orcamento = ORCAMENTO_CEREBRO_S \
         if orcamento_s is None else float(orcamento_s)
     inicio_escada = relogio()
+    # v7.9.4: cooldown nao prende tudo. Se TODOS da
+    # escada estao descansando, tenta o de menor
+    # espera (chave recusada por ultimo: penalidade
+    # maior) em vez de recusar tudo; sucesso limpa
+    # o descanso dele. Comando local nunca passa
+    # por aqui, entao cooldown nao bloqueia local.
+    _liberado_cooldown = None
+    if respeitar_cooldown and _failover is not None \
+            and ordem:
+        try:
+            _cds = {}
+            for _prov, _ch, _mod in ordem:
+                _cd = _failover.em_cooldown(
+                    _prov, pasta=estado_pasta)
+                if _cd:
+                    _cds[_prov] = _cd
+            if len(_cds) == len(ordem):
+                _liberado_cooldown = min(
+                    _cds.items(),
+                    key=lambda kv: (
+                        kv[1].get("motivo")
+                        == "chave_invalida",
+                        float(kv[1].get("ate") or 0),
+                    ))[0]
+        except Exception:
+            _liberado_cooldown = None
     for indice, (provedor, chave, modelo) in enumerate(ordem):
         restante = orcamento - (relogio() - inicio_escada)
         if restante < 2.0:
@@ -1340,12 +1542,42 @@ def chamar_com_failover_detalhado(prompt, ordem, chamadores,
                            "motivo": "lento",
                            "duracao": 0.0})
             break
+        if respeitar_cooldown and _failover is not None:
+            try:
+                descansando = _failover.em_cooldown(
+                    provedor, pasta=estado_pasta)
+            except Exception:
+                descansando = None
+            if descansando and provedor != \
+                    _liberado_cooldown:
+                # Nao martela quem bateu limite/caiu/
+                # teve chave recusada: pula sem rede.
+                # (Todos descansando: o de menor
+                # espera e tentado, v7.9.4.)
+                falhas.append({
+                    "provedor": provedor,
+                    "motivo": descansando.get("motivo")
+                              or "limite",
+                    "duracao": 0.0,
+                    "descansando": True,
+                    "ate": descansando.get("ate") or 0})
+                continue
         chamar = (chamadores or {}).get(provedor)
         if chamar is None:
             falhas.append({"provedor": provedor, "motivo": "erro",
                            "duracao": 0.0})
             continue
         texto_prompt = (prompts or {}).get(provedor, prompt)
+        tentadas = [f for f in falhas
+                    if not f.get("previa")]
+        if tentadas and _failover is not None:
+            # Troca: nota curta de contexto local
+            # (resumo do pedido/conversa recente,
+            # sem segredo/sensivel) + mesmo pedido.
+            nota = _failover.nota_contexto(
+                tentadas, pergunta=pergunta,
+                conversa_recente=conversa_recente)
+            texto_prompt = nota + "\n\n" + str(texto_prompt)
         timeout = min(
             timeout_tentativa(
                 provedor,
@@ -1372,15 +1604,40 @@ def chamar_com_failover_detalhado(prompt, ordem, chamadores,
                     pass
             except Exception:
                 pass
+        if _failover is not None:
+            try:
+                _failover.registrar_tentativa(
+                    provedor, ok, motivo=motivo,
+                    pasta=estado_pasta)
+            except Exception:
+                pass
         if ok:
             _registrar_troca_cerebro(falhas, provedor,
                                      tarefa=tarefa)
+            if _failover is not None:
+                try:
+                    _failover.registrar_selo(
+                        provedor, falhas,
+                        pasta=estado_pasta,
+                        modelo=modelo)
+                except Exception:
+                    pass
             return str(texto).strip(), provedor, falhas
-        if registrar_limite is not None and motivo in (
-                "limite", "chave_invalida",
-                "sem_internet", "lento"):
+        if registrar_limite is not None and (
+                motivo in (
+                    "limite", "chave_invalida",
+                    "sem_internet", "lento", "caiu",
+                    "dns", "sem_rota", "recusado",
+                    "ssl")
+                or str(motivo).startswith("http_")):
             try:
-                registrar_limite(provedor, motivo)
+                registrar_limite(
+                    provedor,
+                    "sem_internet" if motivo in (
+                        "caiu", "dns", "sem_rota",
+                        "recusado", "ssl")
+                    or str(motivo).startswith("http_")
+                    else motivo)
             except Exception:
                 pass
         falhas.append({
@@ -1405,7 +1662,24 @@ def chamar_com_failover_detalhado(prompt, ordem, chamadores,
                                  for f in falhas),
                 "causa_possivel": "sem internet, chave "
                                   "recusada/limite ou "
-                                  "modelo local parado"})
+                                  "modelo local parado",
+                # v7.9.4: detalhe sanitizado por
+                # provedor (motivo real + volta),
+                # sem prompt/segredo. Dedup/
+                # cooldown do relatorio no
+                # log_reinicio.
+                "detalhes": [
+                    "%s: %s%s" % (
+                        f.get("provedor"),
+                        f.get("motivo"),
+                        (" descansando ate %s"
+                         % time.strftime(
+                             "%H:%M",
+                             time.localtime(
+                                 float(f["ate"]))))
+                        if f.get("descansando")
+                        and f.get("ate") else "")
+                    for f in falhas]})
         except Exception:
             pass
     return None, None, falhas
@@ -1571,6 +1845,17 @@ def diagnosticar_cerebros(janela, testar=False,
                               "espera um pouco",
                     "sem_internet": "sem internet ou serviço "
                                     "fora do ar agora",
+                    # v7.9.4: causa real, sem generico
+                    "dns": "o DNS não resolveu o "
+                           "domínio do provedor (não "
+                           "afirmo sem internet)",
+                    "sem_rota": "sem rota de rede "
+                                "(rede local fora?)",
+                    "recusado": "o provedor recusou "
+                                "a conexão",
+                    "ssl": "falha de certificado/SSL",
+                    "caiu": "o provedor respondeu "
+                            "erro de servidor",
                     "lento": "demorou demais pra responder",
                     "modelo_invalido": "o modelo escolhido não "
                                        "serviu; troca o modelo",
@@ -1660,8 +1945,52 @@ def diagnosticar_cerebros(janela, testar=False,
                        % (modelo_local,
                           "lento demais" if motivo == "lento"
                           else "erro no teste")))
+    # v7.9.4: modelo leve JA instalado sugerido
+    # quando o teste demorou (descobre antes).
+    try:
+        import diagnostico_cerebros as _diag_ol
+        _leve = _diag_ol.sugerir_modelo_leve(
+            modelo_local, instalados,
+            item.get("tempo_teste"))
+        if _leve:
+            item["texto"] += (
+                " Tem modelo leve já instalado: %s "
+                "— testa ele, bem mais rápido "
+                "nesse PC." % _leve)
+            item["modelo_leve"] = _leve
+    except Exception:
+        pass
     item["texto"] += item["ultima_texto"]
     diag["ollama"] = item
+    # v7.9.2: limite/custo honestos + contagem
+    # local por provedor (failover_leve). Sem info
+    # do provedor: 'nao informado', nunca inventado.
+    if _failover is not None:
+        try:
+            estado_fo = _failover.carregar_estado()
+            descansando_fo = _failover.cooldowns()
+            for provedor_fo in ORDEM_FIXA:
+                item_fo = diag.get(provedor_fo)
+                if not isinstance(item_fo, dict):
+                    continue
+                salvo = (estado_fo.get("provedores")
+                         or {}).get(provedor_fo) or {}
+                limite_fo, custo_fo = \
+                    _failover.texto_limite_custo(
+                        provedor_fo, salvo)
+                item_fo["limite_texto"] = limite_fo
+                item_fo["custo_texto"] = custo_fo
+                item_fo["chamadas_dia"] = int(
+                    salvo.get("chamadas_dia") or 0)
+                item_fo["falhas_dia"] = int(
+                    salvo.get("falhas_dia") or 0)
+                item_fo["cooldown"] = \
+                    descansando_fo.get(provedor_fo)
+            diag["linhas_limites"] = \
+                _failover.linhas_limites()
+            diag["ultimo_selo"] = _failover.ultimo_selo()
+        except Exception:
+            pass
 
     modo = getattr(janela, "modo_cerebro", "auto") or "auto"
     if modo == "local":
@@ -2037,7 +2366,7 @@ class TelaCerebro(QWidget):
         layout.addWidget(lbl_titulo)
 
         lbl_desc = QLabel(
-            f"Você não precisa escolher modelo, Carlos: no Automático eu "
+            f"Você não precisa escolher modelo, Senhor: no Automático eu "
             "decido sozinho (local primeiro; difícil na nuvem grátis; "
             "limite eu troco sem travar) e o selo diz onde rodei."
         )
@@ -2295,7 +2624,7 @@ class TelaCerebro(QWidget):
             "background-color: #121316; color: #f4f4f5;")
         layout = QVBoxLayout(pagina)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
+        layout.setSpacing(3)
         self.paginas.addWidget(pagina)
 
         lbl_titulo = QLabel("Cérebros — automático")
@@ -2305,13 +2634,11 @@ class TelaCerebro(QWidget):
         layout.addWidget(lbl_titulo)
 
         lbl_desc = QLabel(
-            "Automático é o padrão: escolho local/Groq/"
-            "Gemini/NVIDIA/OpenRouter pela tarefa, "
-            "privacidade, velocidade, limite e peso no "
-            "PC. Pedido de código tem reserva própria: "
-            "o Nemotron (vaga NVIDIA), só se os "
-            "anteriores falharem. Forçar, só se você "
-            "quiser:")
+            "Automático: Llama daqui → nuvem grátis, "
+            "Nemotron de reserva. Bateu limite/caiu/"
+            "chave recusada, pulo pro próximo e o "
+            "selo nomeia a troca. Fixar, só se o "
+            "Senhor quiser:")
         lbl_desc.setWordWrap(True)
         lbl_desc.setStyleSheet(
             f"color: #a1a1aa; font-size: {self.tamanho_atual - 2}px;")
@@ -2332,6 +2659,17 @@ class TelaCerebro(QWidget):
             grade_forcar.addWidget(btn, i // 3, i % 3)
             self.botoes_forcar[alvo] = btn
         layout.addLayout(grade_forcar)
+        # v7.9.1: motores vivos/mortos por sonda real
+        # + quem esta em uso/fixado (sem fingir vivo
+        # com chave salva sem teste).
+        self.lbl_motores_vivos = QLabel(
+            "Motores: conferindo... (● vivo só quem "
+            "respondeu na sonda; ? não testado = chave "
+            "salva sem teste; ○ morto/sem chave)")
+        self.lbl_motores_vivos.setWordWrap(True)
+        self.lbl_motores_vivos.setStyleSheet(
+            f"color: #a3e635; font-size: {max(9, self.tamanho_atual - 4)}px;")
+        layout.addWidget(self.lbl_motores_vivos)
         self.lbl_ultima_troca = QLabel("")
         self.lbl_ultima_troca.setWordWrap(True)
         self.lbl_ultima_troca.setStyleSheet(
@@ -2343,15 +2681,17 @@ class TelaCerebro(QWidget):
             "Resumo pra nuvem: desligado")
         self.btn_resumo_nuvem.clicked.connect(
             self._alternar_resumo_nuvem)
-        linha_resumo.addWidget(self.btn_resumo_nuvem)
+        # v7.9.2: sensivel so no local, sem resumo
+        # pra nuvem: botao fora da tela (nao engana
+        # nem ocupa a pagina sem rolagem).
+        self.btn_resumo_nuvem.setVisible(False)
         linha_resumo.addStretch()
-        layout.addLayout(linha_resumo)
         self.lbl_diag = {}
         for provedor in ORDEM_FIXA:
             lbl = QLabel("%s: conferindo..." % NOMES_PROVEDOR[provedor])
             lbl.setWordWrap(True)
             lbl.setStyleSheet(
-                f"color: #e4e4e7; font-size: {self.tamanho_atual - 2}px;")
+                f"color: #e4e4e7; font-size: {max(9, self.tamanho_atual - 4)}px;")
             layout.addWidget(lbl)
             self.lbl_diag[provedor] = lbl
 
@@ -2361,6 +2701,17 @@ class TelaCerebro(QWidget):
             f"color: #a3e635; font-size: {self.tamanho_atual - 2}px; "
             "font-weight: bold;")
         layout.addWidget(self.lbl_diag_resumo)
+        # v7.9.2: limite/custo so o informado pelo
+        # provedor (senao 'nao informado') + contagem
+        # local rotulada + cooldown. Sem inventar.
+        self.lbl_limites = QLabel(
+            "Limites: conferindo... (limite/custo só "
+            "o que o provedor informou; contagem é "
+            "local daqui)")
+        self.lbl_limites.setWordWrap(True)
+        self.lbl_limites.setStyleSheet(
+            f"color: #a1a1aa; font-size: {max(9, self.tamanho_atual - 4)}px;")
+        layout.addWidget(self.lbl_limites)
 
         linha = QHBoxLayout()
         linha.setSpacing(6)
@@ -2372,37 +2723,16 @@ class TelaCerebro(QWidget):
         linha.addStretch()
         layout.addLayout(linha)
 
-        lbl_passo = QLabel(
-            "Chave grátis do Groq (2 min, sem cartão): "
-            "console.groq.com → API Keys → Create API Key → "
-            "copia, cola na página Cérebro e aperta Salvar "
-            "na linha Groq. Depois Testar cérebros aqui.")
-        lbl_passo.setWordWrap(True)
-        lbl_passo.setStyleSheet(
-            f"color: #a1a1aa; font-size: {self.tamanho_atual - 2}px;")
-        layout.addWidget(lbl_passo)
-
-        lbl_ollama = QLabel(
-            "Local primeiro, sem internet: instalo o "
-            "recomendado qwen3.5:4b (cerca de 3,4 GB) em "
-            "um passo guiado na página Local — tamanho "
-            "avisado antes, nada baixa sem seu sim. "
-            "Dado local fica aqui; nuvem só recebe "
-            "resumo autorizado, sem sensível. Senha/"
-            "chave não vai pra cérebro nenhum.")
         lbl_credito = QLabel(
-            "Ideias de local primeiro, inteligência por "
-            "watt e acordar com palmas: surrupiadas do "
-            "OpenJarvis (Stanford), com crédito — sem "
-            "copiar código nem instalar o projeto.")
+            "Memória/habilidades no seu PC. Sensível "
+            "só no local, nunca em provedor grátis. "
+            "Créditos: OpenJarvis, OpenBot e "
+            "FreeLLMAPI (MIT), sem código de "
+            "terceiros nem serviço separado.")
         lbl_credito.setWordWrap(True)
         lbl_credito.setStyleSheet(
             f"color: #71717a; font-size: {self.tamanho_atual - 3}px;")
         layout.addWidget(lbl_credito)
-        lbl_ollama.setWordWrap(True)
-        lbl_ollama.setStyleSheet(
-            f"color: #a1a1aa; font-size: {self.tamanho_atual - 2}px;")
-        layout.addWidget(lbl_ollama)
         layout.addStretch()
 
     def _construir_pagina_reservas(self):
@@ -2613,7 +2943,7 @@ class TelaCerebro(QWidget):
                     _cl.plano_instalacao(modelo)
             except Exception:
                 texto = ("Tropecei conferindo o cérebro "
-                         "local, Carlos — não invento "
+                         "local, Senhor — não invento "
                          "estado. Tenta abrir de novo.")
             self.local_pronto.emit(texto)
 
@@ -2622,7 +2952,7 @@ class TelaCerebro(QWidget):
     def _acao_local_async(self, funcao, aviso):
         if getattr(self, "_local_rodando", False):
             self.lbl_local_status.setText(
-                "Já tô cuidando disso, Carlos — um "
+                "Já tô cuidando disso, Senhor — um "
                 "instante.")
             return
         self._local_rodando = True
@@ -2637,7 +2967,7 @@ class TelaCerebro(QWidget):
                 texto = resultado.get("mensagem") or \
                     resultado.get("texto") or ""
             except Exception:
-                texto = ("Tropecei aqui dentro, Carlos — "
+                texto = ("Tropecei aqui dentro, Senhor — "
                          "não juro que deu certo. "
                          "Confere e tenta de novo.")
             self.local_pronto.emit(texto)
@@ -2688,7 +3018,7 @@ class TelaCerebro(QWidget):
             return _cl.medir_velocidade(modelo=modelo)
         self._acao_local_async(
             _fazer,
-            "Medindo de verdade, Carlos — uma pergunta "
+            "Medindo de verdade, Senhor — uma pergunta "
             "curta aqui dentro, sem travar a tela.")
 
     def _remover_local(self):
@@ -2714,7 +3044,7 @@ class TelaCerebro(QWidget):
             return _cl.remover_modelo(modelo,
                                       confirmado=True)
         self._acao_local_async(
-            _fazer, "Removendo e conferindo, Carlos...")
+            _fazer, "Removendo e conferindo, Senhor...")
 
     def _aplicar_local(self, texto):
         self._local_rodando = False
@@ -2870,13 +3200,21 @@ class TelaCerebro(QWidget):
         for provedor, lbl in getattr(self, "lbl_diag", {}).items():
             item = (diag or {}).get(provedor) or {}
             if item.get("texto"):
-                lbl.setText(item["texto"])
+                # v7.9.1: tela mostra a 1a frase (o
+                # texto completo segue no diagnostico);
+                # pagina sem rolagem nao pode estourar.
+                curto = item["texto"].split(". ")[0]
+                curto = curto.split(" e cola aqui")[0]
+                curto = curto.split(" e cola em")[0]
+                if not curto.endswith("."):
+                    curto += "."
+                lbl.setText(curto)
                 cor = "#a3e635" if item.get("saudavel") else \
                     "#fbbf24" if item.get("utilizavel") else \
                     "#f87171"
                 lbl.setStyleSheet(
                     f"color: {cor}; "
-                    f"font-size: {self.tamanho_atual - 2}px;")
+                    f"font-size: {max(9, self.tamanho_atual - 4)}px;")
         # Limite/cooldown e ultima troca (v7.2.6)
         try:
             descansando = cooldowns_ativos() \
@@ -2902,7 +3240,43 @@ class TelaCerebro(QWidget):
                     NOMES_PROVEDOR))
             except Exception:
                 pass
+            # v7.9.1: sem troca registrada, nao ocupa
+            # linha na pagina apertada.
+            lbl_troca.setVisible(
+                bool(lbl_troca.text().strip())
+                and "nenhuma ainda" not in
+                lbl_troca.text())
         self._atualizar_btn_resumo()
+        try:
+            import cerebro_trocavel as _ct
+            lbl_vivos = getattr(
+                self, "lbl_motores_vivos", None)
+            if lbl_vivos is not None:
+                lbl_vivos.setText(_ct.texto_motores(
+                    diag,
+                    modo=getattr(self.janela_principal,
+                                 "modo_cerebro", "auto"),
+                    motor=getattr(self.janela_principal,
+                                  "cerebro_ativo",
+                                  "ollama"),
+                    usado=getattr(self.janela_principal,
+                                  "_motor_ultimo_usado",
+                                  None)))
+        except Exception:
+            pass
+        lbl_lim = getattr(self, "lbl_limites", None)
+        if lbl_lim is not None:
+            linhas = (diag or {}).get("linhas_limites")
+            if not linhas and _failover is not None:
+                try:
+                    linhas = _failover.linhas_limites()
+                except Exception:
+                    linhas = None
+            if linhas:
+                lbl_lim.setText(
+                    "Limites/custo (só o informado; "
+                    "contagem local):\n"
+                    + "\n".join(linhas))
         resumo = getattr(self, "lbl_diag_resumo", None)
         if resumo is not None and (diag or {}).get("resumo"):
             resumo.setText(diag["resumo"])
@@ -2977,6 +3351,17 @@ class TelaCerebro(QWidget):
     # ---------- Modos e provedores ----------
 
     def _persistir_modo(self):
+        # v7.9.1: espelho fora do zip
+        # (cerebro_motor_estado.json) alem da memoria.
+        try:
+            import cerebro_trocavel as _ct
+            _ct.salvar_escolha(
+                getattr(self.janela_principal,
+                        "modo_cerebro", "auto"),
+                getattr(self.janela_principal,
+                        "cerebro_ativo", "ollama"))
+        except Exception:
+            pass
         try:
             from memoria import carregar_memoria, salvar_memoria
             dados = carregar_memoria()

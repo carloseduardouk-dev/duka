@@ -72,10 +72,45 @@ class TelaGoogleTab(QWidget):
         layout.addWidget(self._rotulo("Senha de app (16 caracteres)"))
         self.campo_senha = self._campo("xxxx xxxx xxxx xxxx")
         self.campo_senha.setEchoMode(QLineEdit.Password)
+        # v7.12.2: e-mail e URL iCal tambem
+        # mascarados na exibicao (print nao vaza).
+        self.campo_email.setEchoMode(QLineEdit.Password)
         layout.addWidget(self.campo_senha)
+
+        # v7.12.3: dois fatores — pergunta se tem;
+        # se sim, qual e; se nao, clica Nao e segue.
+        # Codigo so no PC local, no momento do uso,
+        # mascarado e apagado depois: nunca
+        # guardado/log/print/Telegram.
+        self.dois_fatores = None
+        layout.addWidget(self._rotulo(
+            "Tem autenticação em dois fatores? "
+            "Se não tiver, clica Não."))
+        linha_2fa = QHBoxLayout()
+        linha_2fa.setSpacing(6)
+        self.botoes_2fa = {}
+        for chave, rotulo in (
+                ("nao", "Não"), ("app", "App"),
+                ("sms", "SMS"), ("chave", "Chave"),
+                ("senha_app", "Senha de app")):
+            b = self._botao(
+                rotulo, ESTILO_BOTAO,
+                lambda _c=False, k=chave:
+                self._escolher_2fa(k))
+            self.botoes_2fa[chave] = b
+            linha_2fa.addWidget(b)
+        linha_2fa.addStretch()
+        layout.addLayout(linha_2fa)
+        self.campo_codigo = self._campo(
+            "código de dois fatores (só no "
+            "momento do uso, não fica guardado)")
+        self.campo_codigo.setEchoMode(
+            QLineEdit.Password)
+        layout.addWidget(self.campo_codigo)
 
         layout.addWidget(self._rotulo("URL secreta da Agenda (iCal, termina em .ics)"))
         self.campo_ical = self._campo("https://calendar.google.com/calendar/ical/.../basic.ics")
+        self.campo_ical.setEchoMode(QLineEdit.Password)
         layout.addWidget(self.campo_ical)
 
         linha = QHBoxLayout()
@@ -123,6 +158,26 @@ class TelaGoogleTab(QWidget):
         b.clicked.connect(acao)
         return b
 
+    def _escolher_2fa(self, chave):
+        if chave == "nao":
+            self.dois_fatores = {"tem": False}
+            texto = ("Sem dois fatores, anotado, "
+                     "Senhor. É só salvar.")
+        else:
+            self.dois_fatores = {"tem": True,
+                                 "tipo": chave}
+            try:
+                import conta_senha as _conta
+                texto = _conta.texto_pede_codigo(
+                    chave)
+            except Exception:
+                texto = "Dois fatores anotado, Senhor."
+        for k, b in self.botoes_2fa.items():
+            b.setStyleSheet(
+                ESTILO_BOTAO_VERDE if k == chave
+                else ESTILO_BOTAO)
+        self.lbl_status.setText(texto)
+
     # --------------------------------------------------------- acoes ---
     def _carregar(self):
         if google_simples is None:
@@ -142,17 +197,71 @@ class TelaGoogleTab(QWidget):
 
     def _salvar(self):
         if google_simples is None:
-            return
+            return False
+        # v7.12.2: e-mail+senha juntos, mascarados,
+        # testa antes de guardar no cofre. Nunca
+        # Telegram/print/log.
+        email = self.campo_email.text().strip()
+        senha = self.campo_senha.text()
+        ical = self.campo_ical.text().strip()
+        if email and senha.strip() \
+                and self.dois_fatores is None:
+            # v7.12.3: pergunta antes de guardar.
+            try:
+                import conta_senha as _conta
+                self.lbl_status.setText(
+                    _conta.pergunta_dois_fatores(
+                        "Gmail"))
+            except Exception:
+                self.lbl_status.setText(
+                    "Senhor, tem autenticação em "
+                    "dois fatores? Se não tiver, "
+                    "clica Não.")
+            return False
+        if email and senha.strip():
+            def _testar(e, s):
+                _emails, erro = google_simples.listar_nao_lidos(
+                    1, config={"gmail_endereco": e,
+                               "gmail_senha_app": s.replace(" ", ""),
+                               "agenda_ical_url": ical})
+                return (not erro), erro
+            def _guardar(e, s):
+                google_simples.salvar_config(e, s, ical)
+                return True
+            codigo = self.campo_codigo.text().strip() \
+                or None
+            try:
+                import conta_senha as _conta
+                _ok, texto = _conta.registrar_nova(
+                    "Gmail", email, senha,
+                    testar=_testar, guardar=_guardar,
+                    dois_fatores=self.dois_fatores,
+                    codigo=codigo)
+            except Exception:
+                _ok, texto = False, (
+                    "Tropecei testando/guardando, "
+                    "Senhor — nada foi guardado.")
+            finally:
+                # Codigo e de uso unico: apaga da
+                # tela na hora, nunca fica guardado.
+                self.campo_codigo.clear()
+            self.lbl_status.setText(texto)
+            if _ok:
+                self._carregar()
+                self.lbl_status.setText(texto)
+            return _ok
         try:
-            google_simples.salvar_config(
-                self.campo_email.text(), self.campo_senha.text(),
-                self.campo_ical.text())
+            google_simples.salvar_config(email, senha, ical)
             self._carregar()
             self.lbl_status.setText(
-                "Salvo em google_config.json. Agora testa: Testar Gmail / "
-                "Testar Agenda. Nunca compartilhe esse arquivo.")
-        except Exception as e:
-            self.lbl_status.setText("Não consegui salvar: %s" % e)
+                "Guardado no cofre, mascarado. Pra "
+                "valer, e-mail e senha juntos, Senhor.")
+        except Exception:
+            self.lbl_status.setText(
+                "Não consegui guardar, Senhor — "
+                "nada ficou salvo.")
+            return False
+        return True
 
     def _mostrar_resultado(self, texto):
         self.lbl_status.setText(texto)
@@ -160,7 +269,8 @@ class TelaGoogleTab(QWidget):
         self.btn_testar_agenda.setEnabled(True)
 
     def _testar_gmail(self):
-        self._salvar()
+        if not self._salvar():
+            return
         self.btn_testar_gmail.setEnabled(False)
         self.lbl_status.setText("Testando o Gmail (só leitura)...")
 
@@ -179,7 +289,8 @@ class TelaGoogleTab(QWidget):
         threading.Thread(target=trabalho, daemon=True).start()
 
     def _testar_agenda(self):
-        self._salvar()
+        if not self._salvar():
+            return
         self.btn_testar_agenda.setEnabled(False)
         self.lbl_status.setText("Testando a Agenda (só leitura)...")
 

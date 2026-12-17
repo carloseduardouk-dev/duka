@@ -67,9 +67,7 @@ TETO_COPIA = (2560, 1440)
 TETO_SEM_TELA = (1920, 1080)
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def caminho_estado():
@@ -317,21 +315,21 @@ def restaurar_anterior():
     if not anterior.get("picture-uri") and not (
             anterior.get("schemas") or {}):
         return False, (
-            "Não tenho papel anterior guardado, Carlos — "
+            "Não tenho papel anterior guardado, Senhor — "
             "ainda não troquei nenhum nesta versão, então "
             "não mexi em nada."), None
     valores = _valores_restauracao(anterior)
     aplicados, _comandos, erros = _aplicar_valores(valores)
     if not aplicados:
         return False, (
-            "Tentei voltar o papel de parede, Carlos, mas o "
+            "Tentei voltar o papel de parede, Senhor, mas o "
             "gsettings não aceitou%s. Não forcei mais nada."
             % ((": " + "; ".join(e for e in erros if e)[:120])
                if any(erros) else "")), None
     ok, divergencias = _conferir(valores, aplicados)
     if not ok:
         return False, (
-            "Voltei os valores do papel anterior, Carlos, mas "
+            "Voltei os valores do papel anterior, Senhor, mas "
             "a conferência não bateu em todos os esquemas "
             "(%s). Não vou dizer que deu certo sem prova — "
             "confere a área de trabalho e me fala."
@@ -342,7 +340,7 @@ def restaurar_anterior():
     bonito = urllib.parse.unquote(uri.replace("file://", ""))
     bonito = bonito.replace(os.path.expanduser("~"), "~")
     return True, (
-        "Voltei o papel de parede anterior (%s), Carlos: "
+        "Voltei o papel de parede anterior (%s), Senhor: "
         "esquemas %s lidos de volta batendo. Se a tela não "
         "mostrar, me fala 'ficou preto'."
         % (bonito, ", ".join(sorted(aplicados)))), valores
@@ -600,7 +598,7 @@ def aplicar(caminho, forcar=False, guardar_anterior=True,
         return {"ok": False, "validacao": validacao,
                 "restaurado": False,
                 "mensagem": (
-                    "Não apliquei, Carlos: %s (%s). O papel "
+                    "Não apliquei, Senhor: %s (%s). O papel "
                     "atual continua como estava — me fala "
                     "outra imagem ou confere esse arquivo."
                     % (validacao["detalhe"], bonito))}
@@ -614,7 +612,7 @@ def aplicar(caminho, forcar=False, guardar_anterior=True,
         return {"ok": False, "validacao": validacao,
                 "restaurado": False,
                 "mensagem": (
-                    "Achei a imagem (%s, %s), Carlos, mas não "
+                    "Achei a imagem (%s, %s), Senhor, mas não "
                     "consegui gerar a cópia otimizada pra "
                     "aplicar com segurança%s. Não mexi no "
                     "papel atual — aplicar o original 4K foi "
@@ -629,7 +627,7 @@ def aplicar(caminho, forcar=False, guardar_anterior=True,
         return {"ok": False, "validacao": validacao,
                 "copia": copia, "restaurado": False,
                 "mensagem": (
-                    "Gerei a cópia otimizada (%s), Carlos, mas "
+                    "Gerei a cópia otimizada (%s), Senhor, mas "
                     "não achei esquema de papel de parede do "
                     "Cinnamon nem do GNOME pra aplicar. Não "
                     "mexi em nada."
@@ -652,7 +650,7 @@ def aplicar(caminho, forcar=False, guardar_anterior=True,
                 "copia": copia, "comandos": comandos,
                 "restaurado": restaurado,
                 "mensagem": (
-                    "Gerei a cópia otimizada, Carlos, mas o "
+                    "Gerei a cópia otimizada, Senhor, mas o "
                     "gsettings não aceitou trocar em nenhum "
                     "esquema%s.%s"
                     % ((": " + "; ".join(
@@ -670,7 +668,7 @@ def aplicar(caminho, forcar=False, guardar_anterior=True,
                 "esquemas": sorted(aplicados),
                 "restaurado": restaurado,
                 "mensagem": (
-                    "Apliquei a cópia %s, Carlos, mas a "
+                    "Apliquei a cópia %s, Senhor, mas a "
                     "conferência lendo de volta NÃO bateu em "
                     "todos os esquemas (%s) — não vou dizer "
                     "que deu certo. %s pra você não ficar "
@@ -701,7 +699,7 @@ def aplicar(caminho, forcar=False, guardar_anterior=True,
             "valores": valores, "esquemas": sorted(aplicados),
             "restaurado": False, "guardou_anterior": guardou,
             "mensagem": (
-                "Apliquei, Carlos: cópia otimizada %s (do "
+                "Apliquei, Senhor: cópia otimizada %s (do "
                 "original %s, %s; cópia %s) com zoom nos "
                 "esquemas %s, e li de volta batendo em "
                 "todos. Isso prova os valores, não a tela: "
@@ -773,7 +771,7 @@ def ficou_preto():
             return {"ok": True, "acao": "alternativa",
                     "regra_guardada": regra_guardada,
                     "mensagem": (
-                        "Obrigado por avisar, Carlos — "
+                        "Obrigado por avisar, Senhor — "
                         "registrei a lição pra não repetir. "
                         "Tentei outro caminho sozinho: %s "
                         "Confere a área de trabalho; se "
@@ -791,13 +789,13 @@ def ficou_preto():
         return {"ok": True, "acao": "restaurado",
                 "regra_guardada": regra_guardada,
                 "mensagem": (
-                    "Registrei a lição, Carlos, e voltei pro "
+                    "Registrei a lição, Senhor, e voltei pro "
                     "papel anterior pra você não ficar com a "
                     "tela preta: %s" % mensagem)}
     return {"ok": False, "acao": "falha",
             "regra_guardada": regra_guardada,
             "mensagem": (
-                "Registrei a lição, Carlos, mas não consegui "
+                "Registrei a lição, Senhor, mas não consegui "
                 "resolver sozinho: %s Põe o papel manualmente "
                 "desta vez e me fala qual imagem era, que eu "
                 "investigo o caminho certo."
@@ -1025,7 +1023,7 @@ def trocar_por_humor(humor="", agora=None, forcar=False,
             return {"ok": False, "motivo": "sem_imagem",
                     "mensagem": (
                         "Não achei imagem válida na pasta "
-                        "Imagens, Carlos — joga um jpg/png/"
+                        "Imagens, Senhor — joga um jpg/png/"
                         "webp lá (que não seja todo preto) "
                         "que eu troco. Não mexi no papel "
                         "atual.")}
@@ -1035,7 +1033,7 @@ def trocar_por_humor(humor="", agora=None, forcar=False,
             return {"ok": False, "motivo": "sem_imagem",
                     "mensagem": (
                         "Quis trocar o papel de parede pelo "
-                        "meu humor, Carlos, mas a pasta "
+                        "meu humor, Senhor, mas a pasta "
                         "Imagens tá sem imagem válida — "
                         "joga umas lá que eu uso.")}
         return {"ok": False, "motivo": "sem_imagem",

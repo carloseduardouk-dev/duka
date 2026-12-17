@@ -340,7 +340,7 @@ class VigilanteTemperatura(object):
 def texto_alerta_temperatura(sensor, temp, limite):
     rotulo = ROTULOS_SENSOR.get(sensor, sensor)
     artigo = "o" if sensor == "disco" else "a"
-    return ("Carlos, %s %s esquentou: %d°C (o limite saudável "
+    return ("Senhor, %s %s esquentou: %d°C (o limite saudável "
             "que eu vigio é %d°C). Vale conferir ventilação e "
             "poeira quando der — sigo de olho e só aviso de "
             "novo se esfriar e esquentar outra vez."
@@ -383,6 +383,34 @@ def _foto_processos(raiz_proc):
         if abre < 0 or fecha < 0:
             continue
         comm = bruto[abre + 1:fecha].strip() or "?"
+        # v7.12.7: processo do proprio Ultron aparece
+        # com nome proprio em "Quem ta pesando" (foto
+        # real: 4x python3 a 94-98% era Ultron
+        # duplicado invisivel). So o nome do script
+        # desta pasta e conferido; cmdline nunca e
+        # mostrado nem guardado (segredo nao vaza).
+        try:
+            with open(os.path.join(raiz_proc, nome,
+                                   "cmdline"), "rb") as _f:
+                _partes = [p.decode("utf-8", "replace")
+                           for p in _f.read().split(b"\0")
+                           if p]
+        except Exception:
+            _partes = []
+        _pasta = os.path.dirname(os.path.abspath(__file__))
+        for _parte in _partes:
+            _caminho = _parte if os.path.isabs(_parte) \
+                else os.path.join(_pasta, _parte)
+            _real = os.path.realpath(_caminho)
+            if _real == os.path.join(_pasta, "entalho.py"):
+                comm = ("Ultron (eu)"
+                        if int(nome) == os.getpid()
+                        else "Ultron (duplicado)")
+                break
+            if _real == os.path.join(_pasta,
+                                     "vigia_queda.py"):
+                comm = "Ultron (vigia)"
+                break
         campos = bruto[fecha + 2:].split()
         # campos[0]=state(3) ... utime=14 -> campos[11],
         # stime=15 -> campos[12], rss=24 -> campos[21].

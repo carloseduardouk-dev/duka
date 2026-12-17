@@ -231,9 +231,10 @@ def tratamento_dono(dados=None):
             return errado
         if _normalizar(valor) in ("senhor", "senhora"):
             return _normalizar(valor).capitalize()
-    if str(dados.get("tratamento") or "") == "formal":
-        return "Senhor"
-    return None
+    # v7.12.1 (print real: "Boa tarde, Carlos"):
+    # ordem dele e "Senhor" — padrao, nao excecao.
+    # So um tratamento gravado diferente manda.
+    return "Senhor"
 
 
 def nome_para_chamar(dados=None, falando=None):
@@ -252,7 +253,7 @@ def nome_para_chamar(dados=None, falando=None):
 
 
 def aplicar_tratamento_texto(texto, dados=None):
-    """Troca o vocativo do dono ('..., Carlos.') pelo
+    """Troca o vocativo do dono ('..., Senhor.') pelo
     tratamento pedido ('..., Senhor.'). Mencao de
     verdade ('filha de Carlos', 'Carlos contou')
     fica intacta."""

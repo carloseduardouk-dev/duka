@@ -27,9 +27,7 @@ MAX_REFLEXOES = 60
 _DOCUMENTO_RE = re.compile(r"\d{3}\.\d{3}\.\d{3}-\d{2}|\b\d{11}\b")
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def _limpo(texto, limite=220):
@@ -324,7 +322,7 @@ def refletir(agora=None, diario=None, pasta_dados=None,
     except Exception:
         aula = None
     resumo = (
-        "Bom dia, Carlos. Refleti quieto sobre ontem: %s. "
+        "Bom dia, Senhor. Refleti quieto sobre ontem: %s. "
         "Pra hoje, %s.%s%s" % (
             "; ".join(conclusoes["aprendeu"])[:180],
             "; ".join(conclusoes["mais_rapido"])[:140],

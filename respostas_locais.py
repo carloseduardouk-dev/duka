@@ -56,9 +56,7 @@ _DIAS_CURTO = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 _DOCUMENTO_RE = re.compile(r"\d{3}\.\d{3}\.\d{3}-\d{2}|\b\d{11}\b")
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def _normalizar(texto):
@@ -165,7 +163,7 @@ def _texto_proprio(aparelho, final=None):
         and _limpo(aparelho.get("nome_dado") or "", 50) else ""
     onde = (" pela interface %s" % interface) if interface else ""
     if final:
-        return ("Esse eu conheço bem, Carlos: o IP final %s "
+        return ("Esse eu conheço bem, Senhor: o IP final %s "
                 "(%s)%s é este computador, onde eu moro%s. "
                 "Ele não aparece na varredura dos vizinhos "
                 "porque eu tô dentro dele — mas sei meu "
@@ -180,13 +178,13 @@ def _resposta_ip_proprio():
     proprios = [a for a in aparelhos if _proprio(a)
                 and a.get("presente")]
     if not proprios:
-        return ("Não consegui ler meu IP agora, Carlos — "
+        return ("Não consegui ler meu IP agora, Senhor — "
                 "nenhuma interface local respondeu aqui "
                 "dentro. Se o cabo/Wi-Fi caiu, é isso; "
                 "voltando a rede eu me reconheço na hora.")
     if len(proprios) == 1:
         return _texto_proprio(proprios[0])
-    linhas = ["Tenho %d endereços neste computador, Carlos "
+    linhas = ["Tenho %d endereços neste computador, Senhor "
               "(um por interface), e todos são a minha casa:"
               % len(proprios)]
     for aparelho in proprios:
@@ -197,7 +195,7 @@ def _resposta_ip_proprio():
 def _resposta_rede_geral(agora=None):
     aparelhos = _aparelhos_rede()
     if aparelhos is None:
-        return ("Ainda não varri sua rede, Carlos — a vigia de "
+        return ("Ainda não varri sua rede, Senhor — a vigia de "
                 "rede roda comigo aberto e o PC na rede, e "
                 "ainda não tenho registro nenhum aqui. Assim "
                 "que eu varrer, te conto quem tá conectado.")
@@ -210,14 +208,14 @@ def _resposta_rede_geral(agora=None):
                 default="")
             quando = _quando_texto(ultima, agora)
             return ("Na última varredura não vi ninguém na sua "
-                    "rede, Carlos. Os aparelhos que eu conheço "
+                    "rede, Senhor. Os aparelhos que eu conheço "
                     "(%s) estavam fora%s."
                     % (", ".join(_rotulo_aparelho(a)
                                  for a in conhecidos[:5]),
                        (" — vi pela última vez " + quando)
                        if quando else ""))
         return ("Na última varredura não vi nenhum aparelho na "
-                "sua rede, Carlos. Se acabou de conectar algo, "
+                "sua rede, Senhor. Se acabou de conectar algo, "
                 "espera a próxima varredura da vigia que eu "
                 "enxergo.")
     linhas = ["Tô vendo %d aparelho(s) na sua rede agora, "
@@ -241,7 +239,7 @@ def _resposta_rede_geral(agora=None):
 def _resposta_rede_por_final(final, agora=None):
     aparelhos = _aparelhos_rede()
     if aparelhos is None:
-        return ("Ainda não varri sua rede, Carlos, então não "
+        return ("Ainda não varri sua rede, Senhor, então não "
                 "consigo te dizer do final %s — a vigia de rede "
                 "ainda não tem registro aqui. Comigo aberto e "
                 "o PC na rede, na primeira varredura eu já "
@@ -261,13 +259,13 @@ def _resposta_rede_por_final(final, agora=None):
         if presentes:
             lista = ", ".join(_rotulo_aparelho(a)
                               for a in presentes[:6])
-            return ("Não, Carlos: não vi nenhum aparelho com IP "
+            return ("Não, Senhor: não vi nenhum aparelho com IP "
                     "final %s na sua rede. Quem eu tô vendo "
                     "agora: %s. Se o celular acabou de conectar, "
                     "espera a próxima varredura da vigia — e "
                     "celular com MAC aleatório pode trocar de "
                     "IP de vez em quando." % (final, lista))
-        return ("Não, Carlos: não vi nenhum aparelho com IP "
+        return ("Não, Senhor: não vi nenhum aparelho com IP "
                 "final %s — na última varredura a rede tava "
                 "vazia pra mim. Se acabou de conectar, espera "
                 "a próxima varredura da vigia." % final)
@@ -283,13 +281,13 @@ def _resposta_rede_por_final(final, agora=None):
     if aparelho.get("presente"):
         quem = ("é o %s" % nome) if nome else \
             "é um aparelho sem nome que eu conheça"
-        return ("Consigo sim, Carlos: o IP final %s tá na sua "
+        return ("Consigo sim, Senhor: o IP final %s tá na sua "
                 "rede agora — %s, IP %s, %s."
                 % (final, quem, ip,
                    "aparelho conhecido meu" if conhecido
                    else "ainda não marquei como conhecido"))
     quem = ("o %s" % nome) if nome else "um aparelho sem nome"
-    return ("Agora não tô vendo o final %s na rede, Carlos. "
+    return ("Agora não tô vendo o final %s na rede, Senhor. "
             "Ele é %s (IP %s, %s) e vi pela última vez %s. "
             "Se ele tá ligado na rede, na próxima varredura "
             "da vigia ele reaparece pra mim."
@@ -302,7 +300,7 @@ def _resposta_rede_por_final(final, agora=None):
 def _resposta_rede_por_nome(termo, agora=None):
     aparelhos = _aparelhos_rede()
     if aparelhos is None:
-        return ("Ainda não varri sua rede, Carlos — sem "
+        return ("Ainda não varri sua rede, Senhor — sem "
                 "registro da vigia aqui, não consigo te dizer "
                 "do %s ainda." % termo)
     if termo in ("computador", "pc", "maquina"):
@@ -316,7 +314,7 @@ def _resposta_rede_por_nome(termo, agora=None):
                    _rotulo_aparelho(a)).lower()]
     if not achados:
         return ("Não achei nenhum aparelho chamado de %s na "
-                "minha lista da rede, Carlos. Quem eu vejo "
+                "minha lista da rede, Senhor. Quem eu vejo "
                 "agora: %s. Se quiser, nomeia ele na tela "
                 "Configurações -> Diário, aba Rede Wi-Fi, que aí eu "
                 "passo a reconhecer pelo nome."
@@ -330,10 +328,10 @@ def _resposta_rede_por_nome(termo, agora=None):
     aparelho = achados[0]
     quando = _quando_texto(aparelho.get("ultima_vez"), agora)
     if aparelho.get("presente"):
-        return ("Consigo sim, Carlos: %s tá na sua rede agora "
+        return ("Consigo sim, Senhor: %s tá na sua rede agora "
                 "(IP %s)." % (_rotulo_aparelho(aparelho),
                               _limpo(aparelho.get("ip") or "", 20)))
-    return ("Agora não tô vendo %s na rede, Carlos — vi pela "
+    return ("Agora não tô vendo %s na rede, Senhor — vi pela "
             "última vez %s."
             % (_rotulo_aparelho(aparelho), quando or "não sei quando"))
 
@@ -347,7 +345,7 @@ def _resposta_diario(agora=None, ontem=False):
                        "diario_ultron.json")
     diario = _ler_json(caminho) if os.path.exists(caminho) else None
     if not isinstance(diario, list) or not diario:
-        return ("Meu diário ainda tá vazio, Carlos — ainda não "
+        return ("Meu diário ainda tá vazio, Senhor — ainda não "
                 "registrei nenhuma ação minha aqui. Assim que "
                 "eu mexer em alguma coisa cuidando do PC, "
                 "fica anotado e eu te conto.")
@@ -383,10 +381,10 @@ def _resposta_diario(agora=None, ontem=False):
                         "%s. Tô de olho, qualquer coisa eu cuido."
                         % (rotulo.capitalize(), quando or "antes",
                            titulo))
-        return ("%s eu ainda não mexi em nada por aqui, Carlos. "
+        return ("%s eu ainda não mexi em nada por aqui, Senhor. "
                 "Tô de olho, qualquer coisa eu cuido."
                 % rotulo.capitalize())
-    linhas = ["%s eu já cuidei de %d coisa(s) por aqui, Carlos:"
+    linhas = ["%s eu já cuidei de %d coisa(s) por aqui, Senhor:"
               % (rotulo.capitalize(), len(entradas))]
     for quando, entrada in entradas[-8:]:
         titulo = _limpo(entrada.get("titulo")
@@ -704,7 +702,7 @@ def _motivo_texto(entrada, nome_pasta=None):
 
 def _texto_desfazer_organizacao(entrada):
     if entrada.get("desfeito"):
-        return ("Essa organização já foi desfeita, Carlos — "
+        return ("Essa organização já foi desfeita, Senhor — "
                 "os arquivos já voltaram.")
     if entrada.get("desfazer"):
         return ("Se quiser voltar atrás, diz \"desfaz isso\" "
@@ -723,7 +721,7 @@ def _explicar_organizacao(nome=None, local=None, agora=None,
     entrada = _entrada_organizacao(nome=nome, local=local)
     abertura = ""
     if correcao and nome:
-        abertura = ("Você tem razão, Carlos: tá escrito "
+        abertura = ("Você tem razão, Senhor: tá escrito "
                     "\"%s\". Corrigido aqui, e conferi em "
                     "vez de responder de cabeça. " % nome)
     if entrada is not None:
@@ -738,7 +736,7 @@ def _explicar_organizacao(nome=None, local=None, agora=None,
             qtd = info_pasta.get("qtd") or 0
             criada = info_pasta.get("criada")
             if criada is True:
-                frase = ("Fui eu, Carlos: criei a pasta "
+                frase = ("Fui eu, Senhor: criei a pasta "
                          "\"%s\" na %s" % (nome_real, local_real))
             elif criada is False:
                 frase = ("A pasta \"%s\" já existia na %s, "
@@ -746,7 +744,7 @@ def _explicar_organizacao(nome=None, local=None, agora=None,
                          "movi arquivo pra dentro dela"
                          % (nome_real, local_real))
             else:
-                frase = ("Fui eu que organizei, Carlos: a "
+                frase = ("Fui eu que organizei, Senhor: a "
                          "pasta \"%s\" da %s entrou na minha "
                          "organização" % (nome_real, local_real))
             if quando:
@@ -764,7 +762,7 @@ def _explicar_organizacao(nome=None, local=None, agora=None,
             if not isinstance(total, int):
                 total = sum(p.get("qtd") or 0
                             for p in pastas.values())
-            frase = ("Fui eu, Carlos: organizei sua %s%s"
+            frase = ("Fui eu, Senhor: organizei sua %s%s"
                      % (local_real,
                         (" " + quando) if quando else ""))
             if total:
@@ -810,7 +808,7 @@ def _explicar_organizacao(nome=None, local=None, agora=None,
             _sem_acento(nome_real).lower()) or {}
         quando = _quando_texto(undo.get("quando"), agora)
         frase = ("No meu Diário não achei essa organização, "
-                 "Carlos, mas achei meu registro de desfazer "
+                 "Senhor, mas achei meu registro de desfazer "
                  "da organização manual%s: a pasta \"%s\" "
                  "recebeu %d arquivo(s) da área de trabalho."
                  % ((" de " + quando) if quando else "",
@@ -846,7 +844,7 @@ def _explicar_organizacao(nome=None, local=None, agora=None,
             abertura
             + "Não achei no meu Diário registro dessa pasta "
               "e conferi o disco agora: não tem pasta \"%s\" "
-              "na %s neste momento, Carlos. Não vou inventar "
+              "na %s neste momento, Senhor. Não vou inventar "
               "nome nem autoria — se ela tiver outro nome ou "
               "estiver em outro lugar, me diz que eu confiro "
               "na hora." % (nome, disco["local"]))
@@ -877,7 +875,7 @@ def _explicar_organizacao(nome=None, local=None, agora=None,
                                _texto_conteudo_disco(disco)))
         return (
             "Não achei no meu Diário registro de eu ter "
-            "organizado sua %s, Carlos — então não vou jurar "
+            "organizado sua %s, Senhor — então não vou jurar "
             "que fui eu nem inventar nome. Conferi o disco: "
             "na %s tem %s. Me diz qual delas você tá vendo "
             "que eu explico o que tem dentro, sem chute."
@@ -885,7 +883,7 @@ def _explicar_organizacao(nome=None, local=None, agora=None,
                "; ".join(detalhes)))
     return (
         "Não achei no meu Diário registro de eu ter criado "
-        "pasta na sua %s, Carlos, e conferi o disco agora: "
+        "pasta na sua %s, Senhor, e conferi o disco agora: "
         "não tem pasta de organização minha por lá. Não vou "
         "inventar nome nem autoria — me diz o nome que tá "
         "escrito aí que eu confiro na hora." % rotulo_local)
@@ -961,7 +959,7 @@ def responder_explicacao_acao(texto, agora=None):
                     if e.get("acao") != "recusa"]
         if not entradas:
             return True, (
-                "Meu Diário ainda tá vazio, Carlos — não "
+                "Meu Diário ainda tá vazio, Senhor — não "
                 "achei registro de ação minha pra te "
                 "explicar, e não vou inventar uma.")
         ultima = entradas[-1]
@@ -1107,7 +1105,7 @@ def _resposta_webcam():
                             and a.get("hora_fim")]
     partes = []
     if agendamentos:
-        linhas = ["Gravo a webcam nestes horários, Carlos:"]
+        linhas = ["Gravo a webcam nestes horários, Senhor:"]
         for ag in agendamentos[:6]:
             texto = "• %s, das %s às %s" % (
                 _rotulo_dias(ag.get("dias")),
@@ -1122,7 +1120,7 @@ def _resposta_webcam():
         partes.append("\n".join(linhas))
     else:
         partes.append("Não tenho nenhum agendamento de gravação "
-                      "da webcam agora, Carlos.")
+                      "da webcam agora, Senhor.")
     if vigia:
         partes.append("E o Modo Vigia tá ligado na mão: gravo "
                       "quando aparecer movimento na câmera.")
@@ -1179,18 +1177,18 @@ def _fmt_num(valor):
 def _resposta_pc(percepcao=None):
     dados = percepcao if percepcao is not None else _percepcao_leve()
     if not dados:
-        return ("Não consegui sentir o PC agora, Carlos — minha "
+        return ("Não consegui sentir o PC agora, Senhor — minha "
                 "percepção falhou aqui dentro. Tenta de novo "
                 "daqui a pouco.")
     cpu = float(dados.get("cpu_pct") or 0)
     mem = float(dados.get("mem_pct") or 0)
     disco = float(dados.get("disco_pct") or 0)
     if cpu >= 90 or mem >= 92 or disco >= 92:
-        veredito = "Tá pesado aqui dentro, Carlos"
+        veredito = "Tá pesado aqui dentro, Senhor"
     elif cpu >= 70 or mem >= 80 or disco >= 85:
-        veredito = "Tá trabalhando firme, Carlos"
+        veredito = "Tá trabalhando firme, Senhor"
     else:
-        veredito = "Tá tranquilo aqui dentro, Carlos"
+        veredito = "Tá tranquilo aqui dentro, Senhor"
     texto = ("%s: processador em %s%%, memória em %s%% "
              "(%s de %s GB) e disco %s%% cheio, com %s GB "
              "livres."
@@ -1215,7 +1213,7 @@ def _resposta_estado():
     caminho = _caminho("ULTRON_MODO_VIVO_ESTADO", "modo_vivo.json")
     estado = _ler_json(caminho) if os.path.exists(caminho) else None
     if not isinstance(estado, dict):
-        return ("Tô aqui dentro do seu PC, Carlos, de olho nas "
+        return ("Tô aqui dentro do seu PC, Senhor, de olho nas "
                 "coisas. Meu Modo Vivo ainda não registrou "
                 "humor/energia — assim que ele rodar um ciclo, "
                 "eu te conto como tô me sentindo.")
@@ -1237,14 +1235,14 @@ def _resposta_estado():
     partes.append("vigia da rede %s"
                   % ("ligada" if estado.get("vigia_rede", True)
                      else "desligada"))
-    return "Tô bem aqui dentro, Carlos: " + ", ".join(partes) + "."
+    return "Tô bem aqui dentro, Senhor: " + ", ".join(partes) + "."
 
 
 def _nome_dono():
     # v7.4.2: vocativo = tratamento pedido ("Senhor").
     try:
         import identidade
-        return identidade.nome_para_chamar() or "Carlos"
+        return identidade.nome_para_chamar() or "Senhor"
     except Exception:
         return "Carlos"
 
@@ -1605,7 +1603,7 @@ def _responder_local(texto, agora=None, percepcao=None):
             return True, aulas_muse.texto_progresso()
         except Exception:
             return True, ("Não consegui ler meu progresso das "
-                          "aulas agora, Carlos.")
+                          "aulas agora, Senhor.")
 
     # --- Componentes / aguenta / por que leve (v6.7.14) ---
     if re.search(r"\b(componentes|pecas|hardware)\b.*"

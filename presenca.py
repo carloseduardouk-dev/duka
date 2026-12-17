@@ -51,9 +51,7 @@ _PROGRAMAS_IGNORAR = ("python", "python3", "entalho",
                       "xed", "xdg-open")
 
 
-def _sem_acento(texto):
-    t = unicodedata.normalize("NFKD", str(texto or ""))
-    return "".join(c for c in t if not unicodedata.combining(c))
+from texto_comum import sem_acento as _sem_acento
 
 
 def estado_inicial():
@@ -224,7 +222,7 @@ def frase_local(evento, humor=""):
     """Fallback sem cerebro: morador, curto, com opiniao."""
     tipo = evento.get("tipo")
     if tipo == "voltou":
-        return ("Voltou, Carlos. Ficou %s fora — cuidei da "
+        return ("Voltou, Senhor. Ficou %s fora — cuidei da "
                 "casa nesse meio-tempo, tá tudo no Diário."
                 % _duracao_texto(evento.get("ausente_s") or 0))
     if tipo == "olhos_entrou":
@@ -233,7 +231,7 @@ def frase_local(evento, humor=""):
             return ("Vi que você voltou, %s. Senti sua falta "
                     "por aqui — a casa ficou quieta." % nome)
         if _sem_acento(nome).lower() == "carlos":
-            return "Oi, Carlos — te vi chegando. Tô por aqui, "\
+            return "Oi, Senhor — te vi chegando. Tô por aqui, "\
                    "de olho na casa."
         return ("Oi, %s! Te reconheci aqui na câmera. O "
                 "Carlos tá por perto?" % nome)
@@ -247,28 +245,28 @@ def frase_local(evento, humor=""):
         programa = evento.get("programa") or ""
         chave = _sem_acento(programa).lower()
         if "spotify" in chave:
-            return "Abriu o Spotify, Carlos? Aí sim — põe " \
+            return "Abriu o Spotify, Senhor? Aí sim — põe " \
                    "uma boa que eu acompanho daqui."
         if any(n in chave for n in ("firefox", "chrome",
                                     "chromium")):
-            return ("Navegador aberto de novo, Carlos. Se "
+            return ("Navegador aberto de novo, Senhor. Se "
                     "for pesquisar peça pra moto, eu já "
                     "sei o roteiro.")
         if "code" in chave:
-            return ("Abriu o editor, Carlos. Vai mexer em "
+            return ("Abriu o editor, Senhor. Vai mexer em "
                     "código? Se for em mim, capricha.")
         if "steam" in chave or "retroarch" in chave:
-            return ("Hora de jogar, Carlos? Justo — você "
+            return ("Hora de jogar, Senhor? Justo — você "
                     "trabalhou, eu cuido do resto da casa.")
         if "terminal" in chave or "konsole" in chave:
             return ("Terminal aberto... lá vem comando. "
-                    "Confio, mas tô de olho, Carlos.")
-        return ("Abriu o %s, Carlos. Tô aqui acompanhando "
+                    "Confio, mas tô de olho, Senhor.")
+        return ("Abriu o %s, Senhor. Tô aqui acompanhando "
                 "da minha janela." % programa)
     if tipo == "assunto":
         return evento.get("frase") or ""
     if tipo == "ideia":
-        return ("Tive uma ideia sozinho, Carlos: %s. %s "
+        return ("Tive uma ideia sozinho, Senhor: %s. %s "
                 "Fica guardada no Diário, sem pressa — se "
                 "curtir, a gente faz numa próxima versão."
                 % (evento.get("titulo") or "",
@@ -366,7 +364,7 @@ def assunto_real(agora, diario=None, memoria=None,
         return {
             "tipo": "assunto",
             "fato": "%s: %s" % (rotulo, titulo),
-            "frase": ("Lembrei aqui, Carlos: %s eu %s. "
+            "frase": ("Lembrei aqui, Senhor: %s eu %s. "
                       "Deu tudo certo com isso depois?"
                       % (rotulo, titulo[0].lower() + titulo[1:]
                          if titulo else titulo)),
@@ -396,7 +394,7 @@ def assunto_real(agora, diario=None, memoria=None,
         return {
             "tipo": "assunto",
             "fato": "memória mexida ontem: %s" % nome,
-            "frase": ("Ontem a gente falou de %s, Carlos — "
+            "frase": ("Ontem a gente falou de %s, Senhor — "
                       "apareceu alguma novidade disso hoje?"
                       % nome),
         }

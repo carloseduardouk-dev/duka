@@ -1,4 +1,18 @@
-# voz_piper.py — Ultron v7.8.2 (base v7.8.1)
+# voz_piper.py — Ultron v7.8.5 (base v7.8.4)
+# v7.8.5 (Senhor, print 19:31: 'varias vozes
+# indisponiveis' poluindo a pagina 5 de 7 do
+# Catalogo): indisponivel nasce ESCONDIDA no
+# Catalogo (interruptor 'Mostrar indisponiveis'
+# desligado por padrao, escolha em
+# voz/voz_estado.json fora do zip, estado antigo
+# sem o campo = desligado). Filtro/contagem/
+# paginacao puros aqui: instalada/testavel
+# primeiro, baixavel de verdade depois,
+# indisponivel por ultimo e so se ele ligar —
+# com o motivo honesto e SEM Baixar fingindo.
+# Comando local 'mostra/esconde vozes
+# indisponiveis' (+parafrases/typos, negacao
+# respeitada, conversa comum nao vira ordem).
 # v7.8.2 (Senhor: "Manda o Ultron baixar as 3
 # vozes pt-BR oficiais pra eu testar"): Faber,
 # Cadu e Jeff medium (~63 MB cada, par .onnx +
@@ -81,7 +95,7 @@
 # britanico real em portugues — ritmo 'mordomo' um
 # pouco mais lento, length_scale 1.12, sem distorcer).
 # Fala frase CURTA: resposta longa vira 1 frase ou
-# 'Te respondi na tela, Carlos.' Nunca codigo/URL/
+# 'Te respondi na tela, Senhor.' Nunca codigo/URL/
 # caminho/selo/lista. Falha confessa curto 1x.
 # Voz leve com Piper (pedido do Carlos em 2026-12-13, depois
 # do reel do VoiceStudio: clonagem de voz ficou de lado por
@@ -153,7 +167,7 @@ VOLUME_PADRAO = 90
 LIMITE_PADRAO = 600
 LIMITE_BRIEFING = 1400
 FRASE_FINAL_TRUNCADO = (
-    "O resto está escrito na Conversa, Carlos.")
+    "O resto está escrito na Conversa, Senhor.")
 
 # v7.6.8: MESMA frase curta de mordomo pra testar
 # TODAS as candidatas (comparacao justa). Em duas
@@ -424,9 +438,9 @@ def texto_estado_voz(est=None, pasta_voz=None):
     est = est or estado(pasta_voz)
     if est["pronto"]:
         if est.get("origem") == "sistema":
-            return ("Piper achado no seu PC, Carlos. "
+            return ("Piper achado no seu PC, Senhor. "
                     "Voz pronta.")
-        return "Voz pronta, Carlos."
+        return "Voz pronta, Senhor."
     return texto_falta(pasta_voz, est=est)
 
 
@@ -435,11 +449,11 @@ def texto_falta(pasta_voz=None, est=None):
     est = est or estado(pasta_voz)
     falta = est.get("falta") or []
     if falta == ["voz"]:
-        return ("Piper achado no seu PC, Carlos. Falta "
+        return ("Piper achado no seu PC, Senhor. Falta "
                 "só a voz em português: aba Ultron "
                 "→ Voz → Baixar.")
     if falta == ["piper"]:
-        return ("Voz em português achada, Carlos. "
+        return ("Voz em português achada, Senhor. "
                 "Falta só o programa Piper: aba "
                 "Ultron → Voz → Baixar.")
     return ("Falta o Piper e a voz em português, "
@@ -582,19 +596,19 @@ def frase_curta_para_falar(texto):
     bruto = "\n".join(linhas).strip()
     if "```" in bruto or re.search(
             r"(^|\s)(/home/|~/|[A-Za-z]:\\\\)", bruto):
-        return "Te respondi na tela, Carlos."
+        return "Te respondi na tela, Senhor."
     frases = frases_para_falar(bruto, limite=1000)
     frases = [f for f in frases
               if f != FRASE_FINAL_TRUNCADO]
     if not frases:
-        return "Te respondi na tela, Carlos."
+        return "Te respondi na tela, Senhor."
     junto = " ".join(frases)
     if len(junto) <= 120 and len(frases) <= 2:
         return junto
     primeira = frases[0]
     if 15 <= len(primeira) <= 120:
         return primeira
-    return "Te respondi na tela, Carlos."
+    return "Te respondi na tela, Senhor."
 
 
 # ------------------------------------------------ comando no chat --
@@ -686,7 +700,9 @@ def reconhecer_comando_voz(texto):
     """'desligar'|'ligar'|'testar'|'testar_proxima'|
     'mais_grave'|'mais_calma'|'usar_essa'|'padrao'|
     'status'|'adicionar_manual'|'
-    'baixar_tres_oficiais'|None.
+    'baixar_tres_oficiais'|'
+    'mostrar_indisponiveis'|'
+    'esconder_indisponiveis'|None.
 
     So frase curta e direta (vocativo 'ultron' e
     'por favor' opcionais, typos comuns aceitos):
@@ -726,6 +742,43 @@ def reconhecer_comando_voz(texto):
         return "status"
     if t in _COMANDOS_ADICIONAR_MANUAL:
         return "adicionar_manual"
+    # v7.8.5: interruptor do Catalogo. Frase curta
+    # e ancorada (objeto obrigatorio: vozes/voz +
+    # indisponiveis, ou indisponiveis do catalogo);
+    # conversa sobre o assunto ('varias vozes
+    # indisponiveis', 'ele mostra vozes
+    # indisponiveis no video') nao vira ordem.
+    # Negacao respeitada: 'nao mostra...' esconde,
+    # 'nao esconde...' mostra.
+    _indisp = (r"(?:(?:(?:as|os|a|o) )?"
+               r"(?:vozes|voz|vos) "
+               r"(?:indisponiveis|indisponivel|"
+               r"indisponivei|indispoviveis|"
+               r"indisponiveis do catalogo|"
+               r"indisponivel do catalogo)"
+               r"|(?:as|os) "
+               r"(?:indisponiveis|indisponivel|"
+               r"indispoviveis) "
+               r"(?:do|no) catalogo)")
+    _mostrar = (r"(?:mostra|mostrar|mostre|exibe|"
+                r"exibir|exiba|liga|ligar|ativa|"
+                r"ativar|quero ver|deixa visivel|"
+                r"deixar visivel)")
+    _esconder = (r"(?:esconde|esconder|esconda|"
+                 r"oculta|ocultar|oculte|tira|tirar|"
+                 r"desliga|desligar|desativa|"
+                 r"desativar|nao quero ver|"
+                 r"sem mostrar)")
+    if re.match(r"^(?:nao|nunca) " + _esconder
+                + r" (?:as |os |a |o )?" + _indisp
+                + r"$", t) or re.match(
+            r"^" + _mostrar + r" " + _indisp + r"$", t):
+        return "mostrar_indisponiveis"
+    if re.match(r"^(?:nao|nunca) " + _mostrar
+                + r" (?:as |os |a |o )?" + _indisp
+                + r"$", t) or re.match(
+            r"^" + _esconder + r" " + _indisp + r"$", t):
+        return "esconder_indisponiveis"
     # v7.8.2: as 3 oficiais (Faber/Cadu/Jeff).
     # Frase curta e direta; conversa sobre as
     # vozes nao vira ordem de baixar.
@@ -1133,7 +1186,7 @@ class ServicoVoz:
             except subprocess.TimeoutExpired:
                 self._matar(proc)
                 self._avisar_erro(
-                    "Voz demorou demais, Carlos. "
+                    "Voz demorou demais, Senhor. "
                     "Sigo por escrito.")
                 return False
             with self._lock:
@@ -1152,7 +1205,7 @@ class ServicoVoz:
                     or not os.path.isfile(wav) \
                     or os.path.getsize(wav) < 100:
                 self._avisar_erro(
-                    "Voz tropeçou, Carlos. "
+                    "Voz tropeçou, Senhor. "
                     "Sigo por escrito.")
                 return False
             # 2) Toca o wav gerado.
@@ -1162,7 +1215,7 @@ class ServicoVoz:
                 cmd = comando_player(wav, self.volume)
             if not cmd:
                 self._avisar_erro(
-                    "Sem tocador de áudio aqui, Carlos.")
+                    "Sem tocador de áudio aqui, Senhor.")
                 return False
             proc = subprocess.Popen(
                 cmd, stdout=subprocess.DEVNULL,
@@ -1188,7 +1241,7 @@ class ServicoVoz:
             return True
         except Exception:
             self._avisar_erro(
-                "Voz tropeçou, Carlos. Sigo por escrito.")
+                "Voz tropeçou, Senhor. Sigo por escrito.")
             return False
         finally:
             if wav:
@@ -1263,7 +1316,7 @@ def _baixar_arquivo(url, destino, progresso=None,
     cancelado(): True interrompe e apaga."""
     parcial = destino + ".parcial"
     req = urllib.request.Request(
-        url, headers={"User-Agent": "Ultron/7.8.2"})
+        url, headers={"User-Agent": "Ultron/7.10.5"})
     capturados = []
     abrir = abridor or _abridor_oficial(capturados)
     try:
@@ -1445,22 +1498,22 @@ def baixar_e_instalar(pasta_voz=None, progresso=None):
         if not est["pronto"]:
             return False, (
                 "Baixei, mas a voz ainda não ficou "
-                "pronta, Carlos — não vou jurar que deu "
+                "pronta, Senhor — não vou jurar que deu "
                 "certo. " + texto_falta(est=est))
         if progresso:
             progresso(100, "Voz pronta!")
         if falta == ["voz"]:
             return True, (
-                "Voz em português baixada, Carlos! O "
+                "Voz em português baixada, Senhor! O "
                 "Piper do seu PC eu aproveitei. Aperta "
                 "\"Testar voz\" pra me ouvir.")
         if falta == ["piper"]:
             return True, (
-                "Piper baixado, Carlos! A voz que você "
+                "Piper baixado, Senhor! A voz que você "
                 "já tinha eu aproveitei. Aperta "
                 "\"Testar voz\" pra me ouvir.")
         return True, (
-            "Voz baixada, Carlos! Piper + voz em "
+            "Voz baixada, Senhor! Piper + voz em "
             "português na pasta voz/ aqui do Ultron. "
             "Aperta \"Testar voz\" pra me ouvir.")
     except Exception as exc:
@@ -2571,6 +2624,13 @@ def carregar_estado_voz(pasta_voz=None):
         "tom": normalizar_tom(dados.get("tom")),
         "pausa": normalizar_pausa(dados.get("pausa")),
         "ultima_testada": ultima,
+        # v7.8.5: interruptor do Catalogo. Estado
+        # antigo sem o campo (ou valor torto) =
+        # DESLIGADO: indisponivel nasce escondida.
+        "mostrar_indisponiveis_catalogo":
+            dados.get(
+                "mostrar_indisponiveis_catalogo")
+            is True,
     }
 
 
@@ -2624,6 +2684,122 @@ def registrar_ultima_testada(chave, rotulo,
 def ultima_testada(pasta_voz=None):
     return carregar_estado_voz(
         pasta_voz)["ultima_testada"]
+
+
+# ----- Catalogo sem poluicao (v7.8.5) -----
+def mostrar_indisponiveis_catalogo(pasta_voz=None):
+    """Escolha do interruptor, em voz/ (fora do
+    zip, sobrevive a restart/update). Padrao
+    DESLIGADO, inclusive estado antigo sem o
+    campo."""
+    return bool(carregar_estado_voz(pasta_voz).get(
+        "mostrar_indisponiveis_catalogo"))
+
+
+def salvar_mostrar_indisponiveis_catalogo(
+        mostrar, pasta_voz=None):
+    """Grava SO o interruptor, preservando tom/
+    pausa/ultima testada do mesmo arquivo."""
+    dados = carregar_estado_voz(pasta_voz)
+    dados["mostrar_indisponiveis_catalogo"] = \
+        bool(mostrar)
+    return _salvar_estado_voz(dados, pasta_voz)
+
+
+def filtrar_catalogo_vozes(itens,
+                           mostrar_indisponiveis=False):
+    """(visiveis, contagem) do Catalogo, puro.
+
+    Ordem honesta: instalada/testavel primeiro,
+    baixavel de verdade depois, indisponivel por
+    ultimo — e indisponivel so entra se o
+    interruptor estiver ligado (desligado, ela e
+    escondida e contada, sem sumir do total).
+    Dentro de cada grupo a ordem original fica
+    (manual primeiro, como sempre)."""
+    itens = list(itens or [])
+
+    def _grupo(item):
+        if not item.get("disponivel"):
+            return 2
+        return 0 if item.get("instalado") else 1
+
+    ordenados = sorted(itens, key=_grupo)
+    instaladas = sum(
+        1 for i in itens
+        if i.get("disponivel") and i.get("instalado"))
+    baixaveis = sum(
+        1 for i in itens
+        if i.get("disponivel")
+        and not i.get("instalado"))
+    indisponiveis = sum(
+        1 for i in itens if not i.get("disponivel"))
+    if mostrar_indisponiveis:
+        visiveis = ordenados
+        escondidas = 0
+    else:
+        visiveis = [i for i in ordenados
+                    if i.get("disponivel")]
+        escondidas = indisponiveis
+    contagem = {
+        "total": len(itens),
+        "prontas_baixaveis": instaladas + baixaveis,
+        "instaladas": instaladas,
+        "baixaveis": baixaveis,
+        "indisponiveis": indisponiveis,
+        "escondidas": escondidas,
+        "visiveis": len(visiveis),
+    }
+    return visiveis, contagem
+
+
+def texto_contagem_catalogo(contagem,
+                            mostrar_indisponiveis=False):
+    """Contagem honesta pra tela, curta."""
+    prontas = int(contagem.get(
+        "prontas_baixaveis") or 0)
+    indisp = int(contagem.get("indisponiveis") or 0)
+    texto = ("%d %s" % (
+        prontas,
+        "voz pronta/baixável" if prontas == 1
+        else "vozes prontas/baixáveis"))
+    if indisp:
+        if mostrar_indisponiveis:
+            texto += " · %d %s" % (
+                indisp,
+                "indisponível mostrada"
+                if indisp == 1
+                else "indisponíveis mostradas")
+        else:
+            texto += " · %d %s" % (
+                indisp,
+                "indisponível escondida"
+                if indisp == 1
+                else "indisponíveis escondidas")
+    return texto
+
+
+def paginar_catalogo(itens, pagina, por_pagina):
+    """(fatia, pagina_ok, total_paginas), puro.
+
+    Pagina fora do alcance (ex.: estava na 5 com
+    indisponiveis e desligou o interruptor) volta
+    pra ultima pagina REAL — sem pagina vazia/
+    fantasma. Lista vazia = pagina 1 de 1 vazia,
+    pra tela confessar em vez de quebrar."""
+    itens = list(itens or [])
+    por_pagina = max(1, int(por_pagina or 1))
+    total_paginas = max(
+        1, (len(itens) + por_pagina - 1)
+        // por_pagina)
+    try:
+        pagina = int(pagina)
+    except Exception:
+        pagina = 0
+    pagina = max(0, min(pagina, total_paginas - 1))
+    inicio = pagina * por_pagina
+    return (itens[inicio:inicio + por_pagina],
+            pagina, total_paginas)
 
 
 _DESCRICAO_MODELO = {

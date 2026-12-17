@@ -172,7 +172,7 @@ class TelaRotinasGatilho(QWidget):
                 if callable(enviar):
                     enviar(r["gatilho"])
                     self.lbl_status.setText(
-                        "Testando '%s' na Conversa, Carlos."
+                        "Testando '%s' na Conversa, Senhor."
                         % r["gatilho"])
                 return
 
