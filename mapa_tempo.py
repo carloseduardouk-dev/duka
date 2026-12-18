@@ -91,8 +91,13 @@ from PyQt5.QtCore import Qt, QThread, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QPainter, QPen, QPixmap
 from PyQt5.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
-    QVBoxLayout, QWidget,
+    QSlider, QVBoxLayout, QWidget,
 )
+
+try:
+    import goes_satelite
+except Exception:
+    goes_satelite = None
 
 try:
     from obsidian_vault import carregar_notas_com_coordenadas
@@ -131,7 +136,7 @@ ROTULOS_SATELITE = (
     "https://server.arcgisonline.com/ArcGIS/rest/services/"
     "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
 )
-CAMADAS_MAPA = ("mapa", "satelite", "radar", "vento")
+CAMADAS_MAPA = ("mapa", "satelite", "goes", "radar", "vento")
 
 _CODIGOS_TEMPO = {
     0: "Céu limpo", 1: "Quase limpo", 2: "Parcialmente nublado",
@@ -202,12 +207,20 @@ def carregar_estado_mapa(pasta=None):
     if not camada_explicita \
             or modo not in ("mapa", "satelite") \
             or camada not in ("nenhuma", "radar",
-                              "vento"):
+                              "vento", "goes"):
         modo, camada = "satelite", "nenhuma"
         camada_explicita = False
     zoom = limitar_zoom(dados.get("zoom")) \
         if zoom_explicito else ZOOM_PADRAO
+    goes_camada = dados.get("goes_camada")
+    if goes_satelite is not None:
+        goes_camada = goes_satelite.camada_valida(
+            goes_camada)
+    elif goes_camada not in ("geocolor", "infra",
+                             "massa_ar", "fogo"):
+        goes_camada = "geocolor"
     return {"modo": modo, "camada": camada,
+            "goes_camada": goes_camada,
             "zoom": zoom,
             "camada_explicita": camada_explicita,
             "zoom_explicito": zoom_explicito}
@@ -216,7 +229,8 @@ def carregar_estado_mapa(pasta=None):
 def salvar_estado_mapa(modo, camada, zoom,
                        pasta=None,
                        camada_explicita=None,
-                       zoom_explicito=None):
+                       zoom_explicito=None,
+                       goes_camada=None):
     """Grava a escolha dele (clique/comando/zoom),
     preservando a marca que nao foi mexida.
     Atomico; falha devolve False sem quebrar."""
@@ -225,7 +239,13 @@ def salvar_estado_mapa(modo, camada, zoom,
         "modo": modo if modo in ("mapa", "satelite")
         else "satelite",
         "camada": camada if camada in (
-            "nenhuma", "radar", "vento") else "nenhuma",
+            "nenhuma", "radar", "vento", "goes")
+        else "nenhuma",
+        "goes_camada": (
+            goes_satelite.camada_valida(goes_camada)
+            if goes_camada is not None
+            and goes_satelite is not None
+            else atual.get("goes_camada", "geocolor")),
         "zoom": limitar_zoom(zoom),
         "camada_explicita": bool(
             atual["camada_explicita"]
@@ -296,6 +316,14 @@ def texto_fonte_mapa(modo, camada, zoom,
         texto = ("Mapa OpenStreetMap · imagem %s%s "
                  "· zoom %d" % (onde, idade,
                                 limitar_zoom(zoom)))
+    if camada == "goes":
+        if quadro_texto:
+            return quadro_texto
+        if goes_satelite is not None:
+            return goes_satelite.texto_fonte_goes(
+                "geocolor")
+        return ("Satélite GOES-East · NASA GIBS · "
+                "quadro a cada 10 min, com atraso")
     if camada in ("radar", "vento"):
         # Base curta: fonte inteira nao cabe embaixo
         # do mapa com a camada por cima (visto no
@@ -402,6 +430,38 @@ def reconhecer_comando_mapa(texto):
             break
     if re.match(r"^(nao|nunca)\b", t):
         return None
+    # GOES quase tempo real (v7.18.5, foto do
+    # Ventusky): nome do app/satelite ao vivo e as
+    # camadas dele, frase curta ancorada.
+    sub_goes = {
+        "geocolor": "geocolor", "geo color": "geocolor",
+        "cor natural": "geocolor",
+        "infravermelho": "infra", "infra": "infra",
+        "massa de ar": "massa_ar",
+        "fogo": "fogo", "focos de fogo": "fogo",
+    }
+    m_goes = re.match(
+        r"^(?:poe|coloca|deixa|mostra|mostrar|abre|"
+        r"abrir|quero)? ?(?:o |a )?"
+        r"(geocolor|geo color|cor natural|"
+        r"infravermelho|infra|massa de ar|fogo|"
+        r"focos de fogo) (?:do|no) (?:goes|satelite)$",
+        t) or re.match(
+        r"^(?:goes|satelite) "
+        r"(geocolor|infravermelho|massa de ar|fogo)$", t)
+    if m_goes:
+        return {"acao": "camada", "camada": "goes",
+                "goes_camada": sub_goes[m_goes.group(1)]}
+    if re.match(
+            r"^(?:poe|coloca|deixa|mostra|mostrar|abre|"
+            r"abrir|quero)? ?(?:o |a )?"
+            r"(?:mapa (?:do|de) )?"
+            r"(?:ventusky|goes|satelite (?:ao vivo|"
+            r"em tempo real|quase em tempo real|"
+            r"do tempo|meteorologico)|"
+            r"mapa (?:do ventusky|do goes|"
+            r"de satelite ao vivo))$", t):
+        return {"acao": "camada", "camada": "goes"}
     camadas = {
         "satelite": "satelite", "sateliti": "satelite",
         "satelitte": "satelite",
@@ -714,7 +774,7 @@ class _WorkerMapaTempo(QThread):
 
     def __init__(self, modo, zoom, camada="nenhuma", geracao=0,
                  parent=None, buscar_mapa=True,
-                 buscar_clima=True):
+                 buscar_clima=True, goes_camada="geocolor"):
         super().__init__(parent)
         self.modo = modo
         self.zoom = zoom
@@ -724,6 +784,7 @@ class _WorkerMapaTempo(QThread):
         # (v7.8.5); periodico busca clima/radar.
         self.buscar_mapa = bool(buscar_mapa)
         self.buscar_clima = bool(buscar_clima)
+        self.goes_camada = goes_camada
 
     def run(self):
         resultado = {"online": False, "tiles": None, "clima": None,
@@ -734,7 +795,9 @@ class _WorkerMapaTempo(QThread):
                      "mapa_buscado": self.buscar_mapa,
                      "clima_buscado": self.buscar_clima,
                      "vento": None, "radar": None,
-                     "radar_ok": False}
+                     "radar_ok": False, "goes": None,
+                     "goes_ok": False,
+                     "goes_camada": self.goes_camada}
         try:
             if self.buscar_clima:
                 clima = _buscar_clima()
@@ -755,6 +818,15 @@ class _WorkerMapaTempo(QThread):
                 vento = _buscar_vento_grade()
                 if vento is not None:
                     resultado["vento"] = vento
+                    resultado["online"] = True
+            if self.camada == "goes" \
+                    and goes_satelite is not None:
+                goes = goes_satelite.baixar_quadros(
+                    self.goes_camada,
+                    lambda url: _baixar(url, timeout=8))
+                if goes is not None:
+                    resultado["goes"] = goes
+                    resultado["goes_ok"] = True
                     resultado["online"] = True
             if self.camada in ("radar", "vento"):
                 radar = _baixar_radar(self.zoom)
@@ -819,6 +891,11 @@ class CartaoMapaTempo(QFrame):
         _estado_mapa = carregar_estado_mapa()
         self._modo = _estado_mapa["modo"]
         self._camada = _estado_mapa["camada"]
+        self._goes_camada = _estado_mapa.get(
+            "goes_camada", "geocolor")
+        self._quadros_goes = []
+        self._indice_goes = 0
+        self._goes_tocando = False
         self._zoom = _estado_mapa["zoom"]
         self._camada_explicita = _estado_mapa[
             "camada_explicita"]
@@ -885,8 +962,9 @@ class CartaoMapaTempo(QFrame):
         self.btns_camada = {}
         x_btn = 6
         for nome, rotulo, largura in (
-                ("mapa", "Mapa", 56), ("satelite", "Satélite", 74),
-                ("radar", "Radar", 58), ("vento", "Vento", 58)):
+                ("mapa", "Mapa", 48), ("satelite", "Satélite", 66),
+                ("goes", "GOES", 50), ("radar", "Radar", 52),
+                ("vento", "Vento", 52)):
             btn = QPushButton(rotulo, area_mapa)
             btn.setObjectName("mapa-camada-" + nome)
             btn.setCursor(Qt.PointingHandCursor)
@@ -914,6 +992,33 @@ class CartaoMapaTempo(QFrame):
             " border: 1px solid #52525b; border-radius: 6px;"
             " font-size: 11px; padding: 4px 6px;")
         self.lbl_quadro.hide()
+        # Linha do tempo GOES (v7.18.5): arrastar
+        # escolhe o quadro, play toca a sequencia;
+        # botao troca a camada (GeoColor/infra/...).
+        self.slider_goes = QSlider(Qt.Horizontal, area_mapa)
+        self.slider_goes.setObjectName("mapa-goes-tempo")
+        self.slider_goes.setFixedSize(190, 28)
+        self.slider_goes.move(38, ALTURA_MAPA - 62)
+        self.slider_goes.setToolTip(
+            "Linha do tempo do satélite GOES")
+        self.slider_goes.valueChanged.connect(
+            self._slider_goes_mudou)
+        self.slider_goes.hide()
+        self.btn_goes_camada = QPushButton(
+            "GeoColor", area_mapa)
+        self.btn_goes_camada.setObjectName(
+            "mapa-goes-camada")
+        self.btn_goes_camada.setCursor(
+            Qt.PointingHandCursor)
+        self.btn_goes_camada.setFixedSize(104, 28)
+        self.btn_goes_camada.move(
+            LARGURA_MAPA - 110, ALTURA_MAPA - 62)
+        self.btn_goes_camada.setStyleSheet(estilo_btn_mapa)
+        self.btn_goes_camada.setToolTip(
+            "Trocar a camada do GOES")
+        self.btn_goes_camada.clicked.connect(
+            self._trocar_camada_goes)
+        self.btn_goes_camada.hide()
         self._timer_radar = QTimer(self)
         self._timer_radar.timeout.connect(self._avancar_quadro)
         # Botoes de zoom (canto inferior direito; em cima
@@ -1061,6 +1166,10 @@ class CartaoMapaTempo(QFrame):
                 self.btn_zoom_menos.move(largura - 68, ALTURA_MAPA - 34)
                 self.lbl_quadro.setFixedSize(
                     max(120, largura - 110), 28)
+                self.slider_goes.setFixedSize(
+                    max(90, largura - 170), 28)
+                self.btn_goes_camada.move(
+                    largura - 110, ALTURA_MAPA - 62)
         except Exception:
             pass
 
@@ -1087,18 +1196,31 @@ class CartaoMapaTempo(QFrame):
         salvar_estado_mapa(
             self._modo, self._camada, self._zoom,
             camada_explicita=self._camada_explicita,
-            zoom_explicito=self._zoom_explicito)
+            zoom_explicito=self._zoom_explicito,
+            goes_camada=self._goes_camada)
 
-    def selecionar_camada(self, nome):
+    def selecionar_camada(self, nome, goes_camada=None):
         """Clique ou comando: escolha explicita dele,
         persiste e busca so essa camada/zoom."""
         if nome not in CAMADAS_MAPA:
             return "Camada que eu não tenho, Senhor."
+        if goes_camada and goes_satelite is not None:
+            self._goes_camada = \
+                goes_satelite.camada_valida(goes_camada)
+            self._quadros_goes = []
         self._selecionar_camada(nome)
         rotulos = {"mapa": "Mapa de ruas",
                    "satelite": "Satélite com ruas",
+                   "goes": "Satélite GOES",
                    "radar": "Radar de chuva",
                    "vento": "Vento"}
+        if nome == "goes" and goes_satelite is not None:
+            info = goes_satelite.CAMADAS_GOES[
+                self._goes_camada]
+            return ("GOES %s no mapa da Início, "
+                    "Senhor — quadro a cada 10 min, "
+                    "com atraso. Play toca a linha "
+                    "do tempo." % info["rotulo"])
         return ("%s no mapa da Início, Senhor. "
                 "Zoom %d." % (rotulos[nome], self._zoom))
 
@@ -1120,7 +1242,14 @@ class CartaoMapaTempo(QFrame):
         self._camada = nome
         self._persistir_escolha(camada=True)
         self._atualizar_botoes_mapa()
-        if nome == "radar":
+        if nome == "goes":
+            if self._quadros_goes:
+                self._tocar_goes()
+            else:
+                self._definir_status(
+                    "Buscando o satélite GOES "
+                    "(NASA GIBS)…")
+        elif nome == "radar":
             if self._quadros_radar:
                 self._tocar_radar()
             else:
@@ -1187,8 +1316,18 @@ class CartaoMapaTempo(QFrame):
             self.btn_zoom_mais.setEnabled(self._zoom < ZOOM_MAX)
             self.btn_zoom_menos.setEnabled(self._zoom > ZOOM_MIN)
             em_radar = self._camada == "radar"
-            self.btn_play.setVisible(em_radar)
-            self.lbl_quadro.setVisible(em_radar)
+            em_goes = self._camada == "goes"
+            self.btn_play.setVisible(em_radar or em_goes)
+            self.lbl_quadro.setVisible(
+                em_radar or em_goes)
+            self.slider_goes.setVisible(em_goes)
+            self.btn_goes_camada.setVisible(em_goes)
+            if em_goes and goes_satelite is not None:
+                self.btn_goes_camada.setText(
+                    goes_satelite.CAMADAS_GOES[
+                        self._goes_camada]["rotulo"])
+                self.btn_play.setText(
+                    "⏸" if self._goes_tocando else "▶")
         except Exception:
             pass
 
@@ -1228,12 +1367,79 @@ class CartaoMapaTempo(QFrame):
             pass
 
     def _alternar_play_radar(self):
+        if self._camada == "goes":
+            if self._goes_tocando:
+                self._parar_goes()
+            else:
+                self._tocar_goes()
+            return
         if self._radar_tocando:
             self._parar_animacao_radar()
         else:
             self._tocar_radar()
 
+    # --- GOES: linha do tempo ---
+    def _tocar_goes(self):
+        if not self._quadros_goes:
+            return
+        self._goes_tocando = True
+        self.btn_play.setText("⏸")
+        self._timer_radar.start(
+            1400 if self._radar_leve() else 800)
+        self._mostrar_pixmap_atual()
+
+    def _parar_goes(self):
+        self._goes_tocando = False
+        try:
+            if self._camada == "goes":
+                self._timer_radar.stop()
+            self.btn_play.setText("▶")
+        except Exception:
+            pass
+
+    def _slider_goes_mudou(self, valor):
+        if not self._quadros_goes:
+            return
+        self._parar_goes()
+        self._indice_goes = max(
+            0, min(int(valor),
+                   len(self._quadros_goes) - 1))
+        self._mostrar_pixmap_atual()
+
+    def _trocar_camada_goes(self):
+        if goes_satelite is None:
+            return
+        self._goes_camada = goes_satelite.proxima_camada(
+            self._goes_camada)
+        self._quadros_goes = []
+        self._parar_goes()
+        self._persistir_escolha(camada=True)
+        self._atualizar_botoes_mapa()
+        self._definir_status(
+            "Buscando GOES %s…"
+            % goes_satelite.CAMADAS_GOES[
+                self._goes_camada]["rotulo"])
+        self.atualizar(forcar=True)
+
+    def _texto_quadro_goes(self):
+        if not self._quadros_goes \
+                or goes_satelite is None:
+            return "GOES: buscando quadros…"
+        tempo, _pm = self._quadros_goes[
+            self._indice_goes % len(self._quadros_goes)]
+        return goes_satelite.texto_quadro_goes(
+            tempo, self._goes_camada)
+
     def _avancar_quadro(self):
+        if self._camada == "goes":
+            if not self._quadros_goes:
+                self._parar_goes()
+                return
+            self._indice_goes = (
+                self._indice_goes + 1) % len(
+                    self._quadros_goes)
+            self._mostrar_pixmap_atual()
+            return
         if not self._quadros_radar:
             self._parar_animacao_radar()
             return
@@ -1299,6 +1505,12 @@ class CartaoMapaTempo(QFrame):
             quadro = self._texto_quadro() \
                 if self._camada == "radar" \
                 and self._quadros_radar else ""
+            if self._camada == "goes":
+                quadro = (
+                    self._texto_quadro_goes()
+                    + " · " + goes_satelite.texto_fonte_goes(
+                        self._goes_camada)
+                    if goes_satelite is not None else "")
             self.lbl_aviso.setText(texto_fonte_mapa(
                 modo, self._camada, zoom,
                 imagem_quando=self._imagem_quando,
@@ -1629,6 +1841,43 @@ class CartaoMapaTempo(QFrame):
             pass
         return pixmap
 
+    def _compor_quadro_goes(self, regiao, tiles):
+        # Mosaico GOES 2x2 -> faixa 360x180 com o
+        # marcador de Itaguai (laranja, como no
+        # Ventusky) e rotulo da cidade.
+        try:
+            base = QPixmap(512, 512)
+            base.fill(QColor("#0c0d10"))
+            painter = QPainter(base)
+            for tx, ty, dados in tiles:
+                pm = QPixmap()
+                if pm.loadFromData(dados):
+                    painter.drawPixmap(
+                        int((tx - regiao["x0"]) * 256),
+                        int((ty - regiao["y0"]) * 256), pm)
+            painter.end()
+            faixa = base.copy(
+                0, int(regiao["faixa_y"]), 512,
+                ALTURA_FAIXA)
+            final = faixa.scaled(
+                LARGURA_MAPA, ALTURA_MAPA,
+                Qt.IgnoreAspectRatio,
+                Qt.SmoothTransformation)
+            sx = int(regiao["mx"] / 512.0 * LARGURA_MAPA)
+            sy = int((regiao["my"] - regiao["faixa_y"])
+                     / float(ALTURA_FAIXA) * ALTURA_MAPA)
+            p2 = QPainter(final)
+            p2.setRenderHint(QPainter.Antialiasing)
+            p2.setPen(QPen(QColor("#ffffff"), 2))
+            p2.setBrush(QColor("#f59e0b"))
+            p2.drawEllipse(sx - 6, sy - 6, 12, 12)
+            p2.setPen(QPen(QColor("#ffffff"), 1))
+            p2.drawText(sx + 9, sy + 4, CIDADE)
+            p2.end()
+            return final
+        except Exception:
+            return None
+
     def _mostrar_pixmap_atual(self):
         # Base + camada (radar do quadro atual / vento / nuvens
         # infra se houver). Sem base, mantem o texto placeholder.
@@ -1636,7 +1885,24 @@ class CartaoMapaTempo(QFrame):
             if self._pixmap_base is None:
                 return
             pm = QPixmap(self._pixmap_base)
-            if self._camada == "radar" and self._quadros_radar:
+            if self._camada == "goes" and self._quadros_goes:
+                _tempo, pm = self._quadros_goes[
+                    self._indice_goes
+                    % len(self._quadros_goes)]
+                pm = QPixmap(pm)
+                self.lbl_quadro.setText(
+                    self._texto_quadro_goes())
+                try:
+                    self.slider_goes.blockSignals(True)
+                    self.slider_goes.setRange(
+                        0, len(self._quadros_goes) - 1)
+                    self.slider_goes.setValue(
+                        self._indice_goes)
+                    self.slider_goes.blockSignals(False)
+                except Exception:
+                    pass
+                self._atualizar_fonte()
+            elif self._camada == "radar" and self._quadros_radar:
                 _tempo, overlay = self._quadros_radar[
                     self._indice_quadro % len(self._quadros_radar)]
                 painter = QPainter(pm)
@@ -1673,7 +1939,10 @@ class CartaoMapaTempo(QFrame):
         # cartao ficava congelado (v6.7.4).
         if resultado.get("modo") != self._modo \
                 or resultado.get("zoom") != self._zoom \
-                or resultado.get("camada") != self._camada:
+                or resultado.get("camada") != self._camada \
+                or (self._camada == "goes"
+                    and resultado.get("goes_camada")
+                    != self._goes_camada):
             self._pendente_forcar = False
             self.atualizar(forcar=True)
             return
@@ -1736,6 +2005,22 @@ class CartaoMapaTempo(QFrame):
             else:
                 self._infra_overlay = None
                 self._infra_tempo = None
+        goes = resultado.get("goes")
+        if goes:
+            quadros = []
+            for quadro in goes.get("quadros") or []:
+                pm_goes = self._compor_quadro_goes(
+                    goes["regiao"], quadro["tiles"])
+                if pm_goes is not None:
+                    quadros.append(
+                        (quadro["tempo"], pm_goes))
+            if quadros:
+                self._quadros_goes = quadros
+                self._indice_goes = len(quadros) - 1
+        elif self._camada == "goes":
+            self._msg_mapa = (
+                "GOES não atualizou — última "
+                "imagem na tela")
         clima = resultado.get("clima")
         if clima is not None:
             self._clima_atual = clima
@@ -1747,6 +2032,9 @@ class CartaoMapaTempo(QFrame):
         if self._camada == "radar" and self._quadros_radar \
                 and not self._radar_tocando:
             self._tocar_radar()
+        if self._camada == "goes" and self._quadros_goes \
+                and not self._goes_tocando:
+            self._tocar_goes()
         # Status final SEMPRE, com hora — sucesso ou falha.
         hora = agora.strftime("%H:%M")
         salvo = self._quando_texto(self._clima_atual)
@@ -1867,8 +2155,8 @@ class CartaoMapaTempo(QFrame):
                 and self._radar_leve():
             return False
         if not forcar and self._ultima_ok is not None:
-            limite = 540 if self._camada == "radar" \
-                else 1800
+            limite = 540 if self._camada in (
+                    "radar", "goes") else 1800
             try:
                 if (datetime.now()
                         - self._ultima_ok).total_seconds() < limite:
@@ -1893,7 +2181,8 @@ class CartaoMapaTempo(QFrame):
         self._worker = _WorkerMapaTempo(
             self._modo, self._zoom, self._camada, self._geracao,
             self, buscar_mapa=buscar_mapa,
-            buscar_clima=True)
+            buscar_clima=True,
+            goes_camada=self._goes_camada)
         self._worker.pronto.connect(self._ao_pronto)
         self._worker.finished.connect(self._worker.deleteLater)
         self._worker.start()
@@ -1942,6 +2231,10 @@ class CartaoMapaTempo(QFrame):
             "ultimo_erro": self._ultimo_erro,
             "clima_quando": self._quando_texto(self._clima_atual),
             "quadros_radar": len(self._quadros_radar),
+            "goes_camada": self._goes_camada,
+            "quadros_goes": len(self._quadros_goes),
+            "quadro_goes": self._texto_quadro_goes()
+            if self._quadros_goes else None,
             "quadro_atual": self._texto_quadro()
             if self._quadros_radar else None,
             "vento_pontos": len(self._vento_grade or []),

@@ -54,9 +54,16 @@ if (-not (Test-Path (Join-Path $Origem "entalho.py"))) {
   Parar "nao achei o codigo do Ultron junto do script." "extrai o zip inteiro e clica de dentro da pasta extraida."
 }
 $Python = $null
-foreach ($cand in @("py", "python")) {
-  $cmd = Get-Command $cand -ErrorAction SilentlyContinue
-  if ($cmd) { $Python = $cand; break }
+$PythonEmbutido = $false
+if ($env:ULTRON_PYTHON -and (Test-Path $env:ULTRON_PYTHON)) {
+  # Bootstrap preparou o Python embutido oficial.
+  $Python = $env:ULTRON_PYTHON
+  $PythonEmbutido = $true
+} else {
+  foreach ($cand in @("py", "python")) {
+    $cmd = Get-Command $cand -ErrorAction SilentlyContinue
+    if ($cmd) { $Python = $cand; break }
+  }
 }
 
 Write-Host "[2/5] Python oficial (so se faltar)..."
@@ -100,16 +107,33 @@ if ($DryRun) {
 }
 
 Write-Host "[4/5] Ambiente proprio (venv) + PyQt5 leve + teste..."
-$VenvPy = Join-Path $Destino "venv\Scripts\python.exe"
-$VenvPyw = Join-Path $Destino "venv\Scripts\pythonw.exe"
+if ($PythonEmbutido) {
+  # Embutido nao tem venv: usa ele direto (site-packages
+  # ligado pelo bootstrap) e pip via ensurepip/get-pip.
+  $VenvPy = $Python
+  $VenvPyw = Join-Path (Split-Path $Python) "pythonw.exe"
+  if (-not (Test-Path $VenvPyw)) { $VenvPyw = $Python }
+} else {
+  $VenvPy = Join-Path $Destino "venv\Scripts\python.exe"
+  $VenvPyw = Join-Path $Destino "venv\Scripts\pythonw.exe"
+}
 if ($DryRun) {
   Write-Host "  + $Python $($PyArgs -join ' ') -m venv $Destino\venv"
   Write-Host "  + $VenvPy -m pip install PyQt5"
   Write-Host "  + $VenvPy -m py_compile $Destino\entalho.py"
   Write-Host "  + $VenvPy -c 'import PyQt5'"
 } else {
-  if (-not (Test-Path $VenvPy)) {
+  if (-not $PythonEmbutido -and -not (Test-Path $VenvPy)) {
     Rodar $Python ($PyArgs + @("-m", "venv", (Join-Path $Destino "venv")))
+  }
+  if ($PythonEmbutido) {
+    & $VenvPy -m pip --version 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+      $getPip = Join-Path $env:TEMP "ultron-get-pip.py"
+      Invoke-WebRequest -Uri "https://bootstrap.pypa.io/get-pip.py" `
+        -OutFile $getPip -UseBasicParsing
+      Rodar $VenvPy @($getPip)
+    }
   }
   Rodar $VenvPy @("-m", "pip", "install", "--upgrade", "pip")
   Rodar $VenvPy @("-m", "pip", "install", "PyQt5")

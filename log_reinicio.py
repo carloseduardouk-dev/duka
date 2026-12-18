@@ -483,6 +483,18 @@ def registrar_erro_e_enviar(erro, agora=None,
         else:
             resultado["pendente"] = True
             resultado["frase"] = FRASE_ERRO_PENDENTE
+        try:
+            import erros_muse as _em
+            _em.enfileirar(
+                "erro na area %s" % area,
+                str((erro or {}).get("aconteceu")
+                    or (erro or {}).get("tentou")
+                    or "erro"),
+                detalhes=[str((erro or {}).get(
+                    "causa_possivel") or "")],
+                pasta=pasta_dados, agora=agora)
+        except Exception:
+            pass
         titulo = ("Mandei um erro pra Muse no correio"
                   if enviado else
                   "Guardei um erro pra Muse no correio "

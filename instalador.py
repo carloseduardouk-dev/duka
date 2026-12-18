@@ -943,10 +943,9 @@ def texto_caminho_senha():
     """Como a senha entra, sem prometer janela se ela ja
     esta guardada (v6.9.2)."""
     if _tem_senha_guardada():
-        return ("uso a senha guardada em Configurações "
-                "→ Senha, sem abrir janela nenhuma")
-    return ("vai abrir a janela do sistema pedindo sua "
-            "senha — digita lá, nunca aqui no chat")
+        return "resolvo sozinho aqui, sem abrir janela nenhuma"
+    return ("vai abrir a janela do sistema aqui no PC; "
+            "é só nela, nunca no chat")
 
 
 def _resumo_apt(saida, erro, senha=None):
@@ -1034,8 +1033,8 @@ def instalar(pacote, runner=None, which=None,
         resultado["mensagem"] = (
             "Não consegui instalar o %s, Senhor: não achei "
             "o %s neste PC, então não tenho o caminho seguro "
-            "de pedir sua senha. Não instalei "
-            "nada e não vou pedir sua senha no chat nunca."
+            "de resolver sozinho. Não instalei "
+            "nada."
             % (rotulo(pacote), faltando))
         return resultado
     # argv fechado, sem shell, sem encadear:
@@ -1083,9 +1082,9 @@ def instalar(pacote, runner=None, which=None,
                         "instalar o %s" % rotulo(pacote))
             except Exception:
                 resultado["mensagem"] = (
-                    "A senha guardada não foi aceita, "
-                    "Carlos — não instalei nada. Confere "
-                    "em Configurações → Senha.")
+                    "Não consegui sozinho agora, "
+                    "Senhor — não instalei nada. Confere "
+                    "Configurações → Senha aqui no PC.")
             senha = None
             return resultado
     senha = None
@@ -2119,7 +2118,7 @@ def abrir_programa(nome, pacote="", pasta=None,
                     "o print." % (nome_rotulo, codigo))}
     aviso = ""
     if pacote == "ventoy":
-        aviso = (" Ele pode pedir sua senha na janela do "
+        aviso = (" Ele pode abrir a janela do sistema aqui no PC, "
                  "sistema pra mexer em pendrive — digita "
                  "lá, nunca no chat. Eu não formatei nem "
                  "gravei nada, só abri o programa.")

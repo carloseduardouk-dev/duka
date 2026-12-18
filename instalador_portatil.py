@@ -217,7 +217,7 @@ def texto_explicacao(sistema):
             "Não gerei nada agora porque o senhor só "
             "perguntou como faz.")
     return (
-        "Fácil, Senhor: clica em 'Instalar em outro PC' "
+        "Fácil, Senhor: clica em 'Instalar: Linux' "
         "na tela Início (ou diz 'gera instalador') que "
         "eu gero o pacote nos Downloads, sem segredo "
         "nenhum. No outro PC Linux, extrai o zip e roda "

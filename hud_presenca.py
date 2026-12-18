@@ -41,7 +41,7 @@ _CORES = {
 }
 # Velocidade do giro por estado (graus por tick de
 # 120 ms); ocioso nao anima (timer parado).
-_GIRO = {"ocioso": 0, "ouvindo": 4, "pensando": 14,
+_GIRO = {"ocioso": 2, "ouvindo": 4, "pensando": 14,
          "falando": 8}
 
 
@@ -61,6 +61,7 @@ class HudPresenca(QWidget):
         self.setToolTip("Presença do Ultron: pronto")
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
+        self._timer.start(160)
 
     # ------------------------------------------------ estado --
     def definir_estado(self, estado):
@@ -72,11 +73,10 @@ class HudPresenca(QWidget):
         self.estado = estado
         self.setToolTip("Presença do Ultron: %s"
                         % _ROTULOS[estado])
-        if _GIRO[estado]:
-            if not self._timer.isActive():
-                self._timer.start(120)
-        else:
-            self._timer.stop()
+        # v7.18.2: fogo sempre vivo (nunca parado).
+        if not self._timer.isActive():
+            self._timer.start(160 if estado == "ocioso"
+                              else 120)
         self.update()
         return self.estado
 
@@ -149,15 +149,54 @@ class HudPresenca(QWidget):
                        int(inicio * 16),
                        int(extensao * 16))
 
-        # Nucleo: ponto central, maior quando falando.
-        raio_nucleo = int(7 if self.estado == "falando"
-                          else 5)
-        pintor.setPen(Qt.NoPen)
-        pintor.setBrush(cor)
-        pintor.drawEllipse(int(centro_x - raio_nucleo),
-                           int(centro_y - raio_nucleo),
-                           int(raio_nucleo * 2),
-                           int(raio_nucleo * 2))
+        # v7.18.2: dentro do anel vai a silhueta de fogo
+        # do video (era um pontinho — o Senhor olhou pro
+        # Inicio e nao viu o avatar bonito). Estado do
+        # HUD vira expressao: ouvindo mostra o anel azul.
+        try:
+            import avatar_fogo as _fogo
+            _expr = {"ocioso": "Repouso",
+                     "ouvindo": "Ouvindo",
+                     "pensando": "Pensando",
+                     "falando": "Falando"}.get(
+                         self.estado, "Repouso")
+            _lado_fogo = int(lado - 10)
+            _ox = int(centro_x - _lado_fogo // 2)
+            _oy = int(centro_y - _lado_fogo // 2)
+            _esp = max(2, int(_lado_fogo * 0.032))
+            for (_x0, _y, _x1, _rgb, _alfa) in \
+                    _fogo.linhas_silhueta(
+                        _expr, int(self._pulso)):
+                _cor_linha = QColor(
+                    "#%02x%02x%02x" % (int(_rgb[0]),
+                                       int(_rgb[1]),
+                                       int(_rgb[2])))
+                _cor_linha.setAlpha(int(_alfa))
+                _caneta = QPen(_cor_linha)
+                _caneta.setWidth(int(_esp))
+                _caneta.setCapStyle(Qt.RoundCap)
+                pintor.setPen(_caneta)
+                pintor.drawLine(
+                    int(_ox + _x0 * _lado_fogo),
+                    int(_oy + _y * _lado_fogo),
+                    int(_ox + _x1 * _lado_fogo),
+                    int(_oy + _y * _lado_fogo))
+            pintor.setPen(Qt.NoPen)
+            pintor.setBrush(QColor("#ffecaa"))
+            _rn = max(2, int(_lado_fogo * 0.055))
+            pintor.drawEllipse(
+                int(centro_x - _rn),
+                int(_oy + _lado_fogo * 0.30 - _rn),
+                int(_rn * 2), int(_rn * 2))
+        except Exception:
+            raio_nucleo = int(7 if self.estado == "falando"
+                              else 5)
+            pintor.setPen(Qt.NoPen)
+            pintor.setBrush(cor)
+            pintor.drawEllipse(int(centro_x - raio_nucleo),
+                               int(centro_y - raio_nucleo),
+                               int(raio_nucleo * 2),
+                               int(raio_nucleo * 2))
 
         # Marcadores cardinais (cara de HUD, sem poluir).
         pintor.setBrush(QColor("#3f3f46"))

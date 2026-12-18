@@ -1,4 +1,19 @@
-# memoria_grafo.py — Ultron v7.8.9 (base v7.8.8)
+# memoria_grafo.py — Ultron v7.18.6
+# v7.18.6 (Senhor 18/12 05:18: "vamos melhorar
+# isso tbm usando holograma fluido", foto da aba
+# Memoria): vortice vira holograma fluido igual ao
+# avatar do video — scanlines finas segmentadas com
+# onda viajante, particulas em espiral apertando pro
+# nucleo e aneis wireframe, tudo ATRAS de nos/
+# ligacoes/rotulos (legivel e editavel como sempre:
+# clique, arrasto, zoom, editor e relacoes intactos).
+# 60 fps so no vortice visivel, fase continua pelo
+# relogio (sem salto) e tempo virtual escalado pra
+# orbita nao acelerar; governador degrada qualidade/
+# intervalo (medio 33 ms, leve 50, minimo 100,
+# pressao critica pausa) — efeito degrada, olhos e
+# edicao nunca. Geometria pura em
+# memoria_holograma.py (testavel sem Qt).
 # v7.8.9 (Senhor escolheu 'Memoria vortice vivo',
 # ideia surrupiada com credito do reel VORTEX do
 # @misael.systems; nenhum codigo de terceiros):
@@ -101,6 +116,7 @@
 # - sem guardar documento (a recusa vive em memoria.py)
 import math
 import random
+import time
 from datetime import date, datetime
 
 from PyQt5.QtWidgets import (
@@ -112,6 +128,11 @@ from PyQt5.QtGui import (QPainter, QPen, QBrush, QColor,
     QFont, QFontMetrics, QPainterPath,
     QRadialGradient)
 
+from memoria_holograma import (
+    aneis_wireframe, intervalo_holograma_ms,
+    particulas_vortice, qualidade_holograma,
+    scanlines_vortice,
+)
 from memoria import (
     carregar_memoria, salvar_memoria, adicionar_lembranca,
     atualizar_entidade,
@@ -151,12 +172,13 @@ RAIO_NUCLEO = 16
 RAIO_NO = 12
 MARGEM_BORDA = 20        # px: nenhum no pode ficar mais perto da borda
 ZOOM_MIN, ZOOM_MAX = 0.5, 2.0
-INTERVALO_ANIMACAO_MS = 50   # ~20 quadros por segundo, so o canvas
+INTERVALO_ANIMACAO_MS = 50   # estilos comuns; vortice holograma = 16 ms (60 fps)
 
 
-def _intervalo_animacao_ms():
-    """Intervalo do governador (autoajustes), cache 30 s.
-    0 = animacao pausada sob pressao critica."""
+def _governador_animacao_ms():
+    """Valor cru do governador (autoajustes), cache
+    30 s. None = sem autoajuste (caprichado);
+    0 = pressao critica, animacao pausada."""
     try:
         import json as _json
         import os as _os
@@ -176,10 +198,18 @@ def _intervalo_animacao_ms():
         valor = desempenho.cache_obter(
             "grafo_animacao_ms", 30, _ler)
         if valor is None:
-            return INTERVALO_ANIMACAO_MS
+            return None
         return max(0, min(500, int(valor)))
     except Exception:
-        return INTERVALO_ANIMACAO_MS
+        return None
+
+
+def _intervalo_animacao_ms(estilo="vortice"):
+    """Intervalo do timer: vortice holograma a
+    60 fps no caprichado, degradando pelo
+    governador; outros estilos como sempre."""
+    return intervalo_holograma_ms(
+        _governador_animacao_ms(), estilo)
 SEMENTE_ESTRELAS = 20261206  # fixa: o ceu de fundo e sempre o mesmo
 NUM_ESTRELAS_FUNDO = 110
 MAX_NOS_DESENHADOS = 120  # v7.6.6: teto leve
@@ -191,7 +221,7 @@ ESTILO_PADRAO = "vortice"
 MAX_NOS_CONFERENCIA = 12
 DIAS_USO_RECENTE = 7
 LEGENDA_VORTICE = (
-    "Vórtice vivo — Carlos no centro, memórias orbitando",
+    "Vórtice holograma — Carlos no centro, memórias orbitando",
     "anel amarelo tracejado = conferindo (espera a Muse)",
     "anel verde ✓ = aprovada · anel vermelho = recusada",
     "linha acesa/pulsando = memória usada há pouco",
@@ -539,6 +569,8 @@ class TelaMemoriaGrafo(QWidget):
         canvas = getattr(self, "widget_canvas", None)
         if canvas is not None:
             canvas.estilo = estilo
+            canvas._intervalo_atual_ms = None
+            canvas.aplicar_intervalo_animacao()
             canvas.update()
             canvas.repaint()
         self._atualizar_botoes_estilo()
@@ -1450,7 +1482,10 @@ class CanvasGrafo(QWidget):
         self.no_hover = None
         self._pos_press = None
         self._arrastou = False
-        self._tempo = 0
+        self._tempo = 0.0
+        self._ticks = 0
+        self._fase_inicio = time.monotonic()
+        self._qualidade_holograma = "cheio"
         if altura_compacta is not None:
             self.setFixedHeight(int(altura_compacta))
         rng = random.Random(SEMENTE_ESTRELAS)
@@ -1472,10 +1507,24 @@ class CanvasGrafo(QWidget):
             self.aplicar_intervalo_animacao)
         self._timer_governador.start(30000)
 
+    def _fase_holograma(self):
+        """Fase continua pelo relogio (segundos):
+        quadro atrasado compensa, sem salto."""
+        return max(0.0, time.monotonic()
+                   - float(getattr(
+                       self, "_fase_inicio", 0.0)
+                       or time.monotonic()))
+
     def aplicar_intervalo_animacao(self):
-        """Segue o governador: 0 pausa, maior = mais leve."""
+        """Segue o governador: vortice 60 fps no
+        caprichado, degradando sob pressao; 0 pausa."""
         try:
-            intervalo = int(_intervalo_animacao_ms())
+            governador = _governador_animacao_ms()
+            self._qualidade_holograma = \
+                qualidade_holograma(governador)
+            intervalo = int(intervalo_holograma_ms(
+                governador,
+                getattr(self, "estilo", "vortice")))
             if intervalo == self._intervalo_atual_ms \
                     and (intervalo <= 0
                          or self._timer_animacao.isActive()
@@ -1539,10 +1588,17 @@ class CanvasGrafo(QWidget):
             if not self.isVisible():
                 self._timer_animacao.stop()
                 return
-            self._tempo += 1
+            self._ticks = int(getattr(
+                self, "_ticks", 0)) + 1
+            # Tempo virtual em ticks de 50 ms: a 60 fps
+            # avanca 0,32 por quadro — orbita/pulso na
+            # mesma velocidade de sempre, so mais liso.
+            passo_tempo = max(0.05, min(2.0, float(
+                self._intervalo_atual_ms or 50) / 50.0))
+            self._tempo = float(self._tempo) + passo_tempo
             # Reconfere o governador de vez em quando (cache
             # de 30 s por baixo: leitura barata).
-            if self._tempo % 100 == 0:
+            if self._ticks % 100 == 0:
                 self.aplicar_intervalo_animacao()
             pai = self.pai
             if pai is None:
@@ -1560,7 +1616,8 @@ class CanvasGrafo(QWidget):
                 fator = 1.6 if getattr(
                     self, "estilo", "") == "vortice" else 1.0
                 no["angulo"] = float(no.get("angulo", 0.0)) \
-                    + float(no.get("velocidade", 0.001)) * fator
+                    + float(no.get("velocidade", 0.001)) \
+                    * fator * passo_tempo
                 no["x"], no["y"] = _posicao_orbital(
                     no, cx, cy, self._tempo)
             self.update()
@@ -1653,7 +1710,9 @@ class CanvasGrafo(QWidget):
             largura = int(self.width())
             altura = int(self.height())
             cx, cy = self._centro()
-            leve = (self._intervalo_atual_ms or 0) >= 120
+            qualidade_holo = getattr(
+                self, "_qualidade_holograma", "cheio")
+            leve = qualidade_holo in ("leve", "minimo")
             if estilo == "vortice":
                 # Vortice vivo (v7.8.9): fundo profundo
                 # verde-azulado, bracos em espiral
@@ -1695,7 +1754,10 @@ class CanvasGrafo(QWidget):
                 rx_max = max(60.0, largura / 2.0 - 26)
                 ry_max = max(40.0, altura / 2.0 - 18)
                 giro = self._tempo * 0.004
-                passo_braco = 2 if leve else 1
+                passo_braco = {
+                    "cheio": 2, "medio": 3,
+                    "leve": 4, "minimo": 6}.get(
+                        qualidade_holo, 2)
                 painter.setPen(Qt.NoPen)
                 cores_braco = ((94, 234, 212),
                                (134, 239, 172),
@@ -1721,6 +1783,53 @@ class CanvasGrafo(QWidget):
                         painter.drawEllipse(
                             int(x - tam / 2), int(y - tam / 2),
                             int(tam), int(tam))
+                # Holograma fluido (v7.18.6): scanlines
+                # finas segmentadas + aneis wireframe +
+                # particulas em espiral, ATRAS de tudo
+                # que importa (nos/ligacoes/rotulos vem
+                # depois, legiveis; clique intacto).
+                fase_holo = self._fase_holograma()
+                painter.setBrush(QBrush(Qt.NoBrush))
+                for (x0, y_linha, x1, alfa, cor_s) in \
+                        scanlines_vortice(
+                            largura, altura, fase_holo,
+                            qualidade_holo):
+                    painter.setPen(QPen(QColor(
+                        int(cor_s[0]), int(cor_s[1]),
+                        int(cor_s[2]), int(alfa)), 1,
+                        Qt.SolidLine, Qt.RoundCap))
+                    painter.drawLine(
+                        int(x0), int(y_linha),
+                        int(x1), int(y_linha))
+                for (rx_anel, ry_anel, alfa,
+                     deslize) in aneis_wireframe(
+                         largura, altura, fase_holo,
+                         qualidade_holo):
+                    caneta_anel = QPen(QColor(
+                        94, 234, 212, int(alfa)), 1)
+                    caneta_anel.setStyle(Qt.DashLine)
+                    caneta_anel.setDashOffset(
+                        float(deslize))
+                    painter.setPen(caneta_anel)
+                    painter.setBrush(QBrush(Qt.NoBrush))
+                    painter.drawEllipse(
+                        int(cx - rx_anel),
+                        int(cy - ry_anel),
+                        int(rx_anel * 2),
+                        int(ry_anel * 2))
+                painter.setPen(Qt.NoPen)
+                for (x_p, y_p, raio_p, alfa,
+                     cor_p) in particulas_vortice(
+                         largura, altura, fase_holo,
+                         qualidade_holo):
+                    painter.setBrush(QBrush(QColor(
+                        int(cor_p[0]), int(cor_p[1]),
+                        int(cor_p[2]), int(alfa))))
+                    painter.drawEllipse(
+                        int(x_p - raio_p),
+                        int(y_p - raio_p),
+                        int(raio_p * 2),
+                        int(raio_p * 2))
             elif estilo == "galaxia":
                 # Ceu profundo radial (v7.7.3): centro
                 # azulado onde mora o nucleo, borda quase
@@ -2359,8 +2468,11 @@ class CanvasGrafo(QWidget):
                 lx, ly, ret = escolhido
                 ocupados.append(ret)
                 desenhados += 1
-                painter.setPen(Qt.NoPen)
-                painter.setBrush(QBrush(QColor(11, 14, 20, 215)))
+                # Rotulo legivel sobre o holograma:
+                # fundo quase opaco + fio de luz.
+                painter.setPen(QPen(QColor(
+                    94, 234, 212, 72), 1))
+                painter.setBrush(QBrush(QColor(5, 10, 16, 234)))
                 painter.drawRoundedRect(
                     int(ret[0]), int(ret[1]), int(ret[2]),
                     int(ret[3]), 5, 5)
