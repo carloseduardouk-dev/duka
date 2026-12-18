@@ -1,4 +1,6 @@
-# voz_piper.py — Ultron v7.8.5 (base v7.8.4)
+# voz_piper.py — Ultron v7.18.0
+# v7.18.0: entonacao por clima (brincalhao vivo,
+# serio calmo) sobre tom/velocidade escolhidos.
 # v7.8.5 (Senhor, print 19:31: 'varias vozes
 # indisponiveis' poluindo a pagina 5 de 7 do
 # Catalogo): indisponivel nasce ESCONDIDA no
@@ -870,17 +872,22 @@ def reconhecer_comando_voz_nomeada(texto):
         r"testar|usa|usar|desinstala|desinstalar|"
         r"desintala|remove|remover|apaga|apagar)"
         r"(?:\s+(?:a|o|essa|esse|esta|este))?"
-        r"(?:\s+voz)?(?:\s+(?:do|da|de))?"
+        r"(\s+voz)?(?:\s+(?:do|da|de))?"
         r"(?:\s+([a-z]+))?$", t)
     if not m:
         return None
     acao = _VERBOS_VOZ[m.group(1)]
-    nome = m.group(2) or ""
+    disse_voz = bool(m.group(2))
+    nome = m.group(3) or ""
     if not nome or nome in ("feminina", "masculina",
                             "mulher", "homem"):
-        # Sem nome: baixar/desinstalar/usar/testar
-        # generico ja tem dono (testar/usar essa);
-        # so baixar/desinstalar perguntam qual.
+        # v7.15.11: "desinstalar" pelado (sem alvo) e
+        # autodestruicao do Ultron, nunca voz. Voz so
+        # com alvo explicito: "desinstalar voz",
+        # "desinstala a voz Faber", genero dito.
+        if acao == "desinstalar" and not disse_voz \
+                and not nome:
+            return None
         if acao in ("baixar", "desinstalar"):
             return {"acao": acao, "ambiguo": nome}
         return None
@@ -914,8 +921,14 @@ def catalogo_vozes(pasta_voz=None, home=None,
 # ------------------------------------------------------- comandos --
 def comando_piper(binario, modelo, caminho_wav,
                   velocidade=VELOCIDADE_PADRAO,
-                  config=None):
+                  config=None, velocidade_fator=1.0):
     escala = VELOCIDADES[normalizar_velocidade(velocidade)]
+    try:
+        # fator >1 = fala mais viva/rapida = escala menor
+        escala = escala / max(0.8, min(1.2,
+                                       float(velocidade_fator)))
+    except Exception:
+        pass
     base = list(binario) if isinstance(
         binario, (list, tuple)) else [binario]
     comando = base + ["--model", modelo]
@@ -1000,7 +1013,8 @@ class ServicoVoz:
 
     # -- controle --
     def falar(self, texto, limite=None,
-              urgente=False, origem="conversa"):
+              urgente=False, origem="conversa",
+              entonacao=None):
         # Padrao v7.3.6: frase curta. Limite explicito
         # grande = leitura pedida (briefing/noticia).
         if limite and int(limite) > 200:
@@ -1011,10 +1025,11 @@ class ServicoVoz:
         if not frases:
             return False
         return self.falar_frases(
-            frases, urgente=urgente, origem=origem)
+            frases, urgente=urgente, origem=origem,
+            entonacao=entonacao)
 
     def falar_frases(self, frases, urgente=False,
-                     origem="conversa"):
+                     origem="conversa", entonacao=None):
         frases = [f for f in (frases or [])
                   if str(f).strip()]
         if not frases:
@@ -1027,6 +1042,7 @@ class ServicoVoz:
                 geracao = self._geracao
                 self._fila = list(frases)
                 self._erro_avisado = False
+                self._entonacao_atual = dict(entonacao or {})
             return self._trabalhar(geracao, cancelar)
 
         _fila_voz.obter_fila().enfileirar(
@@ -1130,7 +1146,9 @@ class ServicoVoz:
                 # Pausa de mordomo entre frases (v7.6.8),
                 # cortavel na hora se ele mandar calar.
                 restante = PAUSAS[normalizar_pausa(
-                    self.pausa)]
+                    self.pausa)] * float(
+                    (getattr(self, "_entonacao_atual", {})
+                     or {}).get("pausa_fator", 1.0))
                 while restante > 0:
                     if cancelar is not None \
                             and cancelar.is_set():
@@ -1162,9 +1180,15 @@ class ServicoVoz:
             os.close(fd)
             # 1) Sintetiza a frase (Piper le do stdin).
             proc = subprocess.Popen(
-                comando_piper(binario, modelo, wav,
-                              self.velocidade,
-                              config=self._config_fixo),
+                comando_piper(
+                    binario, modelo, wav,
+                    self.velocidade,
+                    config=self._config_fixo,
+                    velocidade_fator=float(
+                        (getattr(self,
+                                 "_entonacao_atual", {})
+                         or {}).get(
+                             "velocidade_fator", 1.0))),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL)
@@ -1197,8 +1221,11 @@ class ServicoVoz:
             # Tom grave (v7.6.8): re-amostra o wav.
             # Falha aqui nao cala a voz: toca o original.
             try:
-                aplicar_tom_wav(wav, TONS[normalizar_tom(
-                    self.tom)])
+                aplicar_tom_wav(
+                    wav, TONS[normalizar_tom(self.tom)]
+                    * float((getattr(
+                        self, "_entonacao_atual", {})
+                        or {}).get("tom_fator", 1.0)))
             except Exception:
                 pass
             if proc.returncode != 0 \

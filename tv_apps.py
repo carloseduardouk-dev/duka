@@ -1,4 +1,8 @@
-# tv_apps.py — Ultron v7.10.9 (base v7.10.8)
+# tv_apps.py — Ultron v7.15.17 (base v7.15.13)
+# v7.15.5: Instagram na TV do quarto (Senhor viu
+# o app na Philips): candidato com.instagram.*
+# so vale se inventario real ADB/HA mostrar;
+# abertura confirma pacote em foco (dumpsys).
 # v7.10.9: APPS_FOTO_SALA (8 do Roku).
 # v7.10.6 (inventario real da Philips dele):
 # Paramount+ = com.cbs.ca e YouTube Music =
@@ -181,6 +185,14 @@ APPS_CONHECIDOS = {
                     "adrenalina"),
         "pacotes": (),
         "termos": ("adrenalinapura",)},
+    "instagram": {
+        "nome": "Instagram",
+        "aliases": ("instagram", "insta", "instagran",
+                    "instagram tv"),
+        "pacotes": ("com.instagram.android",
+                    "com.instagram.android.tv",
+                    "com.instagram.lite"),
+        "termos": ("instagram",)},
     "spotify": {
         "nome": "Spotify",
         "aliases": ("spotify", "spotfy", "spotifi",

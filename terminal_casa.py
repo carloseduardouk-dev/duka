@@ -1,4 +1,4 @@
-# terminal_casa.py — Ultron v7.15.3
+# terminal_casa.py — Ultron v7.15.17
 # Escolha do Senhor (16/12 19:27): usar o app
 # Terminal & SSH da casa com CHAVE, sem senha.
 # - Par de chaves gerado aqui no PC; privada so
@@ -79,6 +79,245 @@ def _script_robo():
         "[ -f \"$HOME/.ultron_robo.sh\" ] && "
         "sh \"$HOME/.ultron_robo.sh\"\\n' >> \"$f\"; "
         "done; echo robo-aplicado")
+
+# v7.15.8: rest_command do quiosque (camera em
+# tela cheia no monitor do servidor). O nucleo do
+# HA alcanca o REST local do quiosque
+# (127.0.0.1:8080); este terminal e container
+# isolado, localhost dele nao e o do servidor.
+# Idempotente: bloco marcado, backup antes,
+# ha core check depois; check falhou, restaura.
+# rest_command ja existente no arquivo: nao
+# sobrescreve nem duplica a chave (confessa).
+_SCRIPT_QUIOSQUE = (
+    "CFG=/config/configuration.yaml; "
+    "[ -f \"$CFG\" ] || "
+    "CFG=/homeassistant/configuration.yaml; "
+    "if grep -q ultron_quiosque_url \"$CFG\" "
+    "2>/dev/null; then echo ja-existe; exit 0; fi; "
+    "if grep -q '^rest_command:' \"$CFG\" "
+    "2>/dev/null; then echo rest-command-existe; "
+    "exit 3; fi; "
+    "[ -f \"$CFG.bak-ultron-quiosque\" ] || "
+    "cp \"$CFG\" \"$CFG.bak-ultron-quiosque\"; "
+    "printf '%s\\n' '' "
+    "'# ultron-quiosque v7.15.8: camera em tela "
+    "cheia no monitor do servidor' "
+    "'rest_command:' "
+    "'  ultron_quiosque_url:' "
+    "'    url: \"http://127.0.0.1:8080/launch_url\"' "
+    "'    method: POST' "
+    "'    content_type: \"application/json\"' "
+    "'    payload: '\\''{\"url\": \"{{ url }}\"}'\\''' "
+    ">> \"$CFG\"; "
+    "if ha core check >/dev/null 2>&1; then "
+    "echo instalado; else "
+    "cp \"$CFG.bak-ultron-quiosque\" \"$CFG\"; "
+    "echo check-falhou-restaurado; exit 4; fi")
+CATALOGO_ESCRITA["quiosque_rest_command"] = \
+    _SCRIPT_QUIOSQUE
+
+# v7.15.9: rest_command do tempo da tela do
+# quiosque (display_on com timeout em segundos;
+# 0 = nunca escurece). Mesmo desenho fechado:
+# idempotente, backup proprio antes (sempre
+# fresco, pra restaurar o estado de agora),
+# ha core check depois; check falhou, restaura.
+# Se o bloco ultron_quiosque_url ja existe (da
+# camera em tela cheia), o comando novo entra
+# logo depois do payload dele, dentro do mesmo
+# rest_command:. rest_command de outra pessoa
+# sem o nosso bloco: nao sobrescreve (confessa).
+_SCRIPT_QUIOSQUE_TELA = (
+    "CFG=/config/configuration.yaml; "
+    "[ -f \"$CFG\" ] || "
+    "CFG=/homeassistant/configuration.yaml; "
+    "if grep -q ultron_quiosque_tela \"$CFG\" "
+    "2>/dev/null; then echo ja-existe; exit 0; fi; "
+    "cp \"$CFG\" \"$CFG.bak-ultron-quiosque-tela\" "
+    "|| exit 5; "
+    "if grep -q ultron_quiosque_url \"$CFG\" "
+    "2>/dev/null; then "
+    "awk '/payload:.*\\{\\{ url \\}\\}/"
+    "{print; "
+    "print \"  ultron_quiosque_tela:\"; "
+    "print \"    url: "
+    "\\\"http://127.0.0.1:8080/display_on\\\"\"; "
+    "print \"    method: POST\"; "
+    "print \"    content_type: "
+    "\\\"application/json\\\"\"; "
+    "print \"    payload: "
+    "\\\"{\\\\\\\"timeout\\\\\\\": "
+    "{{ timeout | int }}}\\\"\"; "
+    "next} {print}' \"$CFG\" "
+    "> \"$CFG.ultron-tmp\" && "
+    "mv \"$CFG.ultron-tmp\" \"$CFG\"; "
+    "elif grep -q '^rest_command:' \"$CFG\" "
+    "2>/dev/null; then echo rest-command-existe; "
+    "exit 3; "
+    "else printf '%s\\n' '' "
+    "'# ultron-quiosque v7.15.9: camera em tela "
+    "cheia + tempo da tela no monitor do servidor' "
+    "'rest_command:' "
+    "'  ultron_quiosque_url:' "
+    "'    url: \"http://127.0.0.1:8080/launch_url\"' "
+    "'    method: POST' "
+    "'    content_type: \"application/json\"' "
+    "'    payload: '\\''{\"url\": \"{{ url }}\"}'\\''' "
+    "'  ultron_quiosque_tela:' "
+    "'    url: \"http://127.0.0.1:8080/display_on\"' "
+    "'    method: POST' "
+    "'    content_type: \"application/json\"' "
+    "'    payload: \"{\\\"timeout\\\": "
+    "{{ timeout | int }}}\"' "
+    ">> \"$CFG\"; fi; "
+    "if grep -q ultron_quiosque_tela \"$CFG\" "
+    "2>/dev/null && ha core check >/dev/null 2>&1; "
+    "then echo instalado; else "
+    "cp \"$CFG.bak-ultron-quiosque-tela\" \"$CFG\"; "
+    "echo check-falhou-restaurado; exit 4; fi")
+CATALOGO_ESCRITA["quiosque_tela_rest_command"] = \
+    _SCRIPT_QUIOSQUE_TELA
+
+# v7.15.12: wallpanel.js (descanso com relogio)
+# em config/www, conteudo pelo stdin do SSH
+# (nunca argv), backup do anterior, sha256
+# conferido na casa contra o esperado (argv so
+# com o hash, que nao e segredo). Idempotente:
+# mesmo hash ja posto = nada muda.
+_SCRIPT_WALLPANEL_JS = (
+    "ESPERADO=\"$1\"; "
+    "CFG=/config; [ -d \"$CFG\" ] || "
+    "CFG=/homeassistant; "
+    "mkdir -p \"$CFG/www\" || exit 5; "
+    "DEST=\"$CFG/www/wallpanel.js\"; "
+    "if [ -f \"$DEST\" ] && command -v sha256sum "
+    ">/dev/null 2>&1; then "
+    "ATUAL=$(sha256sum \"$DEST\" | cut -d' ' -f1); "
+    "if [ \"$ATUAL\" = \"$ESPERADO\" ]; then "
+    "cat >/dev/null; echo ja-existe; exit 0; fi; "
+    "fi; "
+    "[ -f \"$DEST\" ] && "
+    "cp \"$DEST\" \"$DEST.bak-ultron\"; "
+    "cat > \"$DEST.ultron-tmp\" || exit 6; "
+    "if command -v sha256sum >/dev/null 2>&1; then "
+    "NOVO=$(sha256sum \"$DEST.ultron-tmp\" | "
+    "cut -d' ' -f1); "
+    "if [ \"$NOVO\" != \"$ESPERADO\" ]; then "
+    "rm -f \"$DEST.ultron-tmp\"; "
+    "echo hash-nao-conferiu; exit 7; fi; fi; "
+    "mv \"$DEST.ultron-tmp\" \"$DEST\" && "
+    "echo instalado")
+CATALOGO_ESCRITA["wallpanel_js"] = \
+    _SCRIPT_WALLPANEL_JS
+
+
+def instalar_wallpanel_js(host, conteudo_js,
+                          sha256_esperado,
+                          pasta=None, executor=None):
+    """(ok, detalhe): poe o wallpanel.js oficial
+    em config/www pelo catalogo fechado, com o
+    conteudo no stdin e hash conferido la."""
+    if not host:
+        return False, "endereco da casa desconhecido"
+    if not re.fullmatch(r"[0-9a-f]{64}",
+                        str(sha256_esperado or "")):
+        return False, "hash esperado invalido"
+    if not os.path.exists(caminho_privada(pasta)):
+        return False, (
+            "ainda nao tenho chave do terminal "
+            "da casa (diz 'prepara chave do "
+            "terminal da casa' na Conversa do PC)")
+    # Script no argv (sh -c), JS no stdin: sem
+    # herdoc competindo pelo mesmo stdin.
+    comando = "sh -c '%s' -- %s" % (
+        CATALOGO_ESCRITA["wallpanel_js"].replace(
+            "'", "'\\''"),
+        sha256_esperado)
+    codigo, saida, _p = _rodar_ssh(
+        host, comando, pasta, executor,
+        entrada=conteudo_js)
+    _diario("WallPanel na casa",
+            motivo="wallpanel.js oficial em "
+                   "config/www, hash conferido; "
+                   "codigo %s" % codigo)
+    if codigo == 0 and ("instalado" in saida
+                        or "ja-existe" in saida):
+        return True, saida.splitlines()[0][:80]
+    return False, (
+        "o terminal da casa recusou: %s"
+        % (saida.splitlines()
+           or ["sem resposta"])[0][:140])
+
+
+# v7.15.13: fundos do descanso (sol/nublado/
+# chuva, gerados pelo Ultron) em
+# config/www/descanso/, base64 pelo stdin,
+# nome fechado + sha256 conferido na casa.
+# Idempotente: mesmo hash = nada muda.
+_SCRIPT_FUNDO_DESCANSO = (
+    "NOME=\"$1\"; ESPERADO=\"$2\"; "
+    "case \"$NOME\" in sol|nublado|chuva) ;; "
+    "*) echo nome-recusado; exit 8;; esac; "
+    "CFG=/config; [ -d \"$CFG\" ] || "
+    "CFG=/homeassistant; "
+    "mkdir -p \"$CFG/www/descanso\" || exit 5; "
+    "DEST=\"$CFG/www/descanso/$NOME.jpg\"; "
+    "if [ -f \"$DEST\" ] && command -v sha256sum "
+    ">/dev/null 2>&1; then "
+    "ATUAL=$(sha256sum \"$DEST\" | cut -d' ' -f1); "
+    "if [ \"$ATUAL\" = \"$ESPERADO\" ]; then "
+    "cat >/dev/null; echo ja-existe; exit 0; fi; "
+    "fi; "
+    "[ -f \"$DEST\" ] && "
+    "cp \"$DEST\" \"$DEST.bak-ultron\"; "
+    "base64 -d > \"$DEST.ultron-tmp\" || exit 6; "
+    "if command -v sha256sum >/dev/null 2>&1; then "
+    "NOVO=$(sha256sum \"$DEST.ultron-tmp\" | "
+    "cut -d' ' -f1); "
+    "if [ \"$NOVO\" != \"$ESPERADO\" ]; then "
+    "rm -f \"$DEST.ultron-tmp\"; "
+    "echo hash-nao-conferiu; exit 7; fi; fi; "
+    "mv \"$DEST.ultron-tmp\" \"$DEST\" && "
+    "echo instalado")
+CATALOGO_ESCRITA["fundo_descanso"] = \
+    _SCRIPT_FUNDO_DESCANSO
+
+
+def instalar_fundo_descanso(host, nome, dados,
+                            pasta=None,
+                            executor=None):
+    """(ok, detalhe): poe um fundo do descanso
+    em config/www/descanso/ pelo catalogo
+    fechado (base64 no stdin, hash conferido)."""
+    import base64 as _b64
+    import hashlib as _hashlib
+    if nome not in ("sol", "nublado", "chuva"):
+        return False, "nome de fundo recusado"
+    if not host:
+        return False, "endereco da casa desconhecido"
+    if not dados or len(dados) > 500000:
+        return False, "fundo com tamanho estranho"
+    if not os.path.exists(caminho_privada(pasta)):
+        return False, (
+            "ainda nao tenho chave do terminal "
+            "da casa")
+    sha = _hashlib.sha256(dados).hexdigest()
+    comando = "sh -c '%s' -- %s %s" % (
+        CATALOGO_ESCRITA["fundo_descanso"].replace(
+            "'", "'\\''"),
+        nome, sha)
+    codigo, saida, _p = _rodar_ssh(
+        host, comando, pasta, executor,
+        entrada=_b64.b64encode(dados).decode())
+    if codigo == 0 and ("instalado" in saida
+                        or "ja-existe" in saida):
+        return True, saida.splitlines()[0][:80]
+    return False, (
+        "o terminal da casa recusou: %s"
+        % (saida.splitlines()
+           or ["sem resposta"])[0][:140])
+
 
 CATALOGO_LEITURA["robo_estado"] = (
     "grep -l '" + MARCA_ROBO + "' "
@@ -421,3 +660,24 @@ def executar_escrita(nome, host, confirmado=False,
     return ("Tentei pelo terminal e a casa "
             "recusou, Senhor: %s"
             % (saida.splitlines() or ["sem resposta"])[0][:120])
+
+
+def robo_console_servidor():
+    """v7.15.5: Senhor quer o robo verde na tela
+    fisica do servidor (console do HAOS), nao so
+    no Terminal. Honesto: aquela tela e o console
+    oficial do Home Assistant OS (banner + CLI
+    'ha >'), sistema somente-leitura que volta ao
+    original ao reiniciar/atualizar; nao ha caminho
+    suportado pra trocar o banner sem mexer no SO
+    da casa, e isso eu nao faco. O robo fica no
+    Terminal & SSH (garantir_robo reaplica). Se um
+    dia o HAOS permitir, entra pelo catalogo."""
+    return ("Senhor, na tela fisica do servidor "
+            "nao consigo por o robo de forma que "
+            "fique: aquela e a tela oficial do "
+            "sistema da casa, somente-leitura, e "
+            "voltaria ao desenho original ao "
+            "reiniciar. Nao vou mexer no sistema "
+            "dela. O robo verde segue no Terminal "
+            "da casa, e eu reaplico se resetar.")

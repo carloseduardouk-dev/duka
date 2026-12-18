@@ -791,6 +791,12 @@ def acao_permitida_aprovado(acao):
 
 
 _RE_SO_DONO = (
+    # v7.16.1: modo turbo/leve e autoavaliacao
+    # mexem no PC dele: so do dono.
+    (r"\bmodo (turbo|leve)\b|\bvolta(r)? ao leve\b|"
+     r"\busa(r)? mais (memoria|processador)\b|"
+     r"\bse autoavalia\b|\bautoavaliacao\b",
+     "modo de recurso"),
     # administrar o bot / gente
     (r"\b(aprova|aprove|autoriza|libera|recusa|"
      r"recuse|nega|rejeita|revoga|revogue)\b.*"
@@ -956,10 +962,62 @@ _RE_SO_DONO = (
      "sistema"),
     # v7.11.1: criar/editar painel/pagina inicial
     # do HA e configuracao: so do dono.
+    # v7.15.7: editar cartao, camera na tela do
+    # servidor e voltar casa tambem so do dono.
     (r"\b(painel|pagina inicial|dashboard)\b.*"
      r"\b(casa|home|assistente)\b|"
-     r"\b(cria|monta|mexe|edita|atualiza|sobrescreve)"
-     r"\b.*\b(painel|pagina inicial|dashboard)\b",
+     r"\b(cria|monta|mexe|edita|atualiza|sobrescreve|"
+     r"coloca|adiciona|tira|remove|desfaz|lista|"
+     r"muda)\b.*\b(painel|pagina inicial|"
+     r"dashboard)\b|"
+     r"\b(camera|olhos|webcam)\b.*\bna tela\b|"
+     r"^(volta|voltar) casa\b|"
+     # v7.15.8: configurar o Assist da casa em
+     # portugues tambem e so do dono.
+     r"\b(configura|arruma|ajeita|corrige|deixa|"
+     r"muda|troca|poe|coloca|passa)\b.*"
+     r"\b(assistente|assist)\b.*\bportugues\b|"
+     r"\bidioma\b.*\b(assistente|assist)\b|"
+     # v7.15.9: tempo da tela do servidor tambem
+     # so do dono.
+     r"\b(tela|monitor)\b.*\b(desligar|escurecer|"
+     r"apagar|dormir)\b.*\b(minutos?|segundos?|"
+     r"horas?)\b|"
+     r"\b(escurece|apaga)\b.*\b(tela|monitor)\b.*"
+     r"\b(minutos?|segundos?|horas?)\b|"
+     r"\b(tela|monitor)\b.*\bsempre\b.*"
+     r"\b(ligada|ligado|acesa|aceso)\b|"
+     r"\bquanto tempo\b.*\b(tela|monitor)\b|"
+     # v7.15.12: relogio de descanso tambem
+     # so do dono.
+     r"\b(relogio|descanso|screensaver)\b.*"
+     r"\b(tela|monitor|painel)\b|"
+     r"\b(coloca|configura|tira|remove|desativa)"
+     r"\b.*\b(relogio|descanso)\b|"
+     # v7.15.13: previsao no descanso so-dono.
+     r"\bprevisao\b.*\b(descanso|relogio|tela)\b|"
+     r"\b(coloca|tira|remove)\b.*\bprevisao\b|"
+     r"\bfundo\b.*\b(descanso|relogio)\b|"
+     # v7.15.17: fundos antigos/fotos descanso.
+     r"\b(fundo|fundos|foto|fotos)\b.*"
+     r"\b(descanso|relogio)\b|"
+     r"\b(descanso|relogio)\b.*"
+     r"\b(fundo|fundos|foto|fotos)\b|"
+     # v7.15.14: reiniciar o aplicativo da tela
+     # tambem so do dono.
+     r"\b(reinicia|reiniciar|restart)\b.*"
+     r"\b(aplicativo|app|quiosque|kiosk)\b|"
+     r"\b(aplicativo|app|quiosque)\b.*"
+     r"\b(tela|rodando)\b|"
+     # v7.15.17: relogio maior/centralizar.
+     r"\b(aumenta|aumente|maior|centraliza|"
+     r"centralize)\b.*\b(relogio|descanso|"
+     r"tudo)\b|"
+     r"\b(relogio|descanso)\b.*\bmaior\b|"
+     # v7.16.2: Tailscale/acesso remoto e senha
+     # gerada so do dono; link/senha nunca aqui.
+     r"\btailscale\b|\bacesso remoto\b|"
+     r"\b(cria|gera|troca|mostra)\b.*\bsenha\b",
      "painel da casa"),
     # v7.11.2: diagnostico/otimiza/desfaz do PC e
     # so do dono (mexe no PC dele).

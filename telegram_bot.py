@@ -240,6 +240,20 @@ def dividir_texto_telegram(texto,
     if atual.strip():
         blocos.append(atual.rstrip("\n"))
     return blocos
+def prefixar_ultron(texto):
+    """Assinatura visivel das respostas no Telegram
+    (pedido do Senhor 18/12 00:05: ele gosta de ver
+    ULTRON:/MUSE: na conversa). Toda resposta de
+    texto/legenda sai 'ULTRON: ...', sem duplicar se
+    ja vier assinada. A mensagem do link de
+    autorizacao NAO passa por aqui (link limpo)."""
+    texto = str(texto or "").strip()
+    if not texto:
+        return ""
+    resto = re.sub(r"(?i)^ULTRON\s*:\s*", "", texto)
+    return "ULTRON: " + resto
+
+
 MAX_FILA_AVISOS = 20
 # Silencio de madrugada pros avisos nao urgentes: o
 # mesmo padrao do Modo Vivo (0h ate 6h).
@@ -754,7 +768,8 @@ class ClienteTelegram(object):
         return resultado is not False
 
     def send_message(self, chat_id, texto):
-        texto = limpar_token(texto, self._token).strip()
+        texto = prefixar_ultron(
+            limpar_token(texto, self._token))
         if not texto:
             return False
         for pedaco in dividir_texto_telegram(texto):
@@ -764,10 +779,25 @@ class ClienteTelegram(object):
                 timeout=TIMEOUT_ENVIO_S)
         return True
 
+    def send_message_id(self, chat_id, texto):
+        """sendMessage devolvendo o message_id (pra
+        apagar depois, ex.: link de autorizacao que
+        o dono pediu no Telegram). None se falhar."""
+        texto = limpar_token(texto, self._token).strip()
+        if not texto:
+            return None
+        resultado = self._chamar(
+            "sendMessage",
+            {"chat_id": int(chat_id), "text": texto},
+            timeout=TIMEOUT_ENVIO_S)
+        if isinstance(resultado, dict):
+            return resultado.get("message_id")
+        return None
+
     def send_photo(self, chat_id, caminho_foto,
                    legenda=""):
-        legenda = limpar_token(legenda, self._token) \
-            .strip()[:1024]
+        legenda = prefixar_ultron(
+            limpar_token(legenda, self._token))[:1024]
         if not caminho_foto or \
                 not os.path.isfile(caminho_foto):
             return False
@@ -789,8 +819,8 @@ class ClienteTelegram(object):
         [(caminho, legenda)], 2-10 fotos, legenda
         em cada uma. Fora disso devolve False sem
         chamar a API (quem chama fatia em lotes)."""
-        itens = [(c, limpar_token(l, self._token)
-                  .strip()[:1024])
+        itens = [(c, prefixar_ultron(
+                      limpar_token(l, self._token))[:1024])
                  for c, l in (itens or [])
                  if c and os.path.isfile(c)]
         if not 2 <= len(itens) <= 10:
@@ -823,8 +853,8 @@ class ClienteTelegram(object):
                    legenda=""):
         """Trecho curto (sendVideo). supports_streaming
         pra tocar no celular sem baixar inteiro."""
-        legenda = limpar_token(legenda, self._token) \
-            .strip()[:1024]
+        legenda = prefixar_ultron(
+            limpar_token(legenda, self._token))[:1024]
         if not caminho_video or \
                 not os.path.isfile(caminho_video):
             return False
@@ -990,7 +1020,10 @@ def contexto_da_mensagem(mensagem):
     marcadores = (
         "desconhecido", "sem nome", "nao reconheci",
         "alguem entrou", "corpo sem rosto",
-        "tem alguem", "pessoa no quarto")
+        "tem alguem", "pessoa no quarto",
+        # v7.19.0 foto de confirmacao de identidade
+        "e voce, senhor", "responde 'sou eu'",
+        "nao sou eu")
     return {
         "origem": "telegram",
         "resposta_a": bool(resposta_a),
@@ -1435,6 +1468,36 @@ class ServicoTelegram(object):
             # Conflito de polling nao se resolve enviando.
             self._limpar_erro()
         return enviado
+
+    def enviar_link_dono(self, texto):
+        """Mensagem sensivel pedida pelo dono (link
+        de autorizacao): SO pro chat pareado dele,
+        nunca aprovado/grupo/estranho. Devolve
+        message_id pra apagar ao conectar."""
+        with self._lock:
+            ligado = bool(self.estado.get("ligado"))
+            dono_id = self.estado.get("chat_id")
+        if not ligado or dono_id is None:
+            return None
+        if self.papel_chat(dono_id) != "dono":
+            return None
+        cliente = self._obter_cliente()
+        if cliente is None or not hasattr(
+                cliente, "send_message_id"):
+            return None
+        try:
+            return cliente.send_message_id(
+                dono_id, texto)
+        except ErroTelegram:
+            return None
+
+    def apagar_link_dono(self, message_id):
+        """Apaga a mensagem do link no chat do dono."""
+        dono_id = self.estado.get("chat_id")
+        if dono_id is None or message_id is None:
+            return False
+        return self.apagar_mensagem(
+            dono_id, message_id)
 
     def enviar_aviso(self, texto, urgente=False):
         """Aviso importante pro celular. Devolve

@@ -41,13 +41,20 @@ APARENCIA_PADRAO = {
     "cor_olhos": "#4ade80",
     "formato_olhos": "Redondos",
     "gorro": False,
-    "estilo": "Robozinho",
+    # v7.18.2: silhueta de fogo do video e o padrao.
+    "estilo": "Fogo",
+    "avatar_fogo_v7182": True,
     "cor_tema": "verde",
+    "cor_robo": "verde",
+    "cor_fogo": "laranja",
 }
 
-# Estilos da carinha (v7.1.6): Classico e o de sempre;
-# Robozinho e o rostinho animado novo.
-ESTILOS_AVATAR = ["Classico", "Robozinho"]
+# Estilos da carinha: v7.18.2 Fogo (silhueta de linhas
+# laranja do video) e o PADRAO no Inicio e na pilula —
+# ordem do Senhor ("cade o ultron bonito do video?").
+# Robozinho/Classico/Nucleo continuam como opcao no
+# Personalizar; Nucleo segue previa com aprovacao.
+ESTILOS_AVATAR = ["Fogo", "Robozinho", "Classico", "Núcleo"]
 
 EXPRESSOES = [
     "Repouso", "Ouvindo", "Pensando", "Falando", "Feliz", "Rindo",
@@ -96,21 +103,36 @@ def _normalizar_expressao(expressao):
 
 
 _ALIASES_ESTILO = {
+    "fogo": "Fogo",
+    "silhueta": "Fogo",
+    "silhueta de fogo": "Fogo",
+    "avatar fogo": "Fogo",
+    "avatar de fogo": "Fogo",
+    "bonito do video": "Fogo",
+    "do video": "Fogo",
+    "linhas laranja": "Fogo",
     "classico": "Classico",
     "clássico": "Classico",
     "robozinho": "Robozinho",
     "robo": "Robozinho",
     "robô": "Robozinho",
+    "nucleo": "Núcleo",
+    "núcleo": "Núcleo",
+    "esfera": "Núcleo",
+    "esfera viva": "Núcleo",
+    "nucleo vivo": "Núcleo",
+    "núcleo vivo": "Núcleo",
+    "orbe": "Núcleo",
 }
 
 
 def _normalizar_estilo(estilo):
     if not isinstance(estilo, str):
-        return "Classico"
+        return "Fogo"
     texto = estilo.strip()
     if texto in ESTILOS_AVATAR:
         return texto
-    return _ALIASES_ESTILO.get(texto.lower(), "Classico")
+    return _ALIASES_ESTILO.get(texto.lower(), "Fogo")
 
 
 def _normalizar_formato(formato):
@@ -138,7 +160,17 @@ def normalizar_aparencia(aparencia):
     base["cor_olhos"] = _cor_valida(aparencia.get("cor_olhos"), base["cor_olhos"])
     base["formato_olhos"] = _normalizar_formato(aparencia.get("formato_olhos"))
     base["gorro"] = bool(aparencia.get("gorro", False))
-    base["estilo"] = _normalizar_estilo(aparencia.get("estilo"))
+    # Migracao v7.18.2: aparencia antiga sem a marca
+    # vira Fogo (o bonito do video) mesmo com Robozinho
+    # salvo — era por isso que nao mudava. Com a marca,
+    # a escolha posterior do Senhor e respeitada.
+    if aparencia.get("avatar_fogo_v7182"):
+        base["estilo"] = _normalizar_estilo(
+            aparencia.get("estilo"))
+        base["avatar_fogo_v7182"] = True
+    else:
+        base["estilo"] = "Fogo"
+        base["avatar_fogo_v7182"] = True
     # v7.3.4: cor do tema so vale se vier salva valida;
     # aparencia antiga sem cor_tema mantem o humor
     # mandando na cor dos olhos, como sempre.
@@ -146,17 +178,37 @@ def normalizar_aparencia(aparencia):
         import tema_cor as _tema
         base["cor_tema"] = _tema.normalizar_cor(
             aparencia.get("cor_tema"))
+        for _alvo in ("robo", "fogo"):
+            _cor, _hex = _tema.cor_alvo({"aparencia": aparencia}, _alvo)
+            base["cor_" + _alvo] = _cor
+            if _hex:
+                base["cor_" + _alvo + "_hex"] = _hex
     except Exception:
         base["cor_tema"] = ""
     return base
 
 
 class RoboAvatar(QWidget):
-    def __init__(self, tamanho=32, expressao="normal", parent=None, aparencia=None):
+    def __init__(self, tamanho=32, expressao="normal", parent=None, aparencia=None,
+                 estilo_fixo=None):
         super().__init__(parent)
         self.tamanho = int(tamanho)
         self.expressao = _normalizar_expressao(expressao)
+        # v7.18.4 (foto do Senhor 18/12 05:13: "No
+        # lado esquerdo poe esse aqui de volta"):
+        # avatar com estilo_fixo nao muda com a
+        # aparencia global — a lateral fica Robozinho
+        # verde, o Fogo continua no Inicio/pilula.
+        # Expressao/humor continuam chegando normal.
+        self.estilo_fixo = (
+            _normalizar_estilo(estilo_fixo)
+            if estilo_fixo in ESTILOS_AVATAR or (
+                isinstance(estilo_fixo, str)
+                and estilo_fixo.strip().lower()
+                in _ALIASES_ESTILO)
+            else None)
         self.aparencia = normalizar_aparencia(aparencia)
+        self._aplicar_estilo_fixo()
         self.piscando = False
         self.ultima_atividade = time.time()
         self.setFixedSize(self.tamanho, self.tamanho)
@@ -198,30 +250,69 @@ class RoboAvatar(QWidget):
     }
 
     def _intervalo_animacao(self):
+        # v7.18.4: holograma Fogo a 60 fps (16 ms) so
+        # neste widget pequeno; pressao do governador
+        # ainda segura (33/50 ms). Outros estilos no
+        # ritmo leve de sempre.
         try:
             import hardware as _hardware
             estado = _hardware.ler_estado_hardware() or {}
+            pressao = int(estado.get("pressao") or 0)
+            if self._eh_fogo():
+                if pressao >= 3:
+                    return 50
+                if pressao == 2:
+                    return 33
+                return 16
             perfil = str(estado.get("perfil") or "leve")
             intervalo = self._INTERVALOS_ANIMACAO.get(
                 perfil, 240)
-            pressao = int(estado.get("pressao") or 0)
             if pressao >= 3:
                 intervalo = max(intervalo, 450)
             elif pressao == 2:
                 intervalo = max(intervalo, 320)
             return int(intervalo)
         except Exception:
-            return 240
+            return 16 if self._eh_fogo() else 240
 
     def _eh_robozinho(self):
         return self.aparencia.get("estilo") == "Robozinho"
 
+    def _eh_nucleo(self):
+        return self.aparencia.get("estilo") == "Núcleo"
+
+    def _eh_fogo(self):
+        return self.aparencia.get("estilo") == "Fogo"
+
+    def set_nivel_voz(self, nivel):
+        """Nivel da voz 0..1 pra esfera pulsar junto
+        (opcional: sem nivel, o pulso segue a expressao).
+        Decai sozinho no timer de animacao."""
+        try:
+            self._nivel_voz = max(
+                0.0, min(1.0, float(nivel or 0.0)))
+        except Exception:
+            self._nivel_voz = 0.0
+        self.update()
+
     def _atualizar_animacao(self):
         try:
-            if self._eh_robozinho() and self.isVisible():
+            # v7.18.0: falando/rindo anima em qualquer
+            # estilo (boca mexe), nao so Robozinho.
+            _animando = self._eh_robozinho() or \
+                self._eh_nucleo() or self._eh_fogo() or \
+                self.expressao in ("Falando", "Rindo",
+                                   "Conseguindo!",
+                                   "Ouvindo", "Pensando")
+            if _animando and self.isVisible():
+                self._ultimo_quadro = time.monotonic()
                 if not self.timer_animacao.isActive():
                     self.timer_animacao.start(
                         self._intervalo_animacao())
+                elif self.timer_animacao.interval() != \
+                        self._intervalo_animacao():
+                    self.timer_animacao.setInterval(
+                        int(self._intervalo_animacao()))
             else:
                 self.timer_animacao.stop()
         except Exception:
@@ -229,11 +320,29 @@ class RoboAvatar(QWidget):
 
     def _animar(self):
         try:
-            self._fase = int(self._fase) + 1
+            # Fase continua pelo tempo decorrido (v7.18.4):
+            # a 60 fps avanca fracao pequena por quadro =
+            # fluido, sem salto; quadro atrasado compensa.
+            agora = time.monotonic()
+            dt = agora - float(getattr(
+                self, "_ultimo_quadro", agora) or agora)
+            self._ultimo_quadro = agora
+            dt = max(0.0, min(0.25, dt))
+            if self._eh_fogo():
+                self._fase = float(self._fase) + dt * 4.2
+            else:
+                self._fase = int(self._fase) + 1
+            # Nivel de voz decai pelo tempo, nao por tick.
+            nivel = float(getattr(
+                self, "_nivel_voz", 0.0) or 0.0)
+            if nivel > 0:
+                self._nivel_voz = max(
+                    0.0, nivel * (0.72 ** (dt / 0.24)))
             self._ticks_desde_perfil += 1
             # Reconfere o perfil de vez em quando (o
             # governador pode baixar pra leve sob pressao).
-            if self._ticks_desde_perfil >= 50:
+            if self._ticks_desde_perfil >= (
+                    600 if self._eh_fogo() else 50):
                 self._ticks_desde_perfil = 0
                 novo = self._intervalo_animacao()
                 if novo != self.timer_animacao.interval():
@@ -271,6 +380,7 @@ class RoboAvatar(QWidget):
     def set_expressao(self, expressao):
         self.expressao = _normalizar_expressao(expressao)
         self.ultima_atividade = time.time()
+        self._atualizar_animacao()
         self.update()
 
     # Humor -> (expressao, cor dos olhos). Energia baixa
@@ -325,10 +435,44 @@ class RoboAvatar(QWidget):
                 int(cinza + (cor.blue() - cinza) * fator))
         return cor
 
+    def _aplicar_estilo_fixo(self):
+        """Estilo travado (lateral): a aparencia
+        global nao troca este avatar. Robozinho
+        fixo fica verde (o da foto), mesmo se o
+        tema global mudar de cor."""
+        estilo = getattr(self, "estilo_fixo", None)
+        if not estilo:
+            return
+        self.aparencia["estilo"] = estilo
+        if estilo == "Robozinho":
+            # v7.18.4: cor propria do robozinho da lateral
+            # (Aparencia), independente do fogo.
+            try:
+                import tema_cor as _tema_robo
+                _cor, _hex = _tema_robo.cor_alvo({"aparencia": self.aparencia}, "robo")
+                _t = _tema_robo.tons(_cor, _hex)
+                self.aparencia["cor_tema"] = _cor
+                self.aparencia["cor_corpo"] = _t["corpo"]
+                self.aparencia["cor_visor"] = _t["visor"]
+                self.aparencia["cor_olhos"] = _t["principal"]
+            except Exception:
+                self.aparencia["cor_tema"] = "verde"
+                self.aparencia["cor_corpo"] = "#22c55e"
+                self.aparencia["cor_visor"] = "#0a1f12"
+                self.aparencia["cor_olhos"] = "#4ade80"
+
     def set_aparencia(self, aparencia):
         """Troca a aparencia (dict parcial ou completo) e redesenha."""
         self.aparencia = normalizar_aparencia(aparencia)
+        self._aplicar_estilo_fixo()
+        self._ultimo_quadro = time.monotonic()
         self._atualizar_animacao()
+        try:
+            if self.timer_animacao.isActive():
+                self.timer_animacao.setInterval(
+                    int(self._intervalo_animacao()))
+        except Exception:
+            pass
         self.update()
 
     def get_aparencia(self):
@@ -362,6 +506,31 @@ class RoboAvatar(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         t = self.tamanho
+        if self._eh_fogo():
+            # Silhueta de fogo (v7.18.2): linhas laranja,
+            # nucleo brilhando, anel de ouvindo.
+            import avatar_fogo as _fogo
+            _fogo.desenhar_fogo(
+                p, int(t), self.aparencia,
+                self._cor_olhos_atual(), self.expressao,
+                float(getattr(self, "_fase", 0.0)),
+                piscando=bool(self.piscando),
+                nivel_voz=float(getattr(
+                    self, "_nivel_voz", 0.0) or 0.0))
+            return
+        if self._eh_nucleo():
+            # Esfera viva (v7.18.0): vortice + carinha,
+            # pulsando com voz/pensamento. Desenho leve
+            # no nucleo_esfera.py, mesmo timer daqui.
+            import nucleo_esfera as _nucleo
+            _nucleo.desenhar_nucleo(
+                p, int(t), self.aparencia,
+                self._cor_olhos_atual(), self.expressao,
+                int(getattr(self, "_fase", 0)),
+                piscando=bool(self.piscando),
+                nivel_voz=float(getattr(
+                    self, "_nivel_voz", 0.0) or 0.0))
+            return
         if self._eh_robozinho():
             self._desenhar_robozinho(p, int(t))
             return
@@ -462,9 +631,14 @@ class RoboAvatar(QWidget):
             p.setPen(QPen(cor_olhos, espessura, Qt.SolidLine, Qt.RoundCap))
             p.drawLine(boca_x0, boca_y, boca_x1, boca_y)
         elif self.expressao in ("Falando", "Conseguindo!"):
-            # Boca aberta.
+            # Boca aberta mexendo com a fase (v7.18.0).
             p.setPen(Qt.NoPen)
-            p.drawEllipse(int(t * 0.43), int(t * 0.58), int(t * 0.14), int(t * 0.16))
+            _alt = int(t * 0.10) + int(
+                (int(getattr(self, "_fase", 0)) % 2)
+                * max(1, int(t * 0.06)))
+            p.drawEllipse(int(t * 0.43),
+                          int(t * 0.66) - int(_alt / 2),
+                          int(t * 0.14), int(_alt))
         elif self.expressao == "Ouvindo":
             # Boca pequena aberta.
             p.setPen(Qt.NoPen)

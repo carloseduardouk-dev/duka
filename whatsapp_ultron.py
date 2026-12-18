@@ -269,7 +269,7 @@ def cadastrar_contato(nome, telefone, trocar=False,
     if not digitos:
         return False, (
             "Esse telefone não fecha, Senhor — preciso "
-            "de DDD + número (ex.: 21 99999-0000) ou já "
+            "de DDD + número ou já "
             "com 55 na frente. Não cadastrei nada e "
             "não chuto número de ninguém.")
     estado = carregar_estado(pasta_dados)
@@ -604,6 +604,10 @@ def preparar_envio(nome, texto, contatos=None,
     if conhecidos is None:
         conhecidos = nomes_conhecidos(pasta_dados)
     resolvido = resolver_contato(nome, conhecidos)
+    _fem = _sem_acento(str(nome or "")).lower().split()[:1] in (
+        ["yasmin"], ["lorena"], ["riana"], ["leila"])
+    _dela = "dela" if _fem else "dele"
+    _ela = "ela" if _fem else "ele"
     if resolvido["estado"] == "ambiguo":
         return {"ok": False, "estado": "ambiguo",
                 "candidatos": resolvido["candidatos"],
@@ -615,14 +619,19 @@ def preparar_envio(nome, texto, contatos=None,
                        ", ".join(resolvido["candidatos"])))}
     if resolvido["estado"] == "nao_achei":
         return {"ok": False, "estado": "nao_achei",
+                "contato": nome, "texto": texto,
+                "rascunho_preparado": True,
                 "mensagem": (
-                    "Não achei '%s' nos contatos "
-                    "cadastrados, Senhor. Cadastra ele "
-                    "com telefone primeiro: 'cadastra "
-                    "contato whatsapp %s 21 99999-0000' "
-                    "(troca pelo número de verdade) — "
-                    "não mando pra nome chutado."
-                    % (nome, nome))}
+                    "Preparei o rascunho, Senhor — "
+                    "não enviei nada:\nPara: %s\n"
+                    "Mensagem: \"%s\"\n"
+                    "Posso mandar assim que o telefone "
+                    "%s estiver cadastrado? Cadastra "
+                    "na Conversa do PC: 'cadastra "
+                    "contato whatsapp %s' seguido do "
+                    "telefone %s — não invento número "
+                    "nem mando pra nome chutado."
+                    % (nome, texto, _dela, nome, _dela))}
     contato = resolvido["contato"]
     telefone = telefone_de(contato, pasta_dados)
     if not telefone:
@@ -632,11 +641,13 @@ def preparar_envio(nome, texto, contatos=None,
                     "%s tá conhecido, mas sem telefone "
                     "cadastrado, Senhor — sem número eu "
                     "não abro a conversa oficial. "
+                    "Preparei o rascunho: \"%s\". "
+                    "Posso mandar assim que cadastrar? "
                     "Cadastra assim: 'cadastra contato "
-                    "whatsapp %s 21 99999-0000' (troca "
-                    "pelo número de verdade, que fica "
+                    "whatsapp %s' seguido do telefone "
+                    "%s, na Conversa do PC (fica "
                     "só no seu PC)."
-                    % (contato, contato))}
+                    % (contato, texto, contato, _dela))}
     final = mascarar_telefone(telefone)
     # v7.9.1: rascunho pra revisao dele (cerebro
     # trocavel): nada sai sem o sim explicito.
@@ -810,7 +821,7 @@ def status_texto(pasta_dados=None, curto=False):
         "Contatos com telefone cadastrado: %s."
         % (lista_cadastrados or
            "nenhum ainda (cadastra com 'cadastra "
-           "contato whatsapp NOME 21 99999-0000')"),
+           "contato whatsapp NOME' + telefone dele)"),
         "Marcados como importantes: %s."
         % (", ".join(marcados) if marcados
            else "nenhum ainda"),

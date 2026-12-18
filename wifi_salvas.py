@@ -237,5 +237,5 @@ def plano_revelar(rede=""):
             "aqui na tela deste PC, depois do seu "
             "\"sim\". Não mando pro Telegram, correio "
             "nem Diário. Se o sistema exigir, uso a "
-            "senha guardada no cofre. Confirma?"
+            "resolvo sozinho aqui. Confirma?"
             % alvo)

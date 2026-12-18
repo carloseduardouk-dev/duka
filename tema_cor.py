@@ -1,4 +1,10 @@
-# tema_cor.py — Ultron v7.6.3 (base v7.6.2)
+# tema_cor.py — Ultron v7.18.2 (base v7.18.1)
+# v7.18.2 (Senhor: "Faz as cores mudar na aba
+# aparencia"): preset Laranja (fogo do video) +
+# cor PERSONALIZADA (hex escolhido na aba
+# Aparencia, tons derivados do matiz) — previa ao
+# vivo, aplica na hora e persiste
+# (cor_tema="personalizada" + cor_personalizada).
 # v7.6.3 (madrugada: Carlos dormindo sozinho virou
 # "Yasmin" 05:20 e 05:34, rosa + saudacao 2x): limiar
 # dela 45 com penalidade de luz baixa (escuro<12 e
@@ -102,9 +108,29 @@ CORES_TEMA = {
         "borda": "#92400e", "visor": "#261b05",
         "corpo": "#f59e0b", "matiz": 43,
     },
+    # Laranja fogo do video do Ultron (silhueta de
+    # linhas laranja pulsando, "ouvindo").
+    "laranja": {
+        "nome": "Laranja", "principal": "#fb923c",
+        "claro": "#fdba74", "medio": "#f97316",
+        "suave": "#fed7aa", "fundo": "#3a1e08",
+        "borda": "#9a3412", "visor": "#2a1405",
+        "corpo": "#f97316", "matiz": 25,
+    },
+    # Placeholder seguro: os tons de verdade da cor
+    # personalizada saem de tons_personalizados(hex);
+    # esta entrada so evita KeyError em quem le
+    # CORES_TEMA direto (Personalizar).
+    "personalizada": {
+        "nome": "Personalizada", "principal": "#fb923c",
+        "claro": "#fdba74", "medio": "#f97316",
+        "suave": "#fed7aa", "fundo": "#3a1e08",
+        "borda": "#9a3412", "visor": "#2a1405",
+        "corpo": "#f97316", "matiz": 25,
+    },
 }
-ORDEM_CORES = ("verde", "rosa", "roxo", "azul",
-               "vermelho", "dourado")
+ORDEM_CORES = ("verde", "laranja", "rosa", "roxo",
+               "azul", "vermelho", "dourado")
 COR_PADRAO = "verde"
 # Yasmin: rosa com detalhes roxos (ela gosta dos dois).
 COR_YASMIN = "rosa"
@@ -120,6 +146,8 @@ _ALIASES_COR = {
     "vermelho": "vermelho", "vermelhinho": "vermelho",
     "dourado": "dourado", "dourada": "dourado",
     "amarelo": "dourado", "ouro": "dourado",
+    "laranja": "laranja", "laranjinha": "laranja",
+    "fogo": "laranja",
     # typos razoaveis
     "verdi": "verde", "verdee": "verde", "berde": "verde",
     "roza": "rosa", "rossa": "rosa", "roa": "rosa",
@@ -144,19 +172,95 @@ def normalizar_cor(cor):
     return _ALIASES_COR.get(chave, "")
 
 
-def tons(cor):
-    return CORES_TEMA[normalizar_cor(cor) or COR_PADRAO]
+def normalizar_hex(valor):
+    """'#FB923C'/'fb923c'/'#f93' -> '#fb923c'; invalido
+    -> ''. So hex de verdade, nada de nome solto."""
+    texto = str(valor or "").strip().lower()
+    m = re.fullmatch(r"#?([0-9a-f]{6})", texto)
+    if m:
+        return "#" + m.group(1)
+    m = re.fullmatch(r"#?([0-9a-f]{3})", texto)
+    if m:
+        return "#" + "".join(c * 2 for c in m.group(1))
+    return ""
 
 
-def aplicar_em_aparencia(aparencia, cor, robozinho=True):
+def _hex_hsl(matiz, saturacao, luz):
+    import colorsys
+    r, g, b = colorsys.hls_to_rgb(
+        matiz % 1.0, max(0.0, min(1.0, luz)),
+        max(0.0, min(1.0, saturacao)))
+    return "#%02x%02x%02x" % (
+        round(r * 255), round(g * 255), round(b * 255))
+
+
+def tons_personalizados(hex_cor):
+    """Tons completos derivados de um hex escolhido:
+    principal e o hex, o resto acompanha o matiz
+    (claro/suave pra cima, fundo/borda/visor escuros
+    tingidos). Hex invalido -> tons do padrao."""
+    limpo = normalizar_hex(hex_cor)
+    if not limpo:
+        return dict(CORES_TEMA[COR_PADRAO])
+    import colorsys
+    r = int(limpo[1:3], 16) / 255.0
+    g = int(limpo[3:5], 16) / 255.0
+    b = int(limpo[5:7], 16) / 255.0
+    matiz, luz, sat = colorsys.rgb_to_hls(r, g, b)
+    sat_viva = max(sat, 0.55)
+    return {
+        "nome": "Personalizada",
+        "principal": limpo,
+        "claro": _hex_hsl(matiz, sat_viva,
+                          min(0.82, luz + 0.18)),
+        "medio": _hex_hsl(matiz, sat_viva,
+                          max(0.32, luz - 0.08)),
+        "suave": _hex_hsl(matiz, min(sat_viva, 0.85),
+                          min(0.88, luz + 0.30)),
+        "fundo": _hex_hsl(matiz, 0.55, 0.11),
+        "borda": _hex_hsl(matiz, 0.65, 0.26),
+        "visor": _hex_hsl(matiz, 0.60, 0.06),
+        "corpo": _hex_hsl(matiz, sat_viva,
+                          max(0.32, luz - 0.08)),
+        "matiz": int(round(matiz * 360)) % 360,
+    }
+
+
+def tons(cor, hex_personalizado=None):
+    chave = normalizar_cor(cor) or COR_PADRAO
+    if chave == "personalizada":
+        return tons_personalizados(hex_personalizado)
+    return CORES_TEMA[chave]
+
+
+def aplicar_em_aparencia(aparencia, cor, robozinho=False,
+                         hex_personalizado=None):
     """Devolve copia da aparencia com a cor do tema de
-    verdade (olhos/visor/corpo + cor_tema). robozinho=True
-    tambem poe a carinha Robozinho (pedido de cor e do
-    robozinho); False respeita a carinha salva."""
+    verdade (olhos/visor/corpo + cor_tema). v7.18.2:
+    robozinho=False e o padrao — mudar cor NAO troca a
+    carinha (Fogo continua); True so se pedido explicito."""
     nova = dict(aparencia or {})
     chave = normalizar_cor(cor) or COR_PADRAO
-    t = CORES_TEMA[chave]
+    if chave == "personalizada" and not \
+            normalizar_hex(hex_personalizado):
+        # Personalizada sem hex valido nao inventa cor:
+        # volta pro padrao confessando no cor_tema.
+        chave = COR_PADRAO
+    t = tons(chave, hex_personalizado)
     nova["cor_tema"] = chave
+    if chave == "personalizada":
+        nova["cor_personalizada"] = \
+            normalizar_hex(hex_personalizado)
+    else:
+        nova.pop("cor_personalizada", None)
+    nova["cor_robo"] = chave
+    nova["cor_fogo"] = chave
+    if chave == "personalizada":
+        nova["cor_robo_hex"] = normalizar_hex(hex_personalizado)
+        nova["cor_fogo_hex"] = normalizar_hex(hex_personalizado)
+    else:
+        nova.pop("cor_robo_hex", None)
+        nova.pop("cor_fogo_hex", None)
     nova["cor_olhos"] = t["principal"]
     nova["cor_visor"] = t["visor"]
     nova["cor_corpo"] = t["corpo"]
@@ -185,14 +289,150 @@ def cor_escolhida(dados=None):
             dados = {}
     dados = dados or {}
     cor = normalizar_cor(dados.get("cor_tema"))
+    if cor == "personalizada" and not \
+            hex_escolhido(dados):
+        cor = ""
     if cor:
         return cor
     aparencia = dados.get("aparencia") or {}
     if isinstance(aparencia, dict):
         cor = normalizar_cor(aparencia.get("cor_tema"))
+        if cor == "personalizada" and not \
+                hex_escolhido(dados):
+            cor = ""
         if cor:
             return cor
     return COR_PADRAO
+
+
+def hex_escolhido(dados=None):
+    """Hex da cor personalizada salva ('' se nao tem).
+    Le de cor_personalizada ou aparencia."""
+    if dados is None:
+        carregar, _salvar = _memoria()
+        try:
+            dados = carregar() if carregar else {}
+        except Exception:
+            dados = {}
+    dados = dados or {}
+    limpo = normalizar_hex(dados.get("cor_personalizada"))
+    if limpo:
+        return limpo
+    aparencia = dados.get("aparencia") or {}
+    if isinstance(aparencia, dict):
+        return normalizar_hex(
+            aparencia.get("cor_personalizada"))
+    return ""
+
+
+# v7.18.4: cores independentes — robozinho da
+# lateral e avatar de fogo do Inicio, cada um com
+# preset/hex proprio na aba Aparencia.
+ALVOS_COR = ("robo", "fogo")
+
+
+def _chaves_alvo(alvo):
+    alvo = str(alvo or "").strip().lower()
+    if alvo not in ALVOS_COR:
+        return None
+    return ("cor_" + alvo, "cor_" + alvo + "_hex")
+
+
+def cor_alvo(dados=None, alvo="robo"):
+    chaves = _chaves_alvo(alvo)
+    if not chaves:
+        return ("verde", "")
+    if dados is None:
+        carregar, _s = _memoria()
+        try:
+            dados = carregar() if carregar else {}
+        except Exception:
+            dados = {}
+    dados = dados or {}
+    aparencia = dados.get("aparencia") or {}
+    if not isinstance(aparencia, dict):
+        aparencia = {}
+    for fonte in (dados, aparencia):
+        cor = normalizar_cor(fonte.get(chaves[0]))
+        hex_cor = normalizar_hex(fonte.get(chaves[1]))
+        if cor == "personalizada" and not hex_cor:
+            cor = ""
+        if cor:
+            return (cor, hex_cor if cor == "personalizada" else "")
+    if alvo == "robo":
+        # Lateral volta verde (foto 05:13): so muda
+        # com cor_robo salva na Aparencia.
+        return ("verde", "")
+    legado = cor_escolhida(dados)
+    if alvo == "fogo" and legado == "verde":
+        return ("laranja", "")
+    return (legado, hex_escolhido(dados)
+            if legado == "personalizada" else "")
+
+
+def aplicar_alvo_em_aparencia(aparencia, alvo, cor,
+                              hex_personalizado=None):
+    nova = dict(aparencia or {})
+    chaves = _chaves_alvo(alvo)
+    if not chaves:
+        return nova
+    chave = normalizar_cor(cor) or COR_PADRAO
+    hex_cor = normalizar_hex(hex_personalizado)
+    if chave == "personalizada" and not hex_cor:
+        chave = COR_PADRAO
+    nova[chaves[0]] = chave
+    if chave == "personalizada":
+        nova[chaves[1]] = hex_cor
+    else:
+        nova.pop(chaves[1], None)
+    if alvo == "robo":
+        t = tons(chave, hex_cor)
+        nova["cor_tema"] = chave
+        if chave == "personalizada":
+            nova["cor_personalizada"] = hex_cor
+        else:
+            nova.pop("cor_personalizada", None)
+        nova["cor_olhos"] = t["principal"]
+        nova["cor_visor"] = t["visor"]
+        nova["cor_corpo"] = t["corpo"]
+    return nova
+
+
+def salvar_escolha_alvo(alvo, cor, dados=None,
+                        hex_personalizado=None):
+    chaves = _chaves_alvo(alvo)
+    chave = normalizar_cor(cor)
+    if not chaves or not chave:
+        return ""
+    if chave == "personalizada" and not normalizar_hex(hex_personalizado):
+        return ""
+    carregar, salvar = _memoria()
+    if carregar is None:
+        return ""
+    try:
+        atuais = dados if isinstance(dados, dict) else carregar()
+        atuais = dict(atuais or {})
+        atuais[chaves[0]] = chave
+        if chave == "personalizada":
+            atuais[chaves[1]] = normalizar_hex(hex_personalizado)
+        else:
+            atuais.pop(chaves[1], None)
+        atuais["aparencia"] = aplicar_alvo_em_aparencia(
+            atuais.get("aparencia") or {}, alvo, chave,
+            hex_personalizado=hex_personalizado)
+        if alvo == "robo":
+            atuais["cor_tema"] = chave
+            if chave == "personalizada":
+                atuais["cor_personalizada"] = normalizar_hex(hex_personalizado)
+            else:
+                atuais.pop("cor_personalizada", None)
+        salvar(atuais)
+        relido = carregar()
+    except Exception:
+        return ""
+    if cor_alvo(relido, alvo)[0] != chave:
+        return ""
+    return chave
 
 
 def yasmin_rosa_ligado(dados=None):
@@ -210,11 +450,15 @@ def yasmin_rosa_ligado(dados=None):
     return True
 
 
-def salvar_escolha(cor, dados=None):
+def salvar_escolha(cor, dados=None,
+                   hex_personalizado=None):
     """Persiste a cor escolhida pelo Carlos e confere
     relendo. Devolve a cor gravada ou '' se nao gravou."""
     chave = normalizar_cor(cor)
     if not chave:
+        return ""
+    if chave == "personalizada" and not \
+            normalizar_hex(hex_personalizado):
         return ""
     carregar, salvar = _memoria()
     if carregar is None:
@@ -224,13 +468,24 @@ def salvar_escolha(cor, dados=None):
             else carregar()
         atuais = dict(atuais or {})
         atuais["cor_tema"] = chave
+        if chave == "personalizada":
+            atuais["cor_personalizada"] = \
+                normalizar_hex(hex_personalizado)
+        else:
+            atuais.pop("cor_personalizada", None)
         atuais["aparencia"] = aplicar_em_aparencia(
-            atuais.get("aparencia") or {}, chave)
+            atuais.get("aparencia") or {}, chave,
+            hex_personalizado=hex_personalizado)
         salvar(atuais)
         relido = carregar()
     except Exception:
         return ""
-    return chave if cor_escolhida(relido) == chave else ""
+    if cor_escolhida(relido) != chave:
+        return ""
+    if chave == "personalizada" and hex_escolhido(
+            relido) != normalizar_hex(hex_personalizado):
+        return ""
+    return chave
 
 
 def salvar_yasmin_rosa(ligado):
@@ -328,8 +583,9 @@ def reconhecer_comando_cor(texto):
     return None
 
 
-def texto_cor_aplicada(cor, yasmin_cadastrada=None):
-    nome = tons(cor)["nome"].lower()
+def texto_cor_aplicada(cor, yasmin_cadastrada=None,
+                       hex_personalizado=None):
+    nome = tons(cor, hex_personalizado)["nome"].lower()
     texto = "Pronto, Senhor: fiquei %s. Salvei." % nome
     if yasmin_cadastrada is False:
         texto += (" Yasmin sem cadastro ainda: "
@@ -650,7 +906,7 @@ class ControladorYasminRosa(object):
 
 # ------------------------------------------------ icone do sistema ----
 
-def caminho_icone(cor, pasta=None):
+def caminho_icone(cor, pasta=None, hex_personalizado=None):
     """Arquivo do icone na cor: verde e o original
     escolhido; as outras sao variantes recoloridas
     geradas localmente (fora do zip)."""
@@ -658,10 +914,15 @@ def caminho_icone(cor, pasta=None):
     chave = normalizar_cor(cor) or COR_PADRAO
     if chave == COR_PADRAO:
         return os.path.join(pasta, ICONE_BASE)
+    if chave == "personalizada":
+        limpo = normalizar_hex(hex_personalizado)
+        sufixo = limpo[1:] if limpo else "personalizada"
+        return os.path.join(
+            pasta, "icone-ultron-%s.png" % sufixo)
     return os.path.join(pasta, "icone-ultron-%s.png" % chave)
 
 
-def gerar_icone_cor(cor, pasta=None):
+def gerar_icone_cor(cor, pasta=None, hex_personalizado=None):
     """Recolore o robozinho verde pra cor pedida girando
     o matiz (o desenho e verde sobre fundo escuro, entao
     o giro mantem brilho/saturacao). QImage, sem PIL.
@@ -669,7 +930,7 @@ def gerar_icone_cor(cor, pasta=None):
     fica verde e quem chama conta a verdade)."""
     pasta = pasta or PASTA
     chave = normalizar_cor(cor) or COR_PADRAO
-    destino = caminho_icone(chave, pasta)
+    destino = caminho_icone(chave, pasta, hex_personalizado)
     if chave == COR_PADRAO:
         return destino if os.path.isfile(destino) else ""
     origem = os.path.join(pasta, ICONE_BASE)
@@ -696,7 +957,7 @@ def gerar_icone_cor(cor, pasta=None):
                 Qt.SmoothTransformation)
         imagem = imagem.convertToFormat(
             QImage.Format_ARGB32)
-        alvo = CORES_TEMA[chave]["matiz"]
+        alvo = tons(chave, hex_personalizado)["matiz"]
         giro = alvo - CORES_TEMA[COR_PADRAO]["matiz"]
         largura, altura = imagem.width(), imagem.height()
         for y in range(altura):
@@ -729,14 +990,15 @@ def _pastas_desktop(home):
     )
 
 
-def atualizar_icones_sistema(cor, pasta=None, home=None):
+def atualizar_icones_sistema(cor, pasta=None, home=None,
+                             hex_personalizado=None):
     """Aponta os ultron.desktop dele (area de trabalho,
     menu, autostart) pro icone da cor. So mexe em arquivo
     ultron.desktop existente e so na linha Icon=.
     Devolve (caminho_icone, [desktops_alterados])."""
     pasta = pasta or PASTA
     home = home or os.path.expanduser("~")
-    icone = gerar_icone_cor(cor, pasta)
+    icone = gerar_icone_cor(cor, pasta, hex_personalizado)
     if not icone:
         return "", []
     alterados = []
