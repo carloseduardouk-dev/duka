@@ -1,4 +1,4 @@
-# entalho.py — Ultron v7.15.3 (base v7.15.2)
+# entalho.py — Ultron v7.16.6 (base v7.16.5)
 # v7.12.6: parear depuracao sem fio do tablet SO na
 # Conversa local: dialogo mascarado endereco+codigo,
 # uso unico, nunca Telegram/log/Diario. Telegram so
@@ -1322,6 +1322,7 @@ from cerebro import (
     resolver_provedor, selo_cerebro, ordem_provedores,
     chamar_com_failover,
     chamar_com_failover_detalhado, ordem_utilizavel,
+    chamar_cerebros_paralelos,
     diagnosticar_cerebros, frase_reserva, aviso_sem_cerebro,
     aviso_troca_cerebro, frase_sem_cerebro_curta,
     chamar_ollama_local, eh_erro_cerebro, chamadores_padrao,
@@ -1681,6 +1682,10 @@ class WorkerSinal(QObject):
     # dialogo local de pareamento do tablet (thread
     # -> tela; sem codigo nenhum no sinal).
     tablet_pareamento_pronto = pyqtSignal(object)
+    # v7.15.6: relatorio do autodiagnostico da thread
+    # pra tela por sinal (antes chamava a tela direto
+    # de fora da thread grafica e o relatorio sumia).
+    autodiagnostico_pronto = pyqtSignal(str)
 
 
 class MolduraInterativa(QFrame):
@@ -1765,7 +1770,7 @@ class MolduraInterativa(QFrame):
                     and janela.abrir_manchete_pilula():
                 event.accept()
                 return
-            janela.expandir()
+            janela.expandir(pela_pilula=True)
         super().mousePressEvent(event)
 
     def leaveEvent(self, event):
@@ -2078,6 +2083,22 @@ class EntalhoAssistente(QWidget):
         # Nome e aparencia personalizados (aba Personalizar das Configurações, v5.7).
         self.nome_assistente = self.dados_memoria.get("nome_assistente") or "Ultron"
         self.aparencia = self.dados_memoria.get("aparencia") or {}
+        # v7.18.2: migracao pro avatar de fogo do video.
+        # Aparencia antiga sem a marca vira Fogo e ja
+        # persiste (era o Robozinho salvo que segurava a
+        # troca); depois disso a escolha dele manda.
+        try:
+            if isinstance(self.aparencia, dict) and not \
+                    self.aparencia.get("avatar_fogo_v7182"):
+                self.aparencia = dict(self.aparencia)
+                self.aparencia["estilo"] = "Fogo"
+                self.aparencia["avatar_fogo_v7182"] = True
+                _dados_fogo = dict(self.dados_memoria or {})
+                _dados_fogo["aparencia"] = dict(self.aparencia)
+                salvar_memoria(_dados_fogo)
+                self.dados_memoria = _dados_fogo
+        except Exception:
+            pass
         # v7.3.4: cor do robozinho/tema. Escolha do Carlos
         # (padrao verde) x cor mostrada agora (Yasmin
         # reconhecida mostra rosa/roxo sem apagar a
@@ -2088,6 +2109,10 @@ class EntalhoAssistente(QWidget):
             self._cor_escolhida = \
                 _tema_init.cor_escolhida(
                     self.dados_memoria)
+            self._hex_escolhido = \
+                _tema_init.hex_escolhido(
+                    self.dados_memoria)
+            self._hex_atual = self._hex_escolhido
             self._yasmin_rosa_ligado = \
                 _tema_init.yasmin_rosa_ligado(
                     self.dados_memoria)
@@ -2097,12 +2122,14 @@ class EntalhoAssistente(QWidget):
             self.aparencia = \
                 _tema_init.aplicar_em_aparencia(
                     self.aparencia, self._cor_escolhida,
-                    robozinho=_primeira_vez_tema)
+                    robozinho=False,  # v7.18.2: cor nao troca o Fogo
+                    hex_personalizado=self._hex_escolhido)
             self._controle_yasmin = \
                 _tema_init.ControladorYasminRosa()
             if _primeira_vez_tema:
                 _tema_init.salvar_escolha(
-                    self._cor_escolhida)
+                    self._cor_escolhida,
+                    hex_personalizado=self._hex_escolhido)
                 self.dados_memoria = carregar_memoria()
                 self.aparencia = \
                     self.dados_memoria.get(
@@ -2274,6 +2301,8 @@ class EntalhoAssistente(QWidget):
             self._ao_autoconserto_pronto)
         self.worker.tablet_pareamento_pronto.connect(
             self._abrir_dialogo_parear_tablet)
+        self.worker.autodiagnostico_pronto.connect(
+            self._ao_autodiagnostico_pronto)
         self.worker.telegram_mensagem.connect(
             self._ao_mensagem_telegram)
         self.worker.telegram_evento.connect(
@@ -3522,6 +3551,48 @@ class EntalhoAssistente(QWidget):
             else {}
         papel = ctx.get("papel")
         tipo_chat = ctx.get("tipo_chat")
+        # v7.16.4 CRITICO (reteste 22:21): guarda
+        # somente-leitura ANTES de casa_ha/TV —
+        # "nao desliga nada, so me diz se a tv do
+        # quarto ta ligada" desligou a TV porque
+        # esta rota prioritaria executava primeiro.
+        # Negacao/so-olhar = ler estado, nunca agir.
+        try:
+            import prova_real as _pr_guard
+            _so_leitura = _pr_guard.\
+                eh_somente_leitura(texto)
+        except Exception:
+            _pr_guard, _so_leitura = None, False
+        if _so_leitura and _pr_guard is not None:
+            if origem == "telegram" and \
+                    papel != "dono":
+                if tipo_chat in ("group",
+                                 "supergroup",
+                                 "channel"):
+                    self._limpar_entradas_chat()
+                    self._balao_usuario_mascarado()
+                    return True
+                self._limpar_entradas_chat()
+                self._balao_usuario_mascarado()
+                self.enviar_resposta_sistema(
+                    "Isso é só do Senhor, não faço "
+                    "por aqui.", falar=False)
+                return True
+            self._limpar_entradas_chat()
+            self._balao_bot_privado(
+                ("📱 " + texto)
+                if origem == "telegram" else texto)
+            try:
+                _ok_g, _resp_g = _pr_guard.responder(
+                    texto)
+            except Exception:
+                _ok_g, _resp_g = False, ""
+            self.enviar_resposta_sistema(
+                _resp_g if _ok_g and _resp_g else
+                "Não mexi em nada, Senhor — e não "
+                "consegui ler o estado agora.",
+                falar=False)
+            return True
         telegram_dono = (
             origem == "telegram"
             and _ct.pode_aceitar(papel, tipo_chat))
@@ -3819,7 +3890,14 @@ class EntalhoAssistente(QWidget):
             else "nos Downloads")
         nome_zip = marcador.get("zip_nome") or ""
         aviso = ("Voltei, Senhor." if marcador.get("voltou")
-                 else "Atualizei, Senhor.")
+                 else "Atualizei sozinho pra %s, Senhor."
+                      % versao)
+        try:
+            import avisos_muse as _am
+            import erros_muse as _em
+            _am.avisar_atualizacao(str(versao),erros=len(_em.pendentes())+len(getattr(self,"_erros_abertura",[]) or []))
+        except Exception:
+            pass
         self._enviar_log_reinicio(
             "atualização", versao_nova=str(versao),
             origem=str(marcador.get("origem_pedido")
@@ -4059,11 +4137,27 @@ class EntalhoAssistente(QWidget):
             except Exception:
                 pass
 
-    def _presenca_falando(self):
+    def _presenca_falando(self, texto=""):
         """Resposta entrou na Conversa: falando por
         alguns segundos, depois volta a pronto (se nao
-        estiver pensando nem ele digitando)."""
+        estiver pensando nem ele digitando).
+        v7.18.0: avatar reage ao clima da fala
+        (rindo na zoacao, conseguindo no sucesso,
+        surpreso no erro, repouso no serio)."""
         self._definir_presenca("falando")
+        try:
+            import personalidade_viva as _pv_fala
+            _expr = _pv_fala.expressao_para_fala(
+                getattr(self, "_ultima_pergunta_chat", ""),
+                texto)
+        except Exception:
+            _expr = "Falando"
+        for avatar in getattr(self, "avatares", []):
+            try:
+                avatar.set_expressao(_expr)
+                avatar.registrar_atividade()
+            except Exception:
+                pass
         if getattr(self, "_timer_falando", None) is None:
             self._timer_falando = QTimer(self)
             self._timer_falando.setSingleShot(True)
@@ -4085,6 +4179,12 @@ class EntalhoAssistente(QWidget):
                 pass
         self._definir_presenca(
             "ouvindo" if digitando else "ocioso")
+        for avatar in getattr(self, "avatares", []):
+            try:
+                avatar.set_expressao(
+                    "Ouvindo" if digitando else "Repouso")
+            except Exception:
+                pass
 
     def _ao_digitar(self, texto):
         # Ouvindo = ele digitando (voz continua
@@ -4101,6 +4201,20 @@ class EntalhoAssistente(QWidget):
             self._provedor_em_uso = str(provedor)
         if falhas is not None:
             self._falhas_ultima = falhas
+        _par = getattr(self, "_paralelo_ultimo", None)
+        if _par and _par.get("selo"):
+            texto, local = _par["selo"], False
+            tons = self._tons_tema()
+            for rotulo in (getattr(self, "lbl_selo_cerebro",
+                                   None),
+                           getattr(self, "lbl_selo_conversa",
+                                   None)):
+                if rotulo is not None:
+                    try:
+                        rotulo.setText(texto)
+                    except Exception:
+                        pass
+            return texto
         try:
             texto, local = selo_rota(
                 getattr(self, "_provedor_em_uso", "ollama"),
@@ -4209,11 +4323,18 @@ class EntalhoAssistente(QWidget):
                     "olhos_abertos", True) else ""
                 olhos_tela = "👁🖥 " if _estado_vivo.get(
                     "olhos_tela", True) else "🙈 "
-                texto = "%s%s%s · energia %s · %s · %s" % (
+                try:
+                    import modo_recursos as _mr_pilula
+                    _modo_txt = _mr_pilula.texto_pilula()
+                except Exception:
+                    _modo_txt = "leve"
+                texto = ("%s%s%s · energia %s · %s · "
+                         "%s · %s" % (
                     olhos, olhos_tela,
                     _estado_vivo.get("humor", "vivo"),
                     _estado_vivo.get("energia", "?"),
-                    self._selo_curto_pilula(), texto)
+                    _modo_txt,
+                    self._selo_curto_pilula(), texto))
                 cores_humor = {
                     "animado": "#a3e635", "acordando": "#facc15",
                     "focado": "#38bdf8",
@@ -4482,7 +4603,7 @@ class EntalhoAssistente(QWidget):
         if timer is not None:
             timer.start(1000)
         else:
-            self.expandir()
+            self.expandir(pela_pilula=True)
 
     def _cancelar_expandir_manchete(self):
         timer = getattr(
@@ -4496,7 +4617,7 @@ class EntalhoAssistente(QWidget):
         try:
             if not self.expandido \
                     and self.moldura.underMouse():
-                self.expandir()
+                self.expandir(pela_pilula=True)
         except Exception:
             pass
 
@@ -5978,6 +6099,14 @@ class EntalhoAssistente(QWidget):
             return
         try:
             import voz_piper as _voz
+            try:
+                import personalidade_viva as _pv_voz
+                _entonacao = _pv_voz.entonacao_para_fala(
+                    getattr(self,
+                            "_ultima_pergunta_chat", ""),
+                    texto)
+            except Exception:
+                _entonacao = None
             # Motor alternativo ativo (v7.4.5): Edge e
             # nuvem consciente, Kokoro local pesado.
             # Frase curta filtrada, thread, timeout e
@@ -5987,22 +6116,37 @@ class EntalhoAssistente(QWidget):
                 motor = _motores.motor_ativo()
             except Exception:
                 motor = "piper"
+            # v7.18.0 conversa falada: ate 3 frases
+            # curtas em fila (aviso segue 1 frase).
+            try:
+                import conversa_falada as _cf
+                falas = _cf.preparar_falas(
+                    texto, aviso=aviso)
+            except Exception:
+                falas = [texto]
+            if not falas:
+                return
             if motor in ("edge", "kokoro"):
                 def _falar_motor():
                     ok = False
-                    try:
+                    for _i, _frase in enumerate(falas):
+                      try:
                         ok = _motores.falar(
-                            motor, texto,
+                            motor, _frase,
                             tom=getattr(self, "voz_tom",
                                         "normal"),
                             velocidade=getattr(
                                 self, "voz_velocidade",
                                 "mordomo"),
-                            urgente=not aviso,
+                            urgente=(not aviso
+                                     and _i == 0),
+                            entonacao=_entonacao,
                             origem=("aviso" if aviso
                                     else "conversa"))
-                    except Exception:
+                      except Exception:
                         ok = False
+                      if not ok:
+                        break
                     if not ok:
                         try:
                             if _voz.estado()["pronto"]:
@@ -6011,8 +6155,9 @@ class EntalhoAssistente(QWidget):
                                 # nunca por cima de
                                 # fala mais nova.
                                 self._obter_servico_voz()\
-                                    .falar(
-                                        texto,
+                                    .falar_frases(
+                                        falas,
+                                        entonacao=_entonacao,
                                         origem="fallback")
                         except Exception:
                             pass
@@ -6029,8 +6174,9 @@ class EntalhoAssistente(QWidget):
                 return
             # Conversa nova manda (urgente, corta
             # limpo); aviso espera a vez na fila.
-            self._obter_servico_voz().falar(
-                texto, urgente=not aviso,
+            self._obter_servico_voz().falar_frases(
+                falas, urgente=not aviso,
+                entonacao=_entonacao,
                 origem=("aviso" if aviso
                         else "conversa"))
         except Exception:
@@ -7092,6 +7238,9 @@ class EntalhoAssistente(QWidget):
             self._cor_escolhida = \
                 _tema_salvar.cor_escolhida(
                     self.dados_memoria)
+            self._hex_escolhido = \
+                _tema_salvar.hex_escolhido(
+                    self.dados_memoria)
             self._yasmin_rosa_ligado = \
                 _tema_salvar.yasmin_rosa_ligado(
                     self.dados_memoria)
@@ -7194,8 +7343,9 @@ class EntalhoAssistente(QWidget):
     def _tons_tema(self):
         try:
             import tema_cor as _tema
-            return _tema.tons(getattr(
-                self, "_cor_tema_atual", "verde"))
+            return _tema.tons(
+                getattr(self, "_cor_tema_atual", "verde"),
+                getattr(self, "_hex_atual", None))
         except Exception:
             return {"principal": "#4ade80",
                     "claro": "#a3e635", "medio": "#22c55e",
@@ -7203,7 +7353,8 @@ class EntalhoAssistente(QWidget):
                     "borda": "#365314"}
 
     def aplicar_cor_tema(self, cor, origem="carlos",
-                         persistir=True):
+                         persistir=True,
+                         hex_personalizado=None):
         """Aplica a cor de verdade e na hora: carinha
         Robozinho (todos os avatares), borda Aurora/
         moldura, destaque do menu, balao de resposta e
@@ -7213,24 +7364,42 @@ class EntalhoAssistente(QWidget):
         escolha dele continua guardada intacta."""
         import tema_cor as _tema
         chave = _tema.normalizar_cor(cor) or "verde"
+        # v7.18.2: cor personalizada (hex da aba
+        # Aparencia). Sem hex novo, usa o escolhido
+        # guardado (volta da Yasmin, reinicio); hex
+        # invalido nao inventa cor — cai no verde.
+        hex_cor = _tema.normalizar_hex(hex_personalizado)
+        if chave == "personalizada" and not hex_cor:
+            hex_cor = _tema.normalizar_hex(getattr(
+                self, "_hex_escolhido", None))
+        if chave == "personalizada" and not hex_cor:
+            chave = "verde"
         self._cor_tema_atual = chave
-        if origem == "carlos":
+        self._hex_atual = hex_cor if \
+            chave == "personalizada" else ""
+        if origem == "carlos" and persistir:
+            # Previa (persistir=False) nao sobrescreve
+            # a escolha guardada: cancelar restaura.
             self._cor_escolhida = chave
+            if chave == "personalizada":
+                self._hex_escolhido = hex_cor
             if persistir:
-                _tema.salvar_escolha(chave)
+                _tema.salvar_escolha(
+                    chave, hex_personalizado=hex_cor)
                 try:
                     self.dados_memoria = \
                         carregar_memoria()
                 except Exception:
                     pass
         self.aparencia = _tema.aplicar_em_aparencia(
-            getattr(self, "aparencia", {}) or {}, chave)
+            getattr(self, "aparencia", {}) or {}, chave,
+            hex_personalizado=hex_cor)
         for av in getattr(self, "avatares", []):
             try:
                 av.set_aparencia(self.aparencia)
             except Exception:
                 pass
-        self._aplicar_icone_tema(chave)
+        self._aplicar_icone_tema(chave, hex_cor)
         try:
             self._led_status.setStyleSheet(
                 "color: %s; font-size: 10px;"
@@ -7251,7 +7420,55 @@ class EntalhoAssistente(QWidget):
             pass
         return chave
 
-    def _aplicar_icone_tema(self, cor):
+    def aplicar_cor_alvo(self, alvo, cor, persistir=True,
+                         hex_personalizado=None):
+        """v7.18.4: cor independente do robozinho da
+        lateral ou do avatar de fogo. Um nao mexe no
+        outro; robo tambem manda no tema/icone."""
+        import tema_cor as _tema
+        alvo = str(alvo or "").strip().lower()
+        if alvo not in _tema.ALVOS_COR:
+            return ""
+        chave = _tema.normalizar_cor(cor) or "verde"
+        hex_cor = _tema.normalizar_hex(hex_personalizado)
+        if chave == "personalizada" and not hex_cor:
+            chave = "verde"
+        self.aparencia = _tema.aplicar_alvo_em_aparencia(
+            getattr(self, "aparencia", {}) or {}, alvo, chave,
+            hex_personalizado=hex_cor)
+        if persistir:
+            _tema.salvar_escolha_alvo(
+                alvo, chave, hex_personalizado=hex_cor)
+            try:
+                self.dados_memoria = carregar_memoria()
+            except Exception:
+                pass
+        if alvo == "robo":
+            self._cor_tema_atual = chave
+            self._hex_atual = hex_cor if chave == "personalizada" else ""
+            if persistir:
+                self._cor_escolhida = chave
+                if chave == "personalizada":
+                    self._hex_escolhido = hex_cor
+            self._aplicar_icone_tema(chave, hex_cor)
+            try:
+                self._aplicar_stylesheet_moldura()
+                self.atualizar_destaque_menu()
+            except Exception:
+                pass
+        for av in getattr(self, "avatares", []):
+            try:
+                av.set_aparencia(self.aparencia)
+            except Exception:
+                pass
+        try:
+            self._atualizar_pilula()
+        except Exception:
+            pass
+        return chave
+
+    def _aplicar_icone_tema(self, cor,
+                            hex_personalizado=None):
         """Robozinho como icone em tudo: janela/app na
         hora + .desktop existentes (area de trabalho,
         menu, autostart) apontando pra variante da cor.
@@ -7259,7 +7476,9 @@ class EntalhoAssistente(QWidget):
         try:
             import tema_cor as _tema
             icone, _alterados = \
-                _tema.atualizar_icones_sistema(cor)
+                _tema.atualizar_icones_sistema(
+                    cor,
+                    hex_personalizado=hex_personalizado)
             if not icone:
                 # Sem variante gerada: icone verde original
                 # continua sendo O icone (honesto).
@@ -7819,7 +8038,9 @@ class EntalhoAssistente(QWidget):
         layout_pill.setContentsMargins(14, 3, 14, 5)
         layout_pill.setSpacing(8)
 
-        self.avatar_mini = RoboAvatar(24, aparencia=self.aparencia)
+        # v7.18.2: pilula maior (32) pra silhueta de
+        # fogo ficar obvia, nao um pontinho.
+        self.avatar_mini = RoboAvatar(32, aparencia=self.aparencia)
         self.avatares.append(self.avatar_mini)
         led_status = QLabel("●")
         self._led_status = led_status
@@ -8099,9 +8320,9 @@ class EntalhoAssistente(QWidget):
             "border-radius: 6px; font-size: 12px; "
             "padding: 2px 8px;")
         self.btn_instalar_linux = QPushButton(
-            "Instalar: outro PC")
+            "Instalar: Linux")
         self.btn_instalar_linux.setToolTip(
-            "Instalar em outro PC (Linux)")
+            "Instalar no Linux (outro PC)")
         self.btn_instalar_windows = QPushButton(
             "Instalar: Windows")
         self.btn_instalar_windows.setToolTip(
@@ -9260,6 +9481,16 @@ class EntalhoAssistente(QWidget):
             pass
         self._dormindo = True
         try:
+            # v7.16.1: dorme pausa o turbo junto;
+            # acorda volta ao modo anterior.
+            import modo_recursos as _mr_sono
+            _estado_mr = _mr_sono.carregar_estado()
+            _estado_mr["modo_antes_sono"] = \
+                _estado_mr.get("modo") or "leve"
+            _mr_sono.salvar_estado(_estado_mr)
+        except Exception:
+            pass
+        try:
             import modo_vivo as _mv_sono
             _mv_sono.obter_modo_vivo(
                 janela=self).definir_dormindo(True)
@@ -10290,6 +10521,60 @@ class EntalhoAssistente(QWidget):
                          name="ultron-desligar").start()
         return True
 
+    def _autodestruir(self):
+        # v7.15.11: ordem explicita + sim. Despedida,
+        # marcador pro vigia nao reviver, deletor
+        # destacado fora da pasta apaga instalacao/
+        # autostart/icone/comando apos a saida.
+        try:
+            import desinstalar as _desinst_fim
+            _despedida = _desinst_fim.DESPEDIDA
+        except Exception:
+            _despedida = "Entendido, Senhor."
+        self.enviar_resposta_sistema(_despedida)
+        try:
+            self._preparar_saida_sync("desinstalar")
+        except Exception:
+            pass
+        try:
+            import vigia_queda as _vigia_fim
+            _vigia_fim.gravar_marcador_saida(
+                "desligado")
+        except Exception:
+            pass
+        try:
+            import desinstalar as _desinst_del
+            _ok_del, _motivo_del = _desinst_del.\
+                agendar_autodestruicao()
+        except Exception:
+            _ok_del, _motivo_del = False, "erro"
+        if not _ok_del:
+            self.enviar_resposta_sistema(
+                "Não consegui me auto destruir, "
+                "Senhor (%s) — não apaguei nada e "
+                "sigo aqui." % _motivo_del,
+                falar=False)
+            return False
+        self._fechamento_pedido = True
+        try:
+            self._limpar_para_fechar()
+        except Exception:
+            pass
+        try:
+            if modulo_reiniciar is not None:
+                modulo_reiniciar.armar_saida_forcada(
+                    1.5, codigo=75)
+        except Exception:
+            pass
+        try:
+            self.hide()
+        except Exception:
+            pass
+        app = QApplication.instance()
+        if app is not None:
+            app.exit(75)
+        return True
+
     def _desligar_agora(self, turno=None):
         # Fim do desligar: retrato SEM gravacao (nao
         # religa sozinha na proxima abertura),
@@ -10347,7 +10632,14 @@ class EntalhoAssistente(QWidget):
         layout_side_geral.setSpacing(2)
 
         header_robo = QHBoxLayout()
-        avatar_grande = RoboAvatar(34, aparencia=self.aparencia)
+        # v7.18.4 (foto do Senhor 18/12 05:13): na
+        # lateral esquerda volta o robozinho verde;
+        # o avatar de fogo continua no Inicio (HUD)
+        # e na pilula. estilo_fixo trava este aqui:
+        # mudar tema/carinha global nao troca ele.
+        avatar_grande = RoboAvatar(
+            64, aparencia=self.aparencia,
+            estilo_fixo="Robozinho")
         self.avatares.append(avatar_grande)
         info_robo = QVBoxLayout()
         info_robo.setSpacing(0)
@@ -12304,7 +12596,7 @@ class EntalhoAssistente(QWidget):
                 pass
 
     def enviar_resposta_sistema(self, texto, falar=True, manter_tela=False):
-        self._presenca_falando()
+        self._presenca_falando(texto)
         # Respostas do sistema vao para a Conversa (chat principal),
         # com o tratamento formal quando ativado e a hora no balao.
         # Pedido vindo do Telegram nao rouba a tela do PC:
@@ -12472,6 +12764,26 @@ class EntalhoAssistente(QWidget):
         # interruptor salvo estiver ligado e houver
         # token; nunca liga por conta propria.
         self._iniciar_telegram()
+        # Porta direta Muse (v7.17.9): so abre se
+        # o PC ja estiver na tailnet; fora dela,
+        # nao escuta nada. Thread, olhos intocados.
+        def _porta_muse_boot():
+            try:
+                import conecta_tudo as _ct_boot
+                _versao_boot = ""
+                try:
+                    import atualizador as _at_boot
+                    _versao_boot = \
+                        _at_boot.versao_atual()
+                except Exception:
+                    pass
+                _ct_boot.abrir_porta_muse(
+                    versao=_versao_boot)
+            except Exception:
+                pass
+        threading.Thread(
+            target=_porta_muse_boot, daemon=True,
+            name="ultron-porta-muse-boot").start()
         # Upload GitHub diario (v7.8.4): relogio
         # leve de 1 min; a decisao (ligado/9h/ja
         # subiu/dormindo) mora em upload_github e
@@ -12488,6 +12800,26 @@ class EntalhoAssistente(QWidget):
         # ESP32 + relogio de repeticao/sumiu. So ouve se o
         # interruptor da tela Casa > Sensores estiver ligado.
         self._iniciar_sensores()
+        # v7.16.1: fila de auto-melhoria (turbo/
+        # leve, teto 80% RAM/CPU, recua com o
+        # Senhor ativo, dorme pausa) + fatos
+        # centrais semeados editaveis.
+        try:
+            import identidade_local as _id_ini
+            _id_ini.semear_memoria()
+        except Exception:
+            pass
+        try:
+            import modo_recursos as _mr_ini
+            _mr_ini.obter_trabalhador(
+                registrar=lambda a, t, motivo="":
+                self._registrar_diario_tema(
+                    a, t, motivo=motivo),
+                esta_dormindo=lambda: bool(
+                    getattr(self, "_dormindo",
+                            False))).iniciar()
+        except Exception:
+            pass
         # Restauracao pos-reinicio (v6.7.8), ja com o pai fora.
         self._restaurar_estado_reinicio()
 
@@ -12852,7 +13184,7 @@ class EntalhoAssistente(QWidget):
         texto = self._mascarar_texto_seguro(texto)
         self._anotar_pedido_segredo(texto)
         self._capturar_telegram(texto)
-        self._presenca_falando()
+        self._presenca_falando(texto)
         # Mensagem autonoma do Ultron na Conversa: entra no
         # historico do chat com horario, SEM roubar a tela
         # (diferente de enviar_resposta_sistema, que troca pra
@@ -13571,6 +13903,12 @@ class EntalhoAssistente(QWidget):
             else {}
         papel = ctx.get("papel")
         tipo_chat = ctx.get("tipo_chat")
+        pedido_auto = None
+        try:
+            import autodiagnostico as _auto_pri
+            pedido_auto = _auto_pri.reconhecer(texto)
+        except Exception:
+            pedido_auto = None
         pedido_pc = None
         pedido_casa = None
         pedido_app = None
@@ -13613,7 +13951,27 @@ class EntalhoAssistente(QWidget):
             pedido_pc = _dpc.reconhecer(texto)
         except Exception:
             pedido_pc = None
-        if not pedido_pc and not pedido_defesa:
+        try:
+            import conecta_tudo as _ct_pri
+            _pedido_ct_pri = _ct_pri.reconhecer(texto)
+        except Exception:
+            _pedido_ct_pri = None
+        if _pedido_ct_pri:
+            pedido_casa = _pedido_ct_pri
+            pedido_pc = None
+            pedido_defesa = None
+        try:
+            import casa_tailscale as _ts_pri
+            _pedido_ts_pri = (None if _pedido_ct_pri
+                              else _ts_pri.reconhecer(texto))
+        except Exception:
+            _pedido_ts_pri = None
+        if _pedido_ts_pri:
+            pedido_casa = _pedido_ts_pri
+            pedido_pc = None
+            pedido_defesa = None
+        if not pedido_casa and not pedido_pc \
+                and not pedido_defesa:
             try:
                 import casa_ha as _cha
                 pedido_casa = _cha.reconhecer_casa(texto)
@@ -13630,7 +13988,8 @@ class EntalhoAssistente(QWidget):
                     reconhecer_abrir_app_tv(texto)
             except Exception:
                 pedido_app = None
-        if not (pedido_pc or pedido_casa or pedido_app
+        if not (pedido_auto or pedido_pc
+                or pedido_casa or pedido_app
                 or pedido_abas or pedido_wifi
                 or pedido_defesa or pedido_lab):
             return False
@@ -13675,6 +14034,79 @@ class EntalhoAssistente(QWidget):
         except Exception:
             pass
         try:
+            # v7.15.6: "cade o relatorio?" devolve o
+            # parcial real, nunca a frase de espera de
+            # novo nem uma rodada nova por cima.
+            try:
+                import autodiagnostico as _auto_perg
+                _perg_auto = _auto_perg.\
+                    reconhecer_pergunta(texto)
+            except Exception:
+                _auto_perg, _perg_auto = None, False
+            if _perg_auto and _auto_perg is not None:
+                _senhor_perg = not getattr(
+                    self, "_conversa_muse_local",
+                    False)
+                _parcial = _auto_perg.estado_parcial(
+                    senhor=_senhor_perg)
+                if _parcial:
+                    self.enviar_resposta_sistema(
+                        _parcial, falar=False)
+                    return True
+            if pedido_auto:
+                # v7.15.6: 6 areas em paralelo com
+                # prazo por area; relatorio sempre
+                # chega, entregue por sinal na thread
+                # da tela. Ja rodando: parcial real.
+                _senhor_auto = not getattr(
+                    self, "_conversa_muse_local",
+                    False)
+                try:
+                    import autodiagnostico as _a0
+                    if _a0.rodando():
+                        self.enviar_resposta_sistema(
+                            _a0.estado_parcial(
+                                senhor=_senhor_auto)
+                            or "Já tô nisso, Senhor.",
+                            falar=False)
+                        return True
+                except Exception:
+                    pass
+                self.enviar_resposta_sistema(
+                    "Tô me examinando nas 6 áreas, "
+                    "Senhor — volto em até uns 30 s "
+                    "com o relatório, mesmo se "
+                    "alguma travar."
+                    if _senhor_auto else
+                    "ULTRON: autodiagnóstico nas 6 "
+                    "áreas rodando, MUSE — relatório "
+                    "em até uns 30 s, mesmo com "
+                    "área travada.",
+                    falar=False)
+                self._turno_autodiagnostico = getattr(
+                    self, "_turno_atual", None)
+                def _rodar_auto():
+                    try:
+                        import autodiagnostico as _a
+                        _txt = _a.executar(
+                            senhor=_senhor_auto)
+                    except Exception:
+                        _txt = ("Tropecei no "
+                                "autodiagnóstico, "
+                                "Senhor — confesso "
+                                "sem fingir relatório.")
+                    # Sinal: a tela so e mexida na
+                    # thread grafica.
+                    try:
+                        self.worker.\
+                            autodiagnostico_pronto.\
+                            emit(_txt)
+                    except Exception:
+                        pass
+                threading.Thread(
+                    target=_rodar_auto,
+                    daemon=True).start()
+                return True
             if pedido_lab:
                 # Laboratorio dele antes de defesa/
                 # cerebro: fluxo com etapas proprias.
@@ -14230,6 +14662,25 @@ class EntalhoAssistente(QWidget):
                     self._casa_pedido_thread(
                         pedido_olhos)
                     return True
+                if pedido_casa["tipo"] == \
+                        "tailscale_casa":
+                    self.enviar_resposta_sistema(
+                        "Instalando o tailscale na "
+                        "casa, Senhor"
+                        if pedido_casa.get("acao")
+                        == "instalar" else
+                        "Abrindo o link do tailscale "
+                        "no navegador, Senhor…"
+                        if pedido_casa.get("acao")
+                        == "abrir_link" else
+                        "Mandando o link do tailscale "
+                        "pro seu Telegram, Senhor…"
+                        if pedido_casa.get("acao")
+                        == "enviar_link_telegram" else
+                        "Conferindo o tailscale na "
+                        "casa, Senhor…", falar=False)
+                    self._tailscale_thread(pedido_casa)
+                    return True
                 self._executar_acao_seguro({
                     "tipo": pedido_casa["tipo"],
                     "pedido": pedido_casa})
@@ -14585,6 +15036,11 @@ class EntalhoAssistente(QWidget):
             for linha in _fo.linhas_limites():
                 if "descansando" in linha:
                     linhas.append("- " + linha)
+        except Exception:
+            pass
+        try:
+            import inventario_cerebros as _inv
+            linhas.append(_inv.texto(diag))
         except Exception:
             pass
         linhas.append(
@@ -15157,6 +15613,19 @@ class EntalhoAssistente(QWidget):
         texto = str(texto or "").strip()
         if not texto:
             return
+        try:
+            import prova_real as _pr_scrub
+            texto = _pr_scrub.limpar_saida(texto)
+        except Exception:
+            pass
+        # v7.16.6: nunca repetir resposta identica
+        # seguida no Telegram (ack/progresso duplicado).
+        if texto in (turno.get("respostas") or []):
+            return
+        _ult = getattr(self, "_ultimo_telegram", None)
+        if _ult and _ult[0] == turno.get("chat_id") \
+                and _ult[1] == texto:
+            return
         turno["respostas"].append(texto)
         timer = turno.get("timer")
         if timer is None:
@@ -15172,7 +15641,13 @@ class EntalhoAssistente(QWidget):
         turno["respostas"] = []
         if not respostas:
             return
-        texto = "\n\n".join(respostas)
+        _vistas = []
+        for _r in respostas:
+            if _r not in _vistas:
+                _vistas.append(_r)
+        texto = "\n\n".join(_vistas)
+        self._ultimo_telegram = (
+            turno.get("chat_id"), texto)
         servico = getattr(self, "servico_telegram", None)
         if servico is None:
             return
@@ -15202,6 +15677,21 @@ class EntalhoAssistente(QWidget):
             self.enviar_resposta_sistema(texto, falar=False)
         except Exception:
             pass
+        finally:
+            self._turno_atual = anterior
+
+    def _ao_autodiagnostico_pronto(self, texto):
+        # v7.15.6: entrega na thread da tela, com o
+        # turno de quem pediu (Telegram volta pro
+        # celular, Muse sem Senhor).
+        turno = getattr(
+            self, "_turno_autodiagnostico", None)
+        self._turno_autodiagnostico = None
+        anterior = getattr(self, "_turno_atual", None)
+        self._turno_atual = turno
+        try:
+            self.enviar_resposta_sistema(
+                texto, falar=False)
         finally:
             self._turno_atual = anterior
 
@@ -15726,7 +16216,16 @@ class EntalhoAssistente(QWidget):
                 pass
             _classe_muse = _cm.classificar(
                 _conteudo_muse)
-            if _classe_muse == "orientacao":
+            if _classe_muse == "autodiagnostico":
+                # v7.15.4: registra a regra E executa
+                # (nunca so "registrei a orientacao").
+                try:
+                    _cm.registrar_orientacao_local(
+                        _conteudo_muse)
+                except Exception:
+                    pass
+                texto = "se autodiagnostica e resolve"
+            elif _classe_muse == "orientacao":
                 # v7.10.6: registra e confirma, NADA
                 # executa. Rota curta conhecida vira
                 # rota aprendida (confirmada nunca
@@ -15775,8 +16274,11 @@ class EntalhoAssistente(QWidget):
                 self.enviar_resposta_sistema(
                     _frase_muse, falar=False)
                 return
-            _simples_muse = _cm.resposta_simples(
-                _conteudo_muse, versao=_versao_muse)
+            _simples_muse = None if \
+                _classe_muse == "autodiagnostico" \
+                else _cm.resposta_simples(
+                    _conteudo_muse,
+                    versao=_versao_muse)
             if _simples_muse:
                 self._limpar_entradas_chat()
                 self._balao_bot_privado(
@@ -15797,7 +16299,8 @@ class EntalhoAssistente(QWidget):
             # (inventario/aprende a casa/conta
             # erros): segue o fluxo local de sempre,
             # resposta ULTRON: sem Senhor.
-            texto = _conteudo_muse
+            if _classe_muse != "autodiagnostico":
+                texto = _conteudo_muse
         elif origem != "telegram":
             self._conversa_muse_local = False
         # v7.11.3: local prioritario ANTES de tudo
@@ -15890,13 +16393,36 @@ class EntalhoAssistente(QWidget):
             self.atualizar_contadores_menu()
             return
 
+        # Desinstalar pelado (v7.15.11): autodestruicao
+        # ANTES da voz por nome — "desinstalar" sem alvo
+        # nunca vira "Qual voz, Senhor?". Pendencia de
+        # autodestruicao tambem vence o sim/nao da voz.
+        try:
+            import desinstalar as _desinst_cedo
+            if _desinst_cedo.reconhecer(texto):
+                self.acao_pendente = \
+                    _desinst_cedo.nova_pendencia()
+                self.enviar_resposta_sistema(
+                    _desinst_cedo.PERGUNTA, falar=False)
+                self._atualizar_cartoes_inicio()
+                self.atualizar_contadores_menu()
+                return
+        except Exception:
+            pass
+        _pend_self = getattr(
+            self, "acao_pendente", None)
+        _self_pendente = bool(
+            _pend_self and _pend_self.get(
+                "tipo") == "desinstalar_ultron")
+
         # Voz por nome (v7.7.5): "baixa/testa/usa/
         # desinstala a voz X" local, sem cerebro;
         # sim/nao confirma o baixar/desinstalar
         # pendente. Aprovado barrado antes no bot
         # privado; estranho em silencio.
         try:
-            if self._confirmar_voz_pendente(texto):
+            if not _self_pendente and \
+                    self._confirmar_voz_pendente(texto):
                 return
             import voz_piper as _voz_nome
             comando_nomeado = _voz_nome.\
@@ -15929,7 +16455,9 @@ class EntalhoAssistente(QWidget):
                 return
             if comando_mapa.get("acao") == "camada":
                 mensagem = cartao.selecionar_camada(
-                    comando_mapa.get("camada"))
+                    comando_mapa.get("camada"),
+                    goes_camada=comando_mapa.get(
+                        "goes_camada"))
             else:
                 mensagem = cartao.mudar_zoom(
                     comando_mapa.get("passo") or 0)
@@ -16218,6 +16746,45 @@ class EntalhoAssistente(QWidget):
                     "assistente da casa' de novo.",
                     falar=False)
                 return
+        _pend_desinst = getattr(
+            self, "acao_pendente", None)
+        if _pend_desinst and _pend_desinst.get(
+                "tipo") == "desinstalar_ultron":
+            # v7.15.11: so o "sim" explicito destroi;
+            # "nao" -> obrigado; outro comando cancela
+            # e segue normal; 2 min expira.
+            try:
+                import desinstalar as _desinst_pend
+                _resp_desinst = _desinst_pend.\
+                    responder_pendencia(
+                        texto, _pend_desinst)
+            except Exception:
+                _resp_desinst = "cancelado"
+            if _resp_desinst == "sim":
+                self.acao_pendente = None
+                self._executar_acao_confirmada(
+                    _pend_desinst)
+                return
+            if _resp_desinst == "nao":
+                self.acao_pendente = None
+                try:
+                    import desinstalar as _desinst_nao
+                    _obrigado = _desinst_nao.OBRIGADO
+                except Exception:
+                    _obrigado = "Obrigado, Senhor."
+                self.enviar_resposta_sistema(_obrigado)
+                return
+            if _resp_desinst == "expirado":
+                self.acao_pendente = None
+                self.enviar_resposta_sistema(
+                    "A pergunta expirou, Senhor — "
+                    "não apaguei nada e sigo aqui. "
+                    "Se um dia quiser, diz "
+                    "'desinstalar' de novo.",
+                    falar=False)
+                return
+            # cancelado: limpa e a mensagem segue
+            self.acao_pendente = None
         if getattr(self, "acao_pendente", None):
             acao = self.acao_pendente
             try:
@@ -18833,6 +19400,20 @@ class EntalhoAssistente(QWidget):
                 self.enviar_resposta_sistema(
                     evento["texto"], falar=False)
             return
+        if tipo == "tailscale_auth":
+            # Link SO na tela do PC, thread da tela.
+            try:
+                import casa_tailscale as _ts_auth
+                _ts_auth._dialogo_auth_qt(
+                    evento.get("url") or "")
+            except Exception:
+                self.enviar_resposta_sistema(
+                    "Não consegui abrir a janelinha "
+                    "do tailscale aqui no PC, Senhor "
+                    "— o link tá no Log do app na "
+                    "casa. Não mando link pelo "
+                    "Telegram.", falar=False)
+            return
         if tipo == "discreto_alternar":
             self._aplicar_discreto(
                 not getattr(self, "_modo_discreto", False))
@@ -19155,6 +19736,67 @@ class EntalhoAssistente(QWidget):
                 pass
 
         threading.Thread(target=_rodar, daemon=True).start()
+
+    def _tailscale_thread(self, pedido):
+        """v7.16.5: ack ja dado; progresso, falha e
+        conclusao voltam pro turno de origem, nunca
+        silencio. Link de autorizacao abre SO na
+        tela do PC (sinal -> thread da tela)."""
+        turno_ts = getattr(self, "_turno_atual", None)
+        def _emitir(texto):
+            try:
+                self.worker.acao_v718.emit({
+                    "tipo": "texto", "texto": texto,
+                    "turno": turno_ts})
+            except Exception:
+                pass
+        def _dialogo_local(url):
+            try:
+                self.worker.acao_v718.emit({
+                    "tipo": "tailscale_auth",
+                    "url": url, "turno": turno_ts})
+                return True
+            except Exception:
+                return False
+        def _rodar_ts():
+            try:
+                import casa_ha as _casa_ts
+                _servico_tg = getattr(
+                    self, "servico_telegram", None)
+                pedido2 = dict(
+                    pedido or {},
+                    dialogo_auth=_dialogo_local,
+                    progresso=_emitir,
+                    enviar_link_telegram=(
+                        _servico_tg.enviar_link_dono
+                        if _servico_tg is not None
+                        and hasattr(
+                            _servico_tg,
+                            "enviar_link_dono")
+                        else None),
+                    apagar_link_telegram=(
+                        _servico_tg.apagar_link_dono
+                        if _servico_tg is not None
+                        and hasattr(
+                            _servico_tg,
+                            "apagar_link_dono")
+                        else None),
+                               origem=("telegram" if
+                                       turno_ts else "pc"))
+                texto = _casa_ts.executar_pedido(pedido2)
+                if not str(texto or "").strip():
+                    texto = ("Falei com a casa, Senhor, "
+                             "mas ela não confirmou o "
+                             "tailscale — não vou "
+                             "fingir que instalou.")
+            except Exception as exc:
+                texto = ("Tropecei instalando o "
+                         "tailscale na casa, Senhor "
+                         "(%s) — nada confirmado."
+                         % str(exc)[:80])
+            _emitir(texto)
+        threading.Thread(target=_rodar_ts, daemon=True,
+                         name="ultron-tailscale").start()
 
     def _casa_pedido_thread(self, pedido):
         """Casa viva em thread: so pelo assistente
@@ -19632,6 +20274,109 @@ class EntalhoAssistente(QWidget):
 
     def _executar_acao(self, acao):
         tipo = acao.get("tipo")
+        if tipo == "modo_recursos":
+            # v7.16.1: turbo/leve com teto duro
+            # 80% RAM/CPU; Diario + pilula mostram.
+            import modo_recursos as _mr
+            sub = acao.get("acao")
+            if sub == "turbo":
+                estado = _mr.definir_modo("turbo")
+                _mr.aplicar_contexto(
+                    _mr.avaliar(estado))
+                texto = (
+                    "Modo turbo aprendizado ligado, "
+                    "Senhor. Uso mais memória e "
+                    "processador pra me melhorar, "
+                    "nunca passando de 80% de RAM "
+                    "nem 80% de CPU; se o senhor "
+                    "mexer no PC, recuo na hora. "
+                    "Precisou do PC, manda 'dorme' "
+                    "que eu pauso tudo.")
+            elif sub == "leve":
+                estado = _mr.definir_modo("leve")
+                _mr.aplicar_contexto(
+                    _mr.avaliar(estado))
+                texto = ("Voltei ao leve, Senhor — "
+                         "rapidinho e sem pesar, "
+                         "como sempre.")
+            elif sub in ("auto_ligar",
+                         "auto_desligar"):
+                ligar = sub == "auto_ligar"
+                _mr.definir_modo(
+                    _mr.carregar_estado()["modo"],
+                    automatico=ligar)
+                texto = (
+                    "Turbo automático %s, Senhor: "
+                    "entro no turbo sozinho com o "
+                    "PC ocioso ou de madrugada, "
+                    "sempre no teto de 80%%."
+                    % ("ligado" if ligar
+                       else "desligado"))
+            else:
+                texto = _mr.texto_estado()
+            self._registrar_diario_tema(
+                "modo_recursos",
+                "Modo de recurso: %s" % sub,
+                motivo="pedido do Senhor, teto "
+                       "80% RAM/CPU")
+            self.enviar_resposta_sistema(
+                texto, falar=False)
+            self._atualizar_pilula()
+            return
+        if tipo == "autoavaliacao":
+            # v7.16.5: ack UMA vez (comandos ja deu;
+            # reteste 22:32 duplicou e a nota nunca
+            # chegou: thread chamava a tela direto,
+            # sem turno). Conclusao por sinal na
+            # thread da tela, turno de origem junto:
+            # Telegram recebe a nota no chat certo.
+            _turno_aa = getattr(
+                self, "_turno_atual", None)
+            def _rodar_autoavaliacao():
+                try:
+                    import autoavaliacao as _aa
+                    resultado = _aa.avaliar(
+                        registrar=lambda a, t,
+                        motivo="":
+                        self._registrar_diario_tema(
+                            a, t, motivo=motivo))
+                    _texto_aa = _aa.texto_relato(
+                        resultado)
+                except Exception:
+                    _texto_aa = (
+                        "Tropecei na autoavaliação, "
+                        "Senhor — não vou inventar "
+                        "nota. Tenta de novo daqui a "
+                        "pouco.")
+                try:
+                    self.worker.acao_v718.emit({
+                        "tipo": "texto",
+                        "texto": _texto_aa,
+                        "turno": _turno_aa})
+                except Exception:
+                    pass
+            threading.Thread(
+                target=_rodar_autoavaliacao,
+                daemon=True,
+                name="ultron-autoavaliacao").start()
+            return
+        if tipo == "senha_gerada_revelar":
+            # v7.16.2 (ordem 22:08): senha gerada
+            # revela SO na tela do PC, com
+            # confirmacao; turno Telegram recusa
+            # sem mostrar nada.
+            import senha_gerada as _sg
+            _origem_sg = "telegram" if getattr(
+                self, "_turno_atual", None) \
+                is not None else "pc"
+            _ok_sg, _txt_sg = _sg.revelar_local(
+                acao.get("servico") or "conta",
+                origem=_origem_sg,
+                confirmado=bool(
+                    acao.get("confirmado")))
+            self.enviar_resposta_sistema(
+                _txt_sg, falar=False)
+            return
         if tipo == "tablet_samsung_teste":
             self._testar_tablet_samsung_thread()
             return
@@ -20585,6 +21330,18 @@ class EntalhoAssistente(QWidget):
         # comando caia no vazio (silencio 18:42),
         # enquanto "painel_casa", que estava nela,
         # respondeu. Tipo novo entra no conjunto.
+        if tipo == "conecta_tudo":
+            self._tailscale_thread(
+                acao.get("pedido") or
+                {"tipo": "conecta_tudo",
+                 "acao": "conecta_tudo"})
+            return
+        if tipo == "tailscale_casa":
+            self._tailscale_thread(
+                acao.get("pedido") or
+                {"tipo": "tailscale_casa",
+                 "acao": "instalar"})
+            return
         import casa_ha as _cha_tipos_thread
         if tipo in _cha_tipos_thread.\
                 TIPOS_PEDIDO_CASA_THREAD:
@@ -20838,6 +21595,177 @@ class EntalhoAssistente(QWidget):
                 except Exception:
                     pass
             threading.Thread(target=_rodar_tv,
+                             daemon=True).start()
+        elif tipo == "defesa_roteador":
+            self._fila_autoconserto_turnos.append(
+                getattr(self, "_turno_atual", None))
+            def _rodar_defesa_roteador(acao=acao):
+                try:
+                    import defesa_roteador as _dr
+                    _abridor = getattr(
+                        self, "_abridor_navegador", None)
+                    _res = _dr.executar(
+                        (acao or {}).get("pedido") or {},
+                        abridor=_abridor)
+                    texto = _res["texto"]
+                except Exception:
+                    texto = ("Tropecei no teste do "
+                             "roteador, Senhor — não "
+                             "forcei nada.")
+                try:
+                    self.worker.autoconserto_pronto.emit(
+                        texto)
+                except Exception:
+                    pass
+            threading.Thread(
+                target=_rodar_defesa_roteador,
+                daemon=True).start()
+        elif tipo == "autonomia_resolver":
+            # Sem rodinha (v7.18.7): planeja, executa pelo
+            # roteador real, verifica e corrige sozinho.
+            self._fila_autoconserto_turnos.append(
+                getattr(self, "_turno_atual", None))
+            def _rodar_autonomia(acao=acao):
+                try:
+                    import autonomia as _aut
+                    import comandos as _cmd
+                    objetivo = (acao or {}).get(
+                        "objetivo", "")
+                    def _executar(texto):
+                        tratado, resposta, sub = \
+                            _cmd.processar_comando(texto)
+                        if not tratado:
+                            return {"ok": False,
+                                    "texto": resposta or ""}
+                        if sub and sub.get("tipo") in (
+                                "autocuidado",
+                                "se_consertar"):
+                            import autocuidado as _ac
+                            if sub["tipo"] == \
+                                    "se_consertar":
+                                return _ac.se_consertar()
+                            return {"ok": True, "texto":
+                                    _ac.executar_ciclo(
+                                        forcar=True)["texto"]}
+                        return {"ok": True,
+                                "texto": resposta or ""}
+                    alternativas = []
+                    if "consert" in objetivo or \
+                            "arruma" in objetivo:
+                        alternativas.append("se conserta")
+                    if "cuida" in objetivo or \
+                            "limpa" in objetivo:
+                        alternativas.append("se cuida")
+                    resultado = _aut.resolver(
+                        objetivo, _executar,
+                        alternativas=alternativas)
+                    texto = resultado["texto"]
+                    try:
+                        import modo_vivo as _mv_aut
+                        _servico = _mv_aut.obter_modo_vivo(
+                            janela=self)
+                        _res = resultado.get("resultado")
+                        _servico.motor.registrar(
+                            "autonomia_liberada",
+                            "Autonomia liberada: %s"
+                            % objetivo[:120],
+                            motivo="freio so sistema/"
+                                   "segredos (ordem do "
+                                   "Senhor)",
+                            resultado=("resolveu" if
+                                       resultado.get("ok")
+                                       else "caiu tentando"),
+                            origem="autonomia",
+                            desfazer=(_res.get("desfazer")
+                                      if isinstance(
+                                          _res, dict)
+                                      else None))
+                    except Exception:
+                        pass
+                    if not resultado["ok"] and \
+                            not resultado.get("freio"):
+                        try:
+                            import erros_muse
+                            erros_muse.enfileirar(
+                                "autonomia: caiu tentando",
+                                objetivo[:140])
+                        except Exception:
+                            pass
+                except Exception:
+                    texto = ("Caí tentando, Senhor — "
+                             "guardei a lição e não "
+                             "forcei nada perigoso.")
+                try:
+                    self.worker.autoconserto_pronto.emit(texto)
+                except Exception:
+                    pass
+            threading.Thread(target=_rodar_autonomia,
+                             daemon=True).start()
+        elif tipo == "autonomia_desfazer":
+            self._fila_autoconserto_turnos.append(
+                getattr(self, "_turno_atual", None))
+            def _rodar_desfazer_aut():
+                try:
+                    import autonomia as _aut2
+                    import comandos as _cmd2
+                    def _desfazer(descritor):
+                        texto_cmd = ""
+                        if isinstance(descritor, dict):
+                            texto_cmd = str(
+                                descritor.get("texto")
+                                or descritor.get("comando")
+                                or "")
+                        if not texto_cmd:
+                            return {"ok": False,
+                                    "texto": "sem comando"}
+                        if _aut2.freio(texto_cmd):
+                            return {"ok": False,
+                                    "texto": "freio"}
+                        tratado, resposta, _sub = \
+                            _cmd2.processar_comando(
+                                texto_cmd)
+                        return {"ok": bool(tratado),
+                                "texto": resposta or ""}
+                    texto = _aut2.desfazer_ultima(
+                        _desfazer)["texto"]
+                except Exception:
+                    texto = ("Tropecei desfazendo, "
+                             "Senhor — registrado.")
+                try:
+                    self.worker.autoconserto_pronto.emit(
+                        texto)
+                except Exception:
+                    pass
+            threading.Thread(
+                target=_rodar_desfazer_aut,
+                daemon=True).start()
+        elif tipo in ("autocuidado", "se_consertar"):
+            # Autocuidado (v7.18.5) em thread: diagnostico,
+            # limpeza, backup e saude nao travam a tela.
+            self._fila_autoconserto_turnos.append(
+                getattr(self, "_turno_atual", None))
+            def _rodar_autocuidado(tipo=tipo):
+                try:
+                    import modo_vivo as _mv
+                    servico = _mv.obter_modo_vivo(janela=self)
+                    if tipo == "se_consertar":
+                        import autocuidado as _ac
+                        texto = _ac.se_consertar(
+                            pasta_dados=servico.motor
+                            .pasta_dados)["texto"]
+                    else:
+                        texto = servico.autocuidar_agora(
+                            origem="manual").get("texto", "")
+                except Exception:
+                    texto = ("Tropecei me cuidando, Senhor "
+                             "— não forcei nada e arquivo "
+                             "seu ficou intacto. Tenta de "
+                             "novo daqui a pouco.")
+                try:
+                    self.worker.autoconserto_pronto.emit(texto)
+                except Exception:
+                    pass
+            threading.Thread(target=_rodar_autocuidado,
                              daemon=True).start()
         elif tipo == "aprender_sabedoria":
             # Sede manual (v6.9.9): pesquisa + cerebro em
@@ -21645,6 +22573,13 @@ class EntalhoAssistente(QWidget):
             self._instalar_pacotes_thread(
                 acao.get("pacotes") or [],
                 confirmado=True, origem="confirmacao")
+        elif tipo == "desinstalar_ultron":
+            # v7.15.11: sim explicito — despedida,
+            # para servicos, deletor destacado apaga
+            # o sistema dele e o processo sai (75,
+            # vigia nao revive).
+            QTimer.singleShot(
+                700, self._autodestruir)
         elif tipo == "desligar_ultron":
             # v7.10.8: sim confirmado — desliga so o
             # Ultron (nunca o PC; esse e o tipo
@@ -21956,19 +22891,41 @@ class EntalhoAssistente(QWidget):
                 prompts["nvidia"] = (
                     "Pedido de código do Senhor. "
                     "Responda em português, direto e "
-                    "curto, chamando ele de Senhor.\n\n"
+                    "curto, chamando ele de Senhor; "
+                    "código limpo, graça só fora dele "
+                    "e sem xingar.\n\n"
                     + pedido_limpo)
             else:
                 ordem = [item for item in ordem
                          if item[0] != "nvidia"]
                 prompts.pop("nvidia", None)
-        texto, usado, falhas = chamar_com_failover_detalhado(
-            prompt_com_memoria, ordem, chamadores,
-            ao_tentar=_tentou, prompts=prompts,
-            falhas_previas=falhas_previas,
-            tarefa=decisao.get("tarefa"),
-            pergunta=pergunta,
-            conversa_recente=pergunta)
+        # v7.17.8: cerebros em paralelo quando ajuda
+        # (divisao/corrida/revisao/votacao); simples
+        # e sensivel nem tentam — escada de sempre.
+        _par = None
+        try:
+            _par = chamar_cerebros_paralelos(
+                prompt_com_memoria, ordem, chamadores,
+                decisao=decisao, pergunta=pergunta,
+                prompts=prompts, ao_tentar=_tentou)
+        except Exception:
+            _par = None
+        if _par and _par[0]:
+            texto, usado, falhas, _plano = _par
+            falhas = list(falhas_previas or []) + \
+                list(falhas or [])
+            registro["paralelo"] = _plano
+            self._paralelo_ultimo = _plano
+        else:
+            self._paralelo_ultimo = None
+            texto, usado, falhas = \
+                chamar_com_failover_detalhado(
+                    prompt_com_memoria, ordem, chamadores,
+                    ao_tentar=_tentou, prompts=prompts,
+                    falhas_previas=falhas_previas,
+                    tarefa=decisao.get("tarefa"),
+                    pergunta=pergunta,
+                    conversa_recente=pergunta)
         registro["falhas"] = falhas
         # v7.2.7 (print do Carlos): chave recusada/limite/
         # caiu troca sozinho (failover acima) e avisa
@@ -22476,7 +23433,7 @@ class EntalhoAssistente(QWidget):
                 and self.manchete_clicavel():
             self._agendar_expandir_manchete()
         else:
-            self.expandir()
+            self.expandir(pela_pilula=True)
 
     def _icone_unico_desktop(self):
         """Um icone Ultron so na area de trabalho.
@@ -22511,7 +23468,7 @@ class EntalhoAssistente(QWidget):
         except Exception:
             pass
 
-    def expandir(self):
+    def expandir(self, pela_pilula=False):
         if getattr(self, "_dormindo", False):
             # Clicar na pilula dormindo = acordar tudo
             # junto (olhos religam na hora).
@@ -22555,7 +23512,19 @@ class EntalhoAssistente(QWidget):
             pendente = getattr(
                 self, "_tela_pendente_ao_expandir", None)
             self._tela_pendente_ao_expandir = None
-            if pendente:
+            if pela_pilula:
+                # Ordem do Senhor 18/12: abrir pela
+                # pilula cai primeiro no Inicio, nao
+                # na Conversa/ultima aba (aviso
+                # assincrono pendente nao rouba).
+                try:
+                    import pilula_estado as _pe
+                    destino = _pe.aba_ao_expandir_pilula(
+                        self.stack.count())
+                except Exception:
+                    destino = 1
+                self.trocar_tela(destino, "Início")
+            elif pendente:
                 self.trocar_tela(pendente[0],
                                  pendente[1])
             else:

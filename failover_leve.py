@@ -1,4 +1,5 @@
-# failover_leve.py — Ultron v7.9.2 (base v7.9.1)
+# failover_leve.py — Ultron v7.17.5 (base v7.17.4)
+# v7.17.5: selo quem+porque curto.
 # Failover leve surrupiado com credito do
 # FreeLLMAPI (tashfeenahmed/freellmapi, licenca
 # MIT): a IDEIA de pular pro proximo provedor
@@ -120,6 +121,8 @@ def carregar_estado(pasta=None, agora=None):
                 dados["provedores"] = bruto["provedores"]
             if isinstance(bruto.get("ultimo_selo"), dict):
                 dados["ultimo_selo"] = bruto["ultimo_selo"]
+            if isinstance(bruto.get("avisos_dia"), dict):
+                dados["avisos_dia"] = bruto["avisos_dia"]
     except Exception:
         pass
     # Contagem do dia zera na virada (rotulada local).
@@ -508,6 +511,24 @@ def texto_quem_respondeu(usado=None, pasta=None):
 
 
 # --------------------------------------------- selo/troca --
+def pode_avisar(chave, pasta=None, agora=None):
+    """v7.16.1 (Prova Real): aviso de chave/falha
+    no maximo UMA vez por dia por provedor+motivo,
+    persistido. Na primeira vez devolve True e ja
+    marca; depois False — sem martelar o Senhor
+    a cada resposta. Nunca bloqueia a resposta."""
+    dados = carregar_estado(pasta, agora)
+    avisos = dados.setdefault("avisos_dia", {})
+    if not isinstance(avisos, dict):
+        avisos = dados["avisos_dia"] = {}
+    dia = _dia(agora or time.time())
+    if avisos.get(chave) == dia:
+        return False
+    avisos[chave] = dia
+    _salvar_estado(dados, pasta)
+    return True
+
+
 def _trocas(falhas, usado=None):
     return [f for f in (falhas or [])
             if isinstance(f, dict)
@@ -517,11 +538,15 @@ def _trocas(falhas, usado=None):
 
 
 def selo_failover(usado, falhas=None, modelo=""):
-    """Selo visivel: quem respondeu e, se houve
-    troca, quem falhou e por que (curto)."""
+    """Selo visivel CURTO de uma linha: QUEM
+    respondeu e POR QUE (v7.17.5, ordem do
+    Senhor). Sem troca, so quem; com troca, o
+    primeiro que falhou + motivo curto —
+    'usei o Gemini · Groq chave recusada'. O
+    aviso detalhado continua uma vez por dia;
+    o selo e rotulo da tela, nao nag na conversa."""
     if not usado:
         return "⬢ nenhum cérebro respondeu"
-    trocas = _trocas(falhas, usado)
     icone = "⬢" if usado in ("ollama", "local") else "☁"
     if usado == "local":
         base = "resolvi aqui no PC"
@@ -531,37 +556,60 @@ def selo_failover(usado, falhas=None, modelo=""):
             base += " (%s)" % modelo
     else:
         base = "usei o %s" % nome(usado)
-    if not trocas:
-        return "%s %s" % (icone, base)
-    primeira = trocas[0]
-    return ("%s %s %s, respondeu %s"
-            % (icone, nome(primeira.get("provedor")),
-               motivo_curto(primeira.get("motivo")),
-               nome(usado)))
+    trocas = _trocas(falhas, usado)
+    if trocas:
+        # Por que mais importante primeiro: chave
+        # recusada/limite explicam mais que lento.
+        _prio = {"chave_invalida": 0, "limite": 1,
+                 "modelo_invalido": 2, "sem_chave": 3}
+        primeira = min(trocas, key=lambda f: _prio.get(
+            f.get("motivo"), 9))
+        base += " · %s %s" % (
+            nome(primeira.get("provedor")),
+            motivo_curto(primeira.get("motivo")))
+    return ("%s %s" % (icone, base))[:90]
 
 
-def aviso_troca(usado, falhas=None):
+def aviso_troca(usado, falhas=None, pasta=None,
+                agora=None):
+    """Aviso detalhado de troca: so na primeira
+    vez do dia por provedor+motivo (v7.16.1).
+    Depois, silencio — o selo curto basta."""
     trocas = _trocas(falhas, usado)
     if not usado or not trocas:
         return ""
+    novas = [f for f in trocas if pode_avisar(
+        "%s:%s" % (f.get("provedor"),
+                   f.get("motivo")), pasta, agora)]
+    if not novas:
+        return ""
     partes = ["%s %s" % (nome(f.get("provedor")),
                          motivo_curto(f.get("motivo")))
-              for f in trocas[:3]]
-    return ("%s, respondeu %s, Senhor."
+              for f in novas[:3]]
+    return ("%s, respondeu %s, Senhor. Não repito "
+            "esse aviso hoje."
             % ("; ".join(partes), nome(usado)))
 
 
-def confessar_todos_mortos(falhas=None):
-    """Todos mortos: curto, em portugues simples,
-    nomeando o que falhou. Sem fingir resposta."""
+def confessar_todos_mortos(falhas=None, pasta=None,
+                           agora=None):
+    """Todos mortos: detalhe so uma vez por dia
+    (v7.16.1); depois confissao curta sem repetir
+    provedor/chave. Sem fingir resposta."""
     tentadas = [f for f in (falhas or [])
                 if isinstance(f, dict)
                 and f.get("provedor")]
     reais = [f for f in tentadas if not f.get("previa")]
     usar = reais or tentadas
     if not usar:
-        return ("Sem cérebro agora, Senhor. "
-                "Não executei nada disso; comando local conhecido eu faço.")
+        return ("Não consegui pensar agora, Senhor. "
+                "Comando local conhecido eu faço.")
+    if not any(pode_avisar(
+            "mortos:%s:%s" % (f.get("provedor"),
+                              f.get("motivo")),
+            pasta, agora) for f in usar):
+        return ("Não consegui pensar agora, Senhor. "
+                "Comando local conhecido eu faço.")
     partes = []
     for falha in usar[:4]:
         parte = "%s %s" % (
