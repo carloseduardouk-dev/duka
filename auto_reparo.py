@@ -125,13 +125,14 @@ IDEIAS = [
     },
 ]
 
-REGRA = ("Auto-reparo no Ultron: diagnosticar sem "
-         "mudar nada, propor curto, corrigir so com "
-         "o 'sim' do Senhor, uma coisa por vez, "
-         "conferir e desfazer se piorar. Nunca sudo "
-         "sozinho, nunca instalar/trocar driver, "
-         "nunca reiniciar sozinho, nunca baixar ou "
-         "executar codigo de terceiro.")
+REGRA = ("Auto-reparo no Ultron (regra do Senhor "
+         "17/12 + autocuidado v7.18.5): diagnosticar e "
+         "corrigir o SEGURO sozinho, sem pedir sim, uma "
+         "coisa por vez, conferindo depois. Sem conserto "
+         "seguro, manda pra Muse e confessa resumo. "
+         "Sim continua pra gastar, apagar de vez, mandar "
+         "mensagem pra outra pessoa e mexer no sistema. "
+         "Nunca baixar/executar codigo de terceiro.")
 
 
 def _normalizar(texto):
@@ -177,6 +178,6 @@ def texto_curto():
 def linha_log_reinicio():
     return ("Auto-reparo: %d ideias surrupiadas com "
             "credito registradas (auto_reparo.py); "
-            "correcao so com confirmacao do Senhor, "
-            "sem codigo externo executado."
+            "correcao segura sem sim; resto vai pra "
+            "Muse, sem codigo externo executado."
             % len(IDEIAS))

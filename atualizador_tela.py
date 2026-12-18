@@ -359,10 +359,10 @@ class AreaAtualizarUltron(QWidget):
         self._atualizando = False
         self._avisar_habitos()
         self._atualizar_area_atualizar(
-            "Atualizei, Senhor. Estou reiniciando.")
+            "Atualizei, Senhor. Vou reiniciar.")
         if not self._reiniciar():
             self._atualizar_area_atualizar(
-                "Atualizei pra %s, mas o reinício não foi. "
+                "Atualizei para a %s, mas o reinício não foi. "
                 "Fecha e abre o Ultron de novo: na abertura ele "
                 "reconhece a versão, marca o hábito e avisa na "
                 "Conversa."

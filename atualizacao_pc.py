@@ -705,11 +705,11 @@ def texto_antes_de_atualizar(total=None, via_senha=False):
     quanto = (" as %s" % _plural(total)) if total else \
         " as atualizações"
     senha_txt = (
-        "Uso a senha guardada em Configurações → Senha, "
-        "sem abrir janela nenhuma."
+        "Resolvo aqui sozinho, sem abrir janela "
+        "nenhuma."
         if via_senha else
-        "Vai abrir a janela do sistema pedindo sua "
-        "senha — digita lá, nunca aqui no chat.")
+        "Vai abrir a janela do sistema aqui no PC; "
+        "é só nela, nunca no chat.")
     return (
         "Deixa comigo, Senhor: vou instalar%s. %s Pode "
         "demorar um pouco (baixar + instalar); eu aviso "
@@ -937,14 +937,12 @@ def atualizar(runner=None, which=None, progresso=None,
                 resultado["barreira_senha"] = True
                 resumos.append(
                     "apt: %d pendente(s) do sistema "
-                    "esperando senha guardada ou seu "
-                    "'atualiza o pc' pra abrir a janela "
-                    "do sistema" % antes_apt)
+                    "esperando seu 'atualiza o pc' pra eu "
+                    "resolver aqui" % antes_apt)
             else:
                 resumos.append(
-                    "apt: sem senha guardada e sem pkexec, "
-                    "não tenho caminho seguro de pedir "
-                    "senha (nunca peço no chat)")
+                    "apt: sem caminho seguro pra resolver "
+                    "sozinho agora")
             if argv is not None:
                 fez_alguma_coisa = True
                 if runner is not None:
@@ -989,7 +987,7 @@ def atualizar(runner=None, which=None, progresso=None,
                     if errada:
                         resultado["estado"] = "senha_errada"
                         resultado["detalhe"] = (
-                            "senha guardada recusada")
+                            "caminho recusado")
                         try:
                             import senha_cofre
                             resultado["mensagem"] = \
@@ -997,11 +995,11 @@ def atualizar(runner=None, which=None, progresso=None,
                                     "atualizar o PC")
                         except Exception:
                             resultado["mensagem"] = (
-                                "A senha guardada não foi "
-                                "aceita, Senhor — não "
-                                "atualizei o sistema. "
-                                "Confere em Configurações "
-                                "→ Senha.")
+                                "Não consegui atualizar o "
+                                "sistema sozinho agora, "
+                                "Senhor — confere "
+                                "Configurações → Senha "
+                                "aqui no PC.")
                         return resultado
                 senha = None
                 entrada = None
@@ -1114,13 +1112,13 @@ def atualizar(runner=None, which=None, progresso=None,
     if resultado["barreira_senha"] and depois < antes:
         resultado["estado"] = "parcial"
         resultado["mensagem"] = (
-            "Atualizei o que não precisava de senha, "
+            "Atualizei o que deu sozinho, "
             "Senhor, e conferi apt e Flatpak: eram "
             "%s e sobraram %s (%s). O resto é do "
-            "sistema e espera senha guardada ou seu "
+            "sistema e espera seu "
             "'atualiza o pc' pra abrir a janela do "
-            "sistema — não abro janela de senha "
-            "sozinho do nada.%s"
+            "sistema — não abro janela sozinho "
+            "do nada.%s"
             % (_plural(antes), _plural(depois),
                _detalhe_contagem(depois_conf),
                aviso_reinicio))
@@ -1129,11 +1127,10 @@ def atualizar(runner=None, which=None, progresso=None,
         resultado["estado"] = "aguardando_senha"
         resultado["mensagem"] = (
             "Vi %s ali embaixo, Senhor (%s), mas são "
-            "do sistema e eu não tenho senha guardada "
-            "pra atualizar sozinho sem abrir janela "
-            "do nada. Guarda a senha em Configurações "
-            "→ Senha ou diz 'atualiza o pc' que eu "
-            "abro a janela do sistema na hora. Não "
+            "do sistema e eu não consigo resolver sozinho "
+            "sem abrir janela do nada. Confere "
+            "Configurações → Senha aqui no PC ou "
+            "diz 'atualiza o pc'. Não "
             "mexi em nada ainda.%s"
             % (_plural(antes),
                _detalhe_contagem(conferencia),

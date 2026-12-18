@@ -363,6 +363,35 @@ NUNCA_SOBRESCREVER = (ARQUIVO_VERSAO, ARQUIVO_MARCADOR,
                       # da casa (config anterior dele).
                       "casa_painel_backup.json",
                       "casa_painel_estado.json",
+                      # v7.15.7: estado da tela do
+                      # servidor (painel x camera
+                      # cheia) + backup do dashboard
+                      # da camera.
+                      "casa_tela_estado.json",
+                      "casa_camera_cheia_backup.json",
+                      # v7.15.9: ultimo tempo da tela
+                      # posto pelo Ultron.
+                      "casa_tela_timeout.json",
+                      # v7.15.12: estado do relogio
+                      # de descanso (tempo anterior
+                      # + hash do wallpanel.js).
+                      "casa_descanso_relogio.json",
+                      # v7.16.1: modo turbo/leve +
+                      # autoavaliacao sao estado local.
+                      "modo_recursos_estado.json",
+                      "autoavaliacao_estado.json",
+                      "lembrancas_prova.json",
+                      # v7.16.4: cache da ultima
+                      # leitura da casa (so id/estado/
+                      # nome) + idioma, idade confessada.
+                      "casa_estados_cache.json",
+                      "casa_idioma_cache.json",
+                      # v7.16.2: estado do Tailscale
+                      # (sem link/segredo) e cofre de
+                      # senha gerada sao locais.
+                      "casa_tailscale_estado.json",
+                      "conta_tailscale.cofre",
+                      "conta_conta.cofre",
                       # v7.11.2: registro da otimizacao
                       # leve (desfazer/quarentena).
                       "otimizacao_leve.json",
@@ -644,8 +673,13 @@ def automatica_correio_ligada(pasta=None):
     # Migracao unica: quem tinha desligado antes liga
     # agora; depois o interruptor dele manda.
     dados = ler_config(pasta)
-    if not dados.get("automatica_correio_736"):
+    if not dados.get("automatica_correio_736") or \
+            not dados.get("automatica_correio_7183"):
+        # v7.18.3: ordem "faz ele mesmo se atualizar" —
+        # migracao unica religa; depois o interruptor
+        # do Senhor volta a mandar.
         dados["automatica_correio_736"] = True
+        dados["automatica_correio_7183"] = True
         dados["automatica_correio"] = True
         salvar_config(dados, pasta)
         return True
@@ -655,6 +689,7 @@ def automatica_correio_ligada(pasta=None):
 def definir_automatica_correio(ligada, pasta=None):
     dados = ler_config(pasta)
     dados["automatica_correio_736"] = True
+    dados["automatica_correio_7183"] = True
     dados["automatica_correio"] = bool(ligada)
     salvar_config(dados, pasta)
     return bool(ligada)
@@ -1927,7 +1962,7 @@ def atualizar_a_pedido(pasta=None, downloads=None,
     aviso_telegram = (
         " e no Telegram" if origem == "telegram"
         else "")
-    mensagem = ("Atualizei pra %s, Senhor. "
+    mensagem = ("Atualizei para a %s, Senhor. "
                 "Reiniciando..." % versao_nova)
     return dict(base, estado="atualizou",
                 mensagem=mensagem, zip=busca["caminho"],

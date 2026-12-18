@@ -1184,6 +1184,16 @@ class CacheEstados(object):
                 self._emitir(aviso_d, True)
         except Exception:
             pass
+        # v7.15.13: fundo do descanso muda com o
+        # tempo. Reusa esta varredura (~3 min),
+        # so escreve se o grupo mudou, sem
+        # anunciar (Diario apenas).
+        try:
+            import casa_painel as _painel_fundo
+            _painel_fundo.atualizar_fundo_descanso(
+                cliente, resultado, pasta=pasta)
+        except Exception:
+            pass
         return True, "%d entidades." % len(resultado)
 
     def atualizar_async(self, cfg=None, pasta=None,
@@ -4404,11 +4414,33 @@ def _escolher_tv(resumidas, alvo="", cfg=None,
 
 
 def texto_ligados(resumidas):
-    ligados = [e for e in resumidas
-               if e["estado"] in _ESTADOS_LIGADO
-               and e["dominio"] not in ("sensor",
-                                        "binary_sensor",
-                                        "scene")]
+    _PT = {"on": "ligado", "off": "desligado",
+           "idle": "parado", "playing": "tocando",
+           "paused": "pausado", "standby": "em espera",
+           "home": "em casa", "unavailable": "sem resposta",
+           "unknown": "desconhecido", "open": "aberto",
+           "closed": "fechado", "locked": "trancado",
+           "unlocked": "destrancado"}
+    ligados, vistos = [], set()
+    for e in resumidas:
+        if e["estado"] not in _ESTADOS_LIGADO or \
+                e["dominio"] in ("sensor",
+                                 "binary_sensor",
+                                 "scene"):
+            continue
+        nome_e = str(e.get("nome") or "").strip()
+        # Entidade cujo nome e endereco/URL nao e
+        # aparelho: fora da lista (nada de
+        # "[endereco interno oculto] — parado").
+        if not nome_e or "://" in nome_e or re.search(
+                r"(?:\d{1,3}\.){3}\d{1,3}", nome_e):
+            continue
+        chave = re.sub(r"\s+", " ",
+                       nome_e.lower())
+        if chave in vistos:
+            continue
+        vistos.add(chave)
+        ligados.append(e)
     if not ligados:
         return ("Nada ligado em casa agora, Senhor — "
                 "conferi %d entidades no Home Assistant "
@@ -4417,11 +4449,18 @@ def texto_ligados(resumidas):
     linhas = ["Tá ligado em casa, Senhor (conferido no "
               "Home Assistant):"]
     for ent in ligados[:12]:
-        detalhe = ent["estado"]
-        if ent["media_title"]:
-            detalhe += ": " + ent["media_title"][:50]
-        elif ent["source"]:
-            detalhe += " (" + ent["source"] + ")"
+        detalhe = _PT.get(str(ent["estado"]).lower(),
+                          ent["estado"])
+        titulo = str(ent.get("media_title") or "")
+        fonte = str(ent.get("source") or "")
+        if titulo and "://" not in titulo and not \
+                re.search(r"(?:\d{1,3}\.){3}\d{1,3}",
+                          titulo):
+            detalhe += ": " + titulo[:50]
+        elif fonte and "://" not in fonte and not \
+                re.search(r"(?:\d{1,3}\.){3}\d{1,3}",
+                          fonte):
+            detalhe += " (" + fonte + ")"
         linhas.append("• %s%s — %s" % (
             ent["nome"],
             (" [%s]" % ent["area"]) if ent["area"] else "",
@@ -4430,7 +4469,6 @@ def texto_ligados(resumidas):
         linhas.append("• … e mais %d ligados."
                       % (len(ligados) - 12))
     return "\n".join(linhas)
-
 
 
 # ---------------- "o que esta conectado?" (v7.5.2) --
@@ -4617,7 +4655,8 @@ TIPOS_PEDIDO_CASA_THREAD = frozenset((
     "casa_capacidade", "painel_casa", "painel_cena",
     "descoberta_propria", "ha_conhece",
     "conectar_samsung", "diagnostico_ha",
-    "olhos_casa", "terminal_casa", "cameras_tv"))
+    "olhos_casa", "terminal_casa", "cameras_tv",
+    "tailscale_casa"))
 
 
 def texto_ack_terminal_casa(acao):
@@ -4963,6 +5002,8 @@ def executar_pedido(pedido, cfg=None, pasta=None,
             _ok_t, texto_t = \
                 _term.mostrar_publica_local(pasta=pasta)
             return texto_t
+        if pedido.get("acao") == "robo_console":
+            return _term.robo_console_servidor()
         if pedido.get("acao") == "robo_terminal":
             return _term.garantir_robo(
                 cliente.host, pasta=pasta,
@@ -4971,6 +5012,48 @@ def executar_pedido(pedido, cfg=None, pasta=None,
                 "da casa, Senhor.")
         return _term.testar(cliente.host, pasta=pasta,
                             cliente=cliente)
+    if tipo == "conecta_tudo":
+        # v7.17.9: PC na tailnet + porta Muse.
+        # Nao precisa token/casa: casa ja conectada.
+        import conecta_tudo as _ct
+        return _ct.executar(
+            pedido, pasta=pasta,
+            progresso=pedido.get("progresso"),
+            enviar_telegram=pedido.get(
+                "enviar_link_telegram"),
+            apagar_telegram=pedido.get(
+                "apagar_link_telegram"))
+    if tipo == "tailscale_casa":
+        import casa_tailscale as _ts
+        if pedido.get("acao") == "negado":
+            return ("Beleza, Senhor. Não instalo "
+                    "o Tailscale agora.")
+        if cliente.erro_url:
+            return cliente.erro_url
+        if not cliente.token:
+            return ("Sem token do assistente da "
+                    "casa, Senhor — não consigo "
+                    "instalar o Tailscale. Cola o "
+                    "token aqui na Conversa do PC "
+                    "(guardo mascarado).")
+        if not _host_local(cliente.host):
+            return ("O endereço guardado não é da "
+                    "rede de casa, Senhor — não "
+                    "instalo nada por fora. Confere "
+                    "na aba Casa.")
+        _ok_ts, texto_ts = _ts.instalar(
+            cliente, pedido, pasta=pasta,
+            transporte_ws=pedido.get(
+                "transporte_ws"),
+            dormir=dormir,
+            dialogo=pedido.get("dialogo_auth"),
+            progresso=pedido.get("progresso"),
+            origem=pedido.get("origem") or "pc",
+            enviar_telegram=pedido.get(
+                "enviar_link_telegram"),
+            apagar_telegram=pedido.get(
+                "apagar_link_telegram"))
+        return texto_ts
     if tipo == "painel_casa":
         import casa_painel as _painel
         if pedido.get("acao") == "negado":
@@ -4980,13 +5063,54 @@ def executar_pedido(pedido, cfg=None, pasta=None,
             return ("Consigo sim, Senhor: pela API do "
                     "assistente da casa eu crio e edito "
                     "o painel sem ninguém tocar na "
-                    "tela — o toque é só pra usar "
-                    "depois no tablet/TV. Diz 'cria o "
-                    "painel da casa' que eu monto com "
-                    "os cômodos e aparelhos reais e as "
-                    "cenas Dia, Noite e Cinema, sem "
-                    "inventar dispositivo e sem apagar "
-                    "painel seu.")
+                    "tela. Diz 'o que tem no painel?', "
+                    "'coloca a TV do quarto no painel', "
+                    "'tira o tablet do painel' ou "
+                    "'desfaz a última mudança do "
+                    "painel'. Câmera em tela cheia no "
+                    "monitor do servidor: 'coloca a "
+                    "câmera da casa na tela'; pra "
+                    "voltar, 'voltar casa'. Tempo da "
+                    "tela: 'coloca a tela pra "
+                    "desligar depois de 5 minutos' "
+                    "ou 'tela sempre ligada'. "
+                    "Descanso com relógio grande "
+                    "e previsão do tempo: 'coloca "
+                    "relógio e previsão do tempo "
+                    "no descanso'; tirar: 'tira o "
+                    "relógio de descanso' ou só a "
+                    "previsão: 'tira a previsão "
+                    "do descanso'. Aplicativo da "
+                    "tela travado: 'reinicia o "
+                    "aplicativo da tela' (só ele, "
+                    "sem reiniciar a casa).")
+        if pedido.get("acao") in (
+                "listar", "adicionar", "remover",
+                "saudacao", "desfazer", "negado",
+                "camera_tela", "voltar_painel",
+                "voltar_se_camera", "qual_camera",
+                "assistente_pt",
+                "assistente_pt_negado",
+                "tela_timeout",
+                "tela_timeout_consulta",
+                "tela_timeout_negado",
+                "descanso_relogio",
+                "descanso_tirar",
+                "descanso_tirar_previsao",
+                "descanso_fundo",
+                "descanso_consulta",
+                "descanso_negado",
+                "app_tela_reiniciar",
+                "app_tela_consulta",
+                "app_tela_negado"):
+            _ok_e, texto_e = _painel.editar_painel(
+                pedido, cfg=cfg, pasta=pasta,
+                transporte=transporte,
+                transporte_ws=pedido.get(
+                    "transporte_ws"),
+                executor_ssh=pedido.get(
+                    "executor_ssh"))
+            return texto_e
         _ok_p, texto_p = _painel.criar_painel(
             cfg=cfg, pasta=pasta, transporte=transporte,
             transporte_ws=pedido.get("transporte_ws"),
@@ -5670,6 +5794,31 @@ def reconhecer_casa(texto):
     t = t.strip(" .!?")
     t = re.sub(r"^(ultron|ei ultron|por favor)[ ,]+", "", t)
     t = re.sub(r"[ ,]+por favor$", "", t)
+    # v7.17.4: tailscale ANTES de qualquer reinicio
+    # da casa ("reinicia o tailscale na casa" virou
+    # reinicio COMPLETO do servidor, foto 00:04).
+    try:
+        import casa_tailscale as _ts_guard
+        _pedido_ts_guard = _ts_guard.reconhecer(texto)
+    except Exception:
+        _pedido_ts_guard = None
+    if _pedido_ts_guard:
+        return _pedido_ts_guard
+    # v7.16.4 CRITICO (reteste 22:21): negacao/
+    # somente-leitura NUNCA arma comando aqui —
+    # "nao desliga nada, so me diz se a tv ta
+    # ligada" desligou a TV. Quem responde e a
+    # guarda local (prova_real), so lendo estado.
+    try:
+        import prova_real as _pr_guard
+        if _pr_guard.eh_somente_leitura(texto):
+            return None
+    except Exception:
+        if re.search(r"\b(nao|nunca)\s+"
+                     r"(desliga|liga|mexe)\b", t) and \
+                re.search(r"\bso\s+(me\s+)?"
+                          r"(diz|olha|confere)\b", t):
+            return None
     # v7.13.4: tipos de reinicio da casa, SEM
     # confundir. Pergunta ("quais reinicios...")
     # NUNCA arma reinicio; "reinicio completo" e
@@ -5816,6 +5965,11 @@ def reconhecer_casa(texto):
         return {"tipo": "terminal_casa",
                 "acao": "preparar_chave"}
     if re.search(
+            r"\b(robo|desenho)\b.*\b(servidor|"
+            r"tela do servidor|console)\b", t):
+        return {"tipo": "terminal_casa",
+                "acao": "robo_console"}
+    if re.search(
             r"\b(robo|desenho)\b.*\bterminal\b"
             r"|\bterminal\b.*\b(robo|desenho)\b",
             t):
@@ -5905,6 +6059,78 @@ def reconhecer_casa(texto):
             "olhos do ultron no painel"):
         return {"tipo": "olhos_casa",
                 "acao": "ativar"}
+    # v7.15.7: editar painel por voz/texto +
+    # camera em tela cheia no monitor do servidor
+    # ("voltar casa" volta pro painel). Antes da
+    # remontagem: "coloca X no painel" e edicao
+    # fina, nao remontar tudo. Local, sem cerebro.
+    # v7.15.8: Assist da casa em portugues
+    # ("configura o assistente da casa em
+    # portugues"). Antes da edicao de painel e da
+    # explicacao: e ordem de config, nao pergunta.
+    # v7.16.2: Tailscale na casa (acesso remoto
+    # gratis, ordem 22:07). Antes do painel:
+    # 'instala o tailscale na casa' nao e edicao.
+    try:
+        import casa_tailscale as _ts_casa
+        _pedido_ts = _ts_casa.reconhecer(texto)
+    except Exception:
+        _pedido_ts = None
+    if _pedido_ts:
+        return _pedido_ts
+    try:
+        import casa_painel as _painel_pt
+        _pedido_pt = _painel_pt.reconhecer_assistente_pt(
+            texto)
+    except Exception:
+        _pedido_pt = None
+    if _pedido_pt:
+        return _pedido_pt
+    # v7.15.14: reiniciar SO o aplicativo da tela
+    # ("reinicia o aplicativo da tela"/"reinicia o
+    # quiosque"), distinto de reinicia a casa
+    # (completo) e reinicio rapido (nucleo).
+    try:
+        import casa_painel as _painel_app
+        _pedido_app = \
+            _painel_app.reconhecer_app_tela(texto)
+    except Exception:
+        _pedido_app = None
+    if _pedido_app:
+        return _pedido_app
+    # v7.15.12/13: relogio de descanso na tela do
+    # servidor ("coloca relogio de descanso na
+    # tela", "tira o relogio de descanso").
+    # Antes do tempo da tela: frase de descanso
+    # tambem fala "tela".
+    try:
+        import casa_painel as _painel_desc
+        _pedido_desc = \
+            _painel_desc.reconhecer_descanso(texto)
+    except Exception:
+        _pedido_desc = None
+    if _pedido_desc:
+        return _pedido_desc
+    # v7.15.9: tempo pra tela do servidor
+    # escurecer ("coloca a tela pra desligar
+    # depois de 5 minutos", "tela sempre ligada").
+    try:
+        import casa_painel as _painel_tela
+        _pedido_tela = \
+            _painel_tela.reconhecer_tela_timeout(
+                texto)
+    except Exception:
+        _pedido_tela = None
+    if _pedido_tela:
+        return _pedido_tela
+    try:
+        import casa_painel as _painel_ed
+        _pedido_ed = _painel_ed.reconhecer_edicao(
+            texto)
+    except Exception:
+        _pedido_ed = None
+    if _pedido_ed:
+        return _pedido_ed
     # v7.11.1: painel da casa sem toque (API) +
     # cenas Dia/Noite/Cinema por voz = as do painel.
     if re.search(r"\b(nao|nunca)\b.*\b(painel|pagina "

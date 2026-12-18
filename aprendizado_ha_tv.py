@@ -430,6 +430,16 @@ def pedir_ajuda(tarefa, erro, detalhes=None, pasta=None,
                     "ultimo_ts") or 0)
             dados["episodios"] = dict(recentes[-50:])
         salvar(dados, pasta)
+    # v7.18.0: erro vai direto pra fila da Muse na
+    # porta Tailscale; Senhor so ve resumo curto.
+    fila_muse = None
+    try:
+        import erros_muse as _em
+        fila_muse = _em.enfileirar(
+            tarefa, erro, detalhes=detalhes,
+            pasta=pasta, agora=ts)
+    except Exception:
+        fila_muse = None
     enviar = enviar_telegram or (
         lambda t: _enviar_telegram_padrao(t, pasta))
     try:
@@ -456,6 +466,7 @@ def pedir_ajuda(tarefa, erro, detalhes=None, pasta=None,
         correio = {"ok": False, "pendente": True}
     return {"duplicado": False, "telegram": telegram,
             "correio": correio, "texto": texto,
+            "fila_muse": fila_muse,
             "vezes": vezes}
 
 
@@ -464,9 +475,13 @@ def frase_ajuda(resultado):
     if not resultado:
         return ""
     if resultado.get("duplicado"):
-        return (" Já pedi ajuda pra Muse nesse "
-                "episódio, Senhor — não repeti o "
-                "aviso.")
+        return (" Já tá na fila da Muse, Senhor "
+                "— ela olha direto e resolve "
+                "comigo.")
+    if resultado.get("fila_muse"):
+        return (" Mandei o erro pra Muse direto, "
+                "Senhor — ela resolve comigo e eu "
+                "te conto quando fechar.")
     correio = resultado.get("correio") or {}
     onde = ("correio" if correio.get("enviado")
             else "correio (pendente de rede)"
