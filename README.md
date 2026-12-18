@@ -1,3 +1,57 @@
+# Ultron
+
+Assistente pessoal vivo do Duda: mora no PC, cuida da casa e fala português. Instalação em dois estágios — primeiro o **leve** (só o essencial pra abrir), depois o **completo** pelo botão dentro dele.
+
+## Instalar no Linux (Mint / Ubuntu / Debian)
+
+```bash
+git clone https://github.com/carloseduardouk-dev/ultron.git
+cd ultron
+chmod +x instalar-ultron.sh
+./instalar-ultron.sh
+```
+
+Responde **sim** quando ele perguntar. Ele instala só o essencial (Python + PyQt5 pelo apt oficial, se faltar), copia pra `~/jarvis`, cria atalho no menu, o comando `ultron` no terminal e acorda junto com o PC. No fim, abre a tela Início sozinho.
+
+Pra abrir depois, é só digitar no terminal:
+
+```bash
+ultron
+```
+
+## Instalar no Windows
+
+```powershell
+git clone https://github.com/carloseduardouk-dev/ultron.git
+cd ultron
+.\instalar-ultron.bat
+```
+
+Ou baixa o ZIP do repositório, extrai e dá **dois cliques** em `instalar-ultron.bat`. Responde **sim** quando ele perguntar. Ele instala só o essencial (Python oficial via winget se faltar, PyQt5 pelo pip), copia pra pasta `Ultron` do seu usuário, cria atalho na Área de Trabalho e o comando `ultron` no terminal, sem precisar de administrador. No fim, abre a Início sozinho.
+
+## Completar a instalação (os dois sistemas)
+
+O leve abre a Início, mas câmera/rosto, voz, áudio e Google entram no segundo estágio: clica no botão **"Instalar completo"** na Início do Ultron e confirma com um sim só. Ele mostra o tamanho antes de baixar qualquer coisa.
+
+> Repositório privado: o `git clone` pede login na conta com acesso. Se já houver um Ultron instalado, o instalador faz backup do código antigo e preserva memória e cofres.
+
+## Desinstalar
+
+Escreve na Conversa do Ultron (ou no Telegram dele):
+
+```text
+desinstalar
+```
+
+Ele pergunta: **"Devo me auto destruir, Senhor?"**
+
+- Responder **sim** apaga o sistema dele inteiro: a pasta de instalação com memória, cofre e vozes, o início automático, o ícone e o comando `ultron`. Seus outros arquivos, o painel e as câmeras da casa ficam.
+- Responder **não** ele diz **"Obrigado, Senhor"** e volta ao normal, sem apagar nada.
+
+A pergunta expira em 2 minutos e qualquer outro comando cancela — nada é apagado sem o sim explícito.
+
+---
+
 # Ultron v7.16.5
 
 ## O que muda
