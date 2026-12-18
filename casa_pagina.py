@@ -493,6 +493,11 @@ def reconhecer(texto):
     bruto = str(texto or "").strip()
     if not bruto:
         return None
+    # v7.16.5: tailscale e do casa_tailscale, nunca
+    # "atualizar a casa" (roubava e caia no silencio).
+    if "tailscale" in bruto.lower() or \
+            "acesso remoto" in bruto.lower():
+        return None
     ditado_nav = _reconhecer_ditado_nav(bruto)
     if ditado_nav:
         return ditado_nav

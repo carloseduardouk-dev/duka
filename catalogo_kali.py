@@ -132,37 +132,21 @@ def proxima_leve(which=None):
 
 
 def texto_catalogo(which=None):
-    linhas = [
-        "Catálogo Kali defensivo, Senhor — sem "
-        "instalar programa nenhum: leio o código "
-        "fonte em texto puro, entendo o ataque, "
-        "evoluo a defesa e testo só no seu "
-        "laboratório fechando a brecha:"]
-    for f in catalogo(which):
-        linhas.append(
-            "• %s [%s] — %s. Alvo: %s. Conserto: "
-            "%s." % (
-                f["nome"],
-                "já no PC" if f["instalada"]
-                else "só leitura de fonte",
-                f["uso"], f["alvo"],
-                f["conserto"]))
+    itens = catalogo(which)
+    nomes = ", ".join(f["nome"] for f in itens)
     prox = proxima_leve(which)
+    texto = (
+        "Catálogo Kali defensivo, Senhor — %d "
+        "ferramentas, sem instalar nada: %s. "
+        "Estudo é leitura de fonte em texto puro, "
+        "defesa e teste só no seu laboratório. "
+        % (len(itens), nomes))
     if prox:
-        linhas.append(
-            "Próxima da fila pra estudar: %s. "
-            "Diz “estuda o %s” que eu leio a fonte "
-            "em texto puro — nada instalado nem "
-            "executado sem sua aprovação."
-            % (prox["nome"], prox["nome"].lower()))
-    else:
-        linhas.append(
-            "Todas do catálogo já estão no PC, "
-            "Senhor — mesmo assim, estudo é "
-            "leitura de fonte, sem executar sem "
-            "sua aprovação.")
-    linhas.append(_FORA)
-    return "\n".join(linhas)
+        texto += ("Próxima da fila: %s — diz "
+                  "“estuda o %s” que eu detalho "
+                  "essa uma." % (prox["nome"],
+                                  prox["nome"].lower()))
+    return texto + " " + _FORA
 
 
 def _achar(nome, which=None):

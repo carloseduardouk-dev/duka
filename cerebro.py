@@ -1,4 +1,28 @@
-# cerebro.py — Ultron v7.9.2 (base v7.9.1)
+# cerebro.py — Ultron v7.17.8 (base v7.17.7)
+# v7.17.8 (Senhor: todos os cerebros em
+# paralelo quando ajuda): divisao/corrida/
+# revisao/votacao em cerebros_paralelos.py;
+# simples nao queima, sensivel so local,
+# morto fora, selo quem fez o que e por que.
+# v7.17.5 (Senhor: ensina ele a usar os
+# cerebros melhor): comando local nunca espera
+# cerebro (roteador local vem antes, como
+# sempre); pergunta simples fica no local leve;
+# dificil/codigo tenta o local com coleira curta
+# (4 s) e SOBE a escada pra nuvem sem gastar o
+# orcamento inteiro esperando o Llama; failover
+# leve pula quem descansando; chave recusada/
+# modelo que nao serviu e cerebro MORTO marcado
+# (cooldown longo, config guardada, nunca
+# liberado no 'todos descansando' — nao entra em
+# loop martelando o Groq; so key nova ou o
+# 'diagnostico dos cerebros' explicito retesta);
+# diagnostico de saude testa cada um, marca
+# vivo/morto/descansando e mantem a config;
+# selo curto diz QUEM respondeu e POR QUE
+# ('usei o Gemini - Groq chave recusada');
+# sensivel/privado so no local, segredo nenhum.
+# Nenhum provedor/key novo.
 # v7.9.2 (Senhor escolheu o failover leve
 # surrupiado com credito do FreeLLMAPI,
 # tashfeenahmed/freellmapi, MIT; nenhum codigo
@@ -154,6 +178,14 @@ try:
     import failover_leve as _failover
 except Exception:
     _failover = None
+try:
+    import personalidade_viva as _pv
+except Exception:
+    _pv = None
+try:
+    import cerebros_paralelos as _paralelos
+except Exception:
+    _paralelos = None
 from groq import (
     carregar_groq_config, salvar_groq_config, chamar_groq, listar_modelos_groq,
     nome_amigavel_modelo,
@@ -184,7 +216,7 @@ ORCAMENTO_CEREBRO_S = 15.0
 # NAO e mais mostrada na Conversa: quem mostra usa
 # frase_reserva(), que varia e diz o motivo real.
 RESPOSTA_CEREBRO_TRAVADO = (
-    "Tô sem cérebro pra conversar agora, Senhor — mas comando daqui eu faço.")
+    "Não consigo conversar direito agora, Senhor — mas os comandos daqui eu faço.")
 MODELO_LOCAL_PADRAO = "qwen3.5:4b"
 MODELO_LOCAL_LEVE = "qwen2.5:0.5b"
 
@@ -554,21 +586,34 @@ def rotear_pergunta(texto, local_disponivel=True,
     palavras = len(t.split())
     dificil = tarefa in ("dificil", "codigo") \
         or palavras > 40
+    # v7.17.5: nivel + coleira do local. Simples/
+    # conversa: local leve com tempo normal.
+    # Dificil/codigo: local tenta rapidinho (4 s)
+    # e a escada sobe pra nuvem com orcamento
+    # sobrando. Privado: so local, tempo cheio.
+    nivel = ("privado" if privado else
+             "codigo" if tarefa == "codigo" else
+             "dificil" if dificil else
+             "simples" if tarefa == "simples"
+             else "conversa")
+    orcamento_local = (15.0 if privado else
+                       4.0 if nivel in ("dificil",
+                                        "codigo")
+                       else 8.0)
     base = {"sensivel": sensivel, "tarefa": tarefa,
-            "pressa": bool(pressa),
+            "pressa": bool(pressa), "nivel": nivel,
+            "orcamento_local_s": orcamento_local,
             "codigo": tarefa == "codigo",
             "reserva_codigo": reserva_codigo}
     if privado:
         if local_disponivel:
             return dict(base, destino="local", privado=True,
-                        motivo="privado fica aqui dentro")
+                        motivo="sensível, só aqui dentro")
         return dict(base, destino="local", privado=True,
-                    motivo="sensível só no local; sem "
-                           "local, confesso e não mando "
-                           "pra provedor gratuito")
+                    motivo="sensível, só aqui dentro")
     if not nuvem_disponivel:
         return dict(base, destino="local", privado=False,
-                    motivo="offline, respondo aqui dentro")
+                    motivo="offline, aqui dentro")
     # Escada do Carlos (v7.3.4): dificil/longa NAO pula
     # direto pra nuvem por padrao. Local primeiro
     # sempre que de pe; nuvem so se o local falhar,
@@ -577,17 +622,19 @@ def rotear_pergunta(texto, local_disponivel=True,
     if local_disponivel:
         return dict(
             base, destino="local", privado=False,
-            motivo=("código: local primeiro, Nemotron "
-                    "só de reserva" if reserva_codigo
-                    else "escada: Llama daqui de casa "
-                         "primeiro"))
+            motivo=("código: tento aqui e subo a "
+                    "escada" if reserva_codigo else
+                    "pergunta difícil: tento aqui e "
+                    "subo a escada" if nivel == "dificil"
+                    else "pergunta simples, aqui "
+                         "dentro" if nivel == "simples"
+                    else "conversa daqui de casa"))
     return dict(
         base, destino="nuvem", privado=False,
-        motivo=("código: local fora do ar, nuvem "
-                "principal e Nemotron de reserva"
-                if reserva_codigo else
-                "cérebro local fora do ar; "
-                "desci pra nuvem"))
+        motivo=("local fora, subi pra nuvem"
+                if not reserva_codigo else
+                "código: local fora, nuvem e "
+                "Nemotron de reserva"))
 
 
 def ajustar_reserva_codigo(ordem, decisao):
@@ -723,9 +770,16 @@ def selo_rota(provedor, decisao=None, falhas=None):
     # limite, respondeu Gemini').
     if _failover is not None and falhas \
             and str(provedor).lower() != "local":
-        texto = _failover.selo_failover(provedor, falhas)
-        if "respondeu" in texto:
-            return texto, provedor in ("ollama", "local")
+        # v7.17.5: selo quem+porque da troca.
+        trocas = [f for f in falhas
+                  if isinstance(f, dict)
+                  and not f.get("previa")
+                  and f.get("provedor")
+                  and f.get("provedor") != provedor]
+        if trocas:
+            return (_failover.selo_failover(
+                        provedor, falhas),
+                    provedor in ("ollama", "local"))
     texto, local = selo_cerebro(provedor)
     motivo = (decisao or {}).get("motivo") or ""
     if motivo:
@@ -1257,7 +1311,7 @@ _MOTIVO_CURTO = {
 # v7.3.7: frase curta sempre (regra do Carlos). Nada
 # de textao de cerebro morto.
 _FRASES_RESERVA = (
-    "Tô sem cérebro pra conversar agora, Senhor — mas comando daqui eu faço.",
+    "Não consigo conversar direito agora, Senhor — mas os comandos daqui eu faço.",
     "Minha cabeça tá fora do ar agora, Senhor. O resto eu sigo tocando.",
     "Não consegui pensar dessa vez, Senhor. Comando direto eu ainda obedeço.",
     "Deu um branco aqui, Senhor — comando direto eu faço, conversa tento já já.",
@@ -1271,8 +1325,8 @@ def frase_reserva(falhas=None, evitar=""):
     Nunca finge resposta nem mostra erro cru."""
     if _failover is not None:
         return _failover.confessar_todos_mortos(falhas)
-    return ("Sem cérebro agora, Senhor. "
-            "Não executei nada disso; comando local conhecido eu faço.")
+    return ("Não consegui pensar agora, Senhor. "
+            "Comando local conhecido eu faço.")
 
 
 def _motivo_falha_curto(falha):
@@ -1333,8 +1387,8 @@ def aviso_troca_cerebro(falhas, usado=None, ja_avisou=None):
 def frase_sem_cerebro_curta():
     """Depois do aviso unico: curta, sem repetir o motivo
     da chave, com o caminho local sempre aberto."""
-    return ("Sem cérebro agora, Senhor. "
-            "Não executei nada disso; comando local conhecido eu faço.")
+    return ("Não consegui pensar agora, Senhor. "
+            "Comando local conhecido eu faço.")
 
 
 def reordenar_cooldown(ordem, cooldowns=None):
@@ -1367,7 +1421,7 @@ def aviso_sem_cerebro(diagnostico=None, modo="auto"):
     ollama = diag.get("ollama") or {}
     modelo = ollama.get("modelo") or MODELO_LOCAL_PADRAO
     if modo == "local":
-        return ("Sem cérebro agora, Senhor. Baixa o "
+        return ("Não consegui pensar agora, Senhor. Baixa o "
                 "modelo: %s. Não executei nada disso; comando local conhecido eu faço."
                 % comando_baixar_modelo(modelo))
     # v7.6.6: pede UMA chave por vez (a primeira sem
@@ -1383,19 +1437,28 @@ def aviso_sem_cerebro(diagnostico=None, modo="auto"):
                     provedor, "sem_chave")
             except Exception:
                 break
-    return ("Sem cérebro agora, Senhor. Não "
-            "executei nada disso; comando local "
-            "conhecido eu faço.")
+    return ("Não consegui pensar agora, Senhor. "
+            "Comando local conhecido eu faço.")
 
 
-def timeout_tentativa(provedor, tem_reserva=False):
-    """Tempo maximo de uma tentativa (v7.3.8, curto):
-    nuvem 8 s; Ollama 8 s se ha reserva esperando, 15 s
-    se ele e o ultimo/unico. O orcamento total da escada
-    (ORCAMENTO_CEREBRO_S) corta antes da soma."""
+TIMEOUT_LOCAL_DIFICIL = 4.0
+
+
+def timeout_tentativa(provedor, tem_reserva=False,
+                      tarefa=None):
+    """Tempo maximo de uma tentativa (v7.3.8, curto;
+    v7.17.5 coleira por nivel): nuvem 8 s; Ollama
+    dificil/codigo COM reserva esperando so 4 s —
+    travou, sobe a escada e a nuvem ainda tem
+    orcamento de sobra; simples/conversa 8 s com
+    reserva; ultimo/unico (privado) 15 s. O
+    orcamento total da escada corta antes da soma."""
     if provedor == "ollama":
-        return TIMEOUT_OLLAMA_COM_RESERVA if tem_reserva \
-            else TIMEOUT_GERACAO_OLLAMA
+        if not tem_reserva:
+            return TIMEOUT_GERACAO_OLLAMA
+        if tarefa in ("dificil", "codigo"):
+            return TIMEOUT_LOCAL_DIFICIL
+        return TIMEOUT_OLLAMA_COM_RESERVA
     return TIMEOUT_NUVEM
 
 
@@ -1526,13 +1589,21 @@ def chamar_com_failover_detalhado(prompt, ordem, chamadores,
                 if _cd:
                     _cds[_prov] = _cd
             if len(_cds) == len(ordem):
-                _liberado_cooldown = min(
-                    _cds.items(),
-                    key=lambda kv: (
-                        kv[1].get("motivo")
-                        == "chave_invalida",
-                        float(kv[1].get("ate") or 0),
-                    ))[0]
+                # v7.17.5: chave recusada/modelo que
+                # nao serviu = morto marcado. Retentar
+                # a mesma config nao revive — so key
+                # nova ou diagnostico explicito. Nunca
+                # liberado aqui (sem loop no Groq).
+                vivos = {
+                    k: v for k, v in _cds.items()
+                    if v.get("motivo") not in (
+                        "chave_invalida",
+                        "modelo_invalido")}
+                if vivos:
+                    _liberado_cooldown = min(
+                        vivos.items(),
+                        key=lambda kv: float(
+                            kv[1].get("ate") or 0))[0]
         except Exception:
             _liberado_cooldown = None
     for indice, (provedor, chave, modelo) in enumerate(ordem):
@@ -1581,7 +1652,8 @@ def chamar_com_failover_detalhado(prompt, ordem, chamadores,
         timeout = min(
             timeout_tentativa(
                 provedor,
-                tem_reserva=indice < len(ordem) - 1),
+                tem_reserva=indice < len(ordem) - 1,
+                tarefa=tarefa),
             max(1.0, restante))
         inicio = time.time()
         excecao = None
@@ -1719,6 +1791,293 @@ def chamar_com_failover(prompt, ordem, chamadores,
     return texto, usado
 
 
+def _vivos_paralelo(ordem, estado_pasta=None):
+    """Ordem sem morto/descansando: chave recusada
+    nao entra em paralelo nem pra votar."""
+    vivos = []
+    for item in ordem or []:
+        if _failover is not None:
+            try:
+                if _failover.em_cooldown(
+                        item[0], pasta=estado_pasta):
+                    continue
+            except Exception:
+                pass
+        vivos.append(item)
+    return vivos
+
+
+def chamar_cerebros_paralelos(prompt, ordem, chamadores,
+                              decisao=None, pergunta=None,
+                              prompts=None, ao_tentar=None,
+                              orcamento_s=None,
+                              estado_pasta=None):
+    """v7.17.8: cerebros juntos quando ajuda.
+    Devolve (texto, usado, falhas, plano) ou None
+    quando paralelo nao vale (simples, sensivel,
+    menos de 2 vivos) — ai a escada de sempre
+    decide. Plano traz modo/motivo/papeis/selo."""
+    if _paralelos is None:
+        return None
+    vivos = _vivos_paralelo(ordem, estado_pasta)
+    plano = _paralelos.planejar(
+        pergunta or prompt, decisao,
+        [item[0] for item in vivos])
+    if not plano:
+        return None
+    from concurrent.futures import (
+        ThreadPoolExecutor, as_completed)
+    orcamento = ORCAMENTO_CEREBRO_S \
+        if orcamento_s is None else float(orcamento_s)
+    # Codigo: Nemotron e reserva, nao autor; entra
+    # so como revisor se nao houver outro.
+    pool = list(vivos)
+    if (decisao or {}).get("reserva_codigo"):
+        pool = sorted(pool, key=lambda i: 1
+                      if i[0] == "nvidia" else 0)
+    pool = pool[:int(plano.get("limite") or 3)]
+    # Selo confessa quem ficou fora (morto/
+    # descansando): nao votou nem revisou.
+    _fora = [NOMES_PROVEDOR.get(i[0], i[0])
+             for i in (ordem or [])
+             if i[0] not in [v[0] for v in vivos]]
+    if _fora:
+        plano["motivo"] += (" · fora: "
+                            + ", ".join(_fora))
+    falhas = []
+    papeis = []
+
+    def _chamar(item, texto_prompt, papel):
+        provedor, chave, modelo = item
+        chamar = (chamadores or {}).get(provedor)
+        inicio = time.time()
+        if chamar is None:
+            return (provedor, papel, None,
+                    {"provedor": provedor,
+                     "motivo": "erro", "duracao": 0.0})
+        excecao = None
+        try:
+            texto = _chamar_com_timeout(
+                chamar, texto_prompt, chave, modelo,
+                max(1.0, orcamento))
+        except Exception as exc:
+            texto, excecao = "", exc
+        duracao = time.time() - inicio
+        ok = excecao is None and \
+            not eh_erro_cerebro(texto)
+        motivo = None if ok else classificar_falha(
+            provedor, texto, excecao)
+        if ao_tentar is not None:
+            try:
+                ao_tentar(provedor, ok, duracao, motivo)
+            except Exception:
+                pass
+        if _failover is not None:
+            try:
+                _failover.registrar_tentativa(
+                    provedor, ok, motivo=motivo,
+                    pasta=estado_pasta)
+            except Exception:
+                pass
+        if ok:
+            return (provedor, papel,
+                    str(texto).strip(), None)
+        return (provedor, papel, None,
+                {"provedor": provedor,
+                 "motivo": motivo,
+                 "duracao": duracao})
+
+    def _prompt(item, extra=""):
+        base = (prompts or {}).get(item[0], prompt)
+        # v7.18.0: mesmo personagem em todo cerebro
+        # do paralelo (base ja traz persona; trecho
+        # curto reforca humor sem xingar).
+        if _pv is not None and \
+                _pv.TRECHO_PERSONA_VIVA_CURTO not in str(base):
+            extra = ((extra + " ") if extra else "") + \
+                _pv.TRECHO_PERSONA_VIVA_CURTO
+        return (extra + "\n\n" + str(base)) if extra \
+            else base
+
+    def _nome(prov):
+        return NOMES_PROVEDOR.get(prov, prov)
+
+    modo = plano["modo"]
+    if modo == "divisao":
+        partes = plano["partes"]
+        tarefas = []
+        for i, parte in enumerate(partes):
+            item = pool[i % len(pool)]
+            tarefas.append((item, _prompt(
+                item,
+                "Responda SO esta parte do pedido, "
+                "em portugues, direto: " + parte),
+                "fez a parte %d" % (i + 1)))
+        resultados = {}
+        with ThreadPoolExecutor(
+                max_workers=len(tarefas)) as ex:
+            futuros = {ex.submit(_chamar, *t): i
+                       for i, t in enumerate(tarefas)}
+            for fut in as_completed(
+                    futuros, timeout=orcamento + 5):
+                i = futuros[fut]
+                prov, papel, texto, falha = fut.result()
+                if falha:
+                    falhas.append(falha)
+                else:
+                    resultados[i] = texto
+                    papeis.append((_nome(prov), papel))
+        if not resultados:
+            return None, None, falhas, plano
+        texto = "\n\n".join(
+            resultados[i] for i in sorted(resultados))
+        if len(resultados) < len(partes):
+            texto += ("\n\n(Uma parte falhou, "
+                      "Senhor — entreguei o resto.)")
+        plano["papeis"] = papeis
+        plano["selo"] = _paralelos.selo_paralelo(
+            papeis, plano["motivo"])
+        return texto, pool[0][0], falhas, plano
+    if modo == "votacao":
+        tarefas = [(item, _prompt(
+            item,
+            "Responda o fato direto, curto, com o "
+            "numero/nome principal logo no comeco."),
+            "votou") for item in pool]
+        votos = []
+        with ThreadPoolExecutor(
+                max_workers=len(tarefas)) as ex:
+            for fut in as_completed(
+                    [ex.submit(_chamar, *t)
+                     for t in tarefas],
+                    timeout=orcamento + 5):
+                prov, papel, texto, falha = fut.result()
+                if falha:
+                    falhas.append(falha)
+                else:
+                    votos.append((prov, texto))
+                    papeis.append((_nome(prov), papel))
+        if not votos:
+            return None, None, falhas, plano
+        contagem = {}
+        for prov, texto in votos:
+            chave = _paralelos.chave_voto(texto)
+            contagem.setdefault(chave, []).append(
+                (prov, texto))
+        vencedores = max(contagem.values(), key=len)
+        prov, texto = vencedores[0]
+        if len(vencedores) == 1 and len(votos) > 1:
+            texto += ("\n\n(Os cérebros divergiram, "
+                      "Senhor — mostrei a primeira "
+                      "resposta; vale conferir.)")
+            plano["motivo"] = ("fato sem maioria: "
+                               "divergência confessada")
+        plano["papeis"] = papeis
+        plano["selo"] = _paralelos.selo_paralelo(
+            papeis, plano["motivo"])
+        return texto, prov, falhas, plano
+    if modo == "corrida":
+        # Rapido x profundo: primeira resposta BOA
+        # ganha; resposta rala espera o outro.
+        tarefas = [(item, _prompt(
+            item, "Responda direto e curto."
+            if i == 0 else
+            "Responda completo e bem pensado."),
+            "correu (rápido)" if i == 0
+            else "correu (profundo)")
+            for i, item in enumerate(pool)]
+        ex = ThreadPoolExecutor(
+            max_workers=len(tarefas))
+        futuros = [ex.submit(_chamar, *t)
+                   for t in tarefas]
+        escolhido = None
+        try:
+            for fut in as_completed(
+                    futuros, timeout=orcamento + 5):
+                prov, papel, texto, falha = fut.result()
+                if falha:
+                    falhas.append(falha)
+                    continue
+                papeis.append((_nome(prov), papel))
+                if len(texto) >= 40 or escolhido:
+                    escolhido = (prov, texto)
+                    break
+                escolhido = (prov, texto)
+        finally:
+            ex.shutdown(wait=False)
+        if not escolhido:
+            return None, None, falhas, plano
+        plano["papeis"] = papeis
+        plano["selo"] = _paralelos.selo_paralelo(
+            papeis, plano["motivo"])
+        return escolhido[1], escolhido[0], falhas, plano
+    # revisao: autor escreve, segundo cerebro revisa
+    autor, revisor = pool[0], pool[1]
+    prov, _papel, texto, falha = _chamar(
+        autor, _prompt(autor), "escreveu")
+    if falha:
+        falhas.append(falha)
+        autor, revisor = pool[1], pool[0]
+        prov, _papel, texto, falha = _chamar(
+            autor, _prompt(autor), "escreveu")
+        if falha:
+            falhas.append(falha)
+            return None, None, falhas, plano
+    papeis.append((_nome(autor[0]), "escreveu"))
+    pedido_revisao = (
+        "Revise a resposta abaixo pro pedido do "
+        "Senhor. Se estiver certa e completa, "
+        "responda so APROVADO. Se tiver erro ou "
+        "falta, devolva a resposta final corrigida "
+        "inteira, em portugues, chamando ele de "
+        "Senhor, curto e natural, humor leve se "
+        "couber e sem xingar ninguem; assunto serio "
+        "sem piada.\n\nPEDIDO:\n" + str(pergunta or "")
+        + "\n\nRESPOSTA:\n" + texto)
+    # Todos os outros vivos revisam juntos;
+    # maioria APROVADO mantem o autor, senao
+    # vale a primeira correcao.
+    revisores = [i for i in pool
+                 if i[0] != autor[0]] or [revisor]
+    revisoes = []
+    with ThreadPoolExecutor(
+            max_workers=len(revisores)) as ex:
+        futuros = {ex.submit(
+            _chamar, item, pedido_revisao,
+            "revisou"): i
+            for i, item in enumerate(revisores)}
+        achados = {}
+        for fut in as_completed(
+                futuros, timeout=orcamento + 5):
+            prov_r, _p, revisao, falha_r = \
+                fut.result()
+            if falha_r:
+                falhas.append(falha_r)
+            else:
+                papeis.append(
+                    (_nome(prov_r), "revisou"))
+                achados[futuros[fut]] = revisao
+        revisoes = [achados[i]
+                    for i in sorted(achados)]
+    if not revisoes:
+        plano["motivo"] += \
+            " (revisor falhou, valeu o autor)"
+    else:
+        aprovados = [r for r in revisoes
+                     if r.strip().upper()
+                     == "APROVADO"]
+        correcoes = [r for r in revisoes
+                     if r.strip().upper()
+                     != "APROVADO"]
+        if correcoes and len(aprovados) * 2 \
+                <= len(revisoes):
+            texto = correcoes[0]
+    plano["papeis"] = papeis
+    plano["selo"] = _paralelos.selo_paralelo(
+        papeis, plano["motivo"])
+    return texto, autor[0], falhas, plano
+
+
 # ------------------------------------------------------------------
 # Diagnostico dos cerebros (v6.7.3)
 # ------------------------------------------------------------------
@@ -1789,7 +2148,7 @@ def diagnosticar_cerebros(janela, testar=False,
         if not chave:
             item.update(
                 estado="sem_chave", utilizavel=False,
-                saudavel=False,
+                saudavel=False, saude="sem_chave",
                 texto=("%s: sem chave — cria grátis em %s e "
                        "cola aqui na Conversa que eu "
                        "guardo mascarada e testo na hora."
@@ -1797,7 +2156,7 @@ def diagnosticar_cerebros(janela, testar=False,
         elif not testar:
             item.update(
                 estado="chave_salva", utilizavel=True,
-                saudavel=True,
+                saudavel=True, saude="nao_testado",
                 texto=("%s: chave salva (modelo %s), ainda não "
                        "testada — aperta Testar cérebros."
                        % (nome, modelo)))
@@ -1826,8 +2185,17 @@ def diagnosticar_cerebros(janela, testar=False,
             duracao = time.time() - inicio
             item["tempo_teste"] = duracao
             if excecao is None and not eh_erro_cerebro(resposta):
+                # v7.17.5: saude registrada — vivo sai
+                # do descanso na hora.
+                if _failover is not None:
+                    try:
+                        _failover.registrar_tentativa(
+                            provedor, True)
+                    except Exception:
+                        pass
                 item.update(
                     estado="ok", utilizavel=True, saudavel=True,
+                    saude="vivo",
                     texto=("%s: chave ok, respondeu em %s s "
                            "(modelo %s)."
                            % (nome,
@@ -1861,11 +2229,29 @@ def diagnosticar_cerebros(janela, testar=False,
                                        "serviu; troca o modelo",
                     "vazio": "respondeu vazio",
                 }.get(motivo, "deu erro no teste")
+                # v7.17.5: morto marcado no estado
+                # (cooldown), config/chave/modelo
+                # GUARDADOS — nada apagado, so nao
+                # martela ate key nova ou novo
+                # diagnostico explicito.
+                if _failover is not None:
+                    try:
+                        _failover.registrar_tentativa(
+                            provedor, False,
+                            motivo=motivo)
+                    except Exception:
+                        pass
                 item.update(
                     estado="erro", motivo=motivo,
-                    utilizavel=motivo != "chave_invalida",
-                    saudavel=False,
-                    texto="%s: erro — %s." % (nome, explicacao))
+                    utilizavel=motivo not in (
+                        "chave_invalida",
+                        "modelo_invalido"),
+                    saudavel=False, saude="morto",
+                    config_mantida=True,
+                    texto=("%s: erro — %s. Marquei "
+                           "como morto por agora; sua "
+                           "configuração ficou guardada."
+                           % (nome, explicacao)))
         item["texto"] += item["ultima_texto"]
         diag[provedor] = item
 
@@ -1891,13 +2277,15 @@ def diagnosticar_cerebros(janela, testar=False,
     if not rodando:
         item.update(
             estado="parado", utilizavel=False, saudavel=False,
+            saude="morto", config_mantida=True,
             texto=("Ollama (no seu PC): parado. Liga ele e "
                    "baixa o modelo leve: %s."
                    % comando_baixar_modelo(modelo_local)))
     elif not modelo_ollama_instalado(modelo_local, instalados):
         item.update(
             estado="sem_modelo", utilizavel=False,
-            saudavel=False,
+            saudavel=False, saude="morto",
+            config_mantida=True,
             texto=("Ollama (no seu PC): rodando, mas o modelo "
                    "%s não tá baixado. Baixa com: %s."
                    % (modelo_local,
@@ -1905,6 +2293,7 @@ def diagnosticar_cerebros(janela, testar=False,
     elif not testar:
         item.update(
             estado="pronto", utilizavel=True, saudavel=True,
+            saude="nao_testado",
             texto=("Ollama (no seu PC): rodando, modelo %s "
                    "instalado. Aperta Testar cérebros pra medir "
                    "o tempo." % modelo_local))
@@ -1926,8 +2315,15 @@ def diagnosticar_cerebros(janela, testar=False,
         duracao = time.time() - inicio
         item["tempo_teste"] = duracao
         if excecao is None and not eh_erro_cerebro(resposta):
+            if _failover is not None:
+                try:
+                    _failover.registrar_tentativa(
+                        "ollama", True)
+                except Exception:
+                    pass
             item.update(
                 estado="ok", utilizavel=True, saudavel=True,
+                saude="vivo",
                 texto=("Ollama (no seu PC): rodando, modelo %s "
                        "respondeu em %s s."
                        % (modelo_local,
@@ -1935,9 +2331,16 @@ def diagnosticar_cerebros(janela, testar=False,
         else:
             motivo = classificar_falha("ollama", resposta,
                                        excecao)
+            if _failover is not None:
+                try:
+                    _failover.registrar_tentativa(
+                        "ollama", False, motivo=motivo)
+                except Exception:
+                    pass
             item.update(
                 estado="erro", motivo=motivo, utilizavel=True,
-                saudavel=False,
+                saudavel=False, saude="morto",
+                config_mantida=True,
                 texto=("Ollama (no seu PC): rodando com o "
                        "modelo %s, mas o teste falhou (%s). "
                        "No seu PC ele pode demorar; a chave "
@@ -1986,6 +2389,10 @@ def diagnosticar_cerebros(janela, testar=False,
                     salvo.get("falhas_dia") or 0)
                 item_fo["cooldown"] = \
                     descansando_fo.get(provedor_fo)
+                if item_fo["cooldown"] and \
+                        item_fo.get("saude") not in (
+                            "morto", "vivo"):
+                    item_fo["saude"] = "descansando"
             diag["linhas_limites"] = \
                 _failover.linhas_limites()
             diag["ultimo_selo"] = _failover.ultimo_selo()
@@ -2027,6 +2434,21 @@ def ordem_utilizavel(janela, diagnostico=None):
     responder (Ollama parado/sem modelo, nuvem sem chave) —
     failover rapido, sem esperar timeout a toa."""
     diag = diagnostico or diagnosticar_cerebros(janela)
+    # v7.17.5: morto marcado (chave recusada/modelo
+    # que nao serviu, em cooldown) sai da ordem sem
+    # rede nem espera — config guardada, volta com
+    # key nova ou diagnostico explicito ok.
+    mortos = {}
+    if _failover is not None:
+        try:
+            for _prov, _cd in (_failover.cooldowns()
+                               or {}).items():
+                if _cd.get("motivo") in (
+                        "chave_invalida",
+                        "modelo_invalido"):
+                    mortos[_prov] = _cd
+        except Exception:
+            mortos = {}
     ordem, falhas = [], []
     for provedor, chave, modelo in ordem_provedores(janela):
         if provedor == "ollama":
@@ -2035,7 +2457,15 @@ def ordem_utilizavel(janela, diagnostico=None):
             if modelo_diag:
                 modelo = modelo_diag
         item = diag.get(provedor) or {}
-        if item.get("utilizavel"):
+        if provedor in mortos:
+            falhas.append({
+                "provedor": provedor,
+                "motivo": mortos[provedor].get(
+                    "motivo") or "chave_invalida",
+                "duracao": 0.0, "previa": True,
+                "descansando": True,
+                "ate": mortos[provedor].get("ate") or 0})
+        elif item.get("utilizavel"):
             ordem.append((provedor, chave, modelo))
         else:
             motivo = {"sem_chave": "sem_chave",

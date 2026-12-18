@@ -43,6 +43,10 @@ try:
     from whatsapp_tela import SecaoWhatsApp
 except Exception:
     SecaoWhatsApp = None
+try:
+    from tailscale_tela import CartaoTailscale
+except Exception:
+    CartaoTailscale = None
 
 _ESTILO_BOTAO = (
     "background-color: #18191d; color: #f4f4f5; "
@@ -292,6 +296,29 @@ class TelaCelular(QWidget):
         self.lbl_privado.setStyleSheet(
             "color: #a1a1aa; font-size: 12px;")
         direita.addWidget(self.lbl_privado)
+
+        # ----- direita: Tailscale (v7.17.7) -----
+        # Foto do Senhor: pediu o Tailscale aqui na
+        # aba Celular e nao via em lugar nenhum.
+        direita.addWidget(_rotulo_secao("TAILSCALE"))
+        self.cartao_tailscale = None
+        if CartaoTailscale is not None:
+            try:
+                self.cartao_tailscale = \
+                    CartaoTailscale(janela_principal)
+            except Exception:
+                self.cartao_tailscale = None
+        if self.cartao_tailscale is None:
+            aviso_ts = QLabel(
+                "O cartão do Tailscale não carregou "
+                "nesta instalação, Senhor — atualizar "
+                "o Ultron resolve.")
+            aviso_ts.setWordWrap(True)
+            aviso_ts.setStyleSheet(
+                "color: #fbbf24; font-size: 12px;")
+            direita.addWidget(aviso_ts)
+        else:
+            direita.addWidget(self.cartao_tailscale)
         direita.addStretch()
 
         btn_voltar = _botao("← Voltar ao Início")
@@ -320,6 +347,13 @@ class TelaCelular(QWidget):
             self.atualizar_estado()
         except Exception:
             pass
+        cartao = getattr(
+            self, "cartao_tailscale", None)
+        if cartao is not None:
+            try:
+                cartao.ao_entrar()
+            except Exception:
+                pass
         try:
             self._timer.start(2000)
         except Exception:

@@ -81,6 +81,10 @@ try:
     from sensores_tela import SecaoSensores
 except Exception:
     SecaoSensores = None
+try:
+    from tailscale_tela import CartaoTailscale
+except Exception:
+    CartaoTailscale = None
 
 ESTILO_ATIVO = ("background-color: #263318; color: #a3e635; "
                 "border: 1px solid #365314; border-radius: 6px; "
@@ -164,11 +168,16 @@ class TelaCasa(QWidget):
         self.btn_secao_mapa = _botao("Mapa da família")
         self.btn_secao_mapa.clicked.connect(
             lambda: self._mostrar_secao(4))
+        self.btn_secao_tailscale = _botao("Tailscale")
+        self.btn_secao_tailscale.clicked.connect(
+            lambda: self._mostrar_secao(5))
         linha_secoes.addWidget(self.btn_secao_ha)
         linha_secoes.addWidget(self.btn_secao_wifi)
         linha_secoes.addWidget(self.btn_secao_sensores)
         linha_secoes.addWidget(self.btn_secao_tv)
         linha_secoes.addWidget(self.btn_secao_mapa)
+        linha_secoes.addWidget(
+            self.btn_secao_tailscale)
         layout.addLayout(linha_secoes)
         self.pilhas_secoes = QStackedWidget()
         layout.addWidget(self.pilhas_secoes, stretch=1)
@@ -382,10 +391,54 @@ class TelaCasa(QWidget):
             self.pilhas_secoes.addWidget(self.secao_sensores)
         self._montar_secao_tv()
         self._montar_secao_mapa()
+        self._montar_secao_tailscale()
         self._mostrar_ha_sub(0)
         self._mostrar_secao(0)
         self._pintar_cena()
         self._atualizar_estado_local()
+
+    def _montar_secao_tailscale(self):
+        # v7.17.7: Tailscale visivel na Casa tambem
+        # (mesmo cartao da aba Celular).
+        pagina = QWidget()
+        lay = QVBoxLayout(pagina)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        titulo = QLabel("Tailscale")
+        titulo.setStyleSheet(
+            "font-size: %dpx; font-weight: bold;"
+            % (self.tamanho_atual + 1))
+        lay.addWidget(titulo)
+        explica = QLabel(
+            "Acesso à casa de fora, de graça: com o "
+            "Tailscale conectado, o celular alcança "
+            "o assistente da casa da rua. O link de "
+            "aprovação só abre no navegador deste PC "
+            "ou vai pro seu Telegram — nunca fica "
+            "escrito aqui na tela.")
+        explica.setWordWrap(True)
+        explica.setStyleSheet(
+            "color: #b8b8c2; font-size: 12px;")
+        lay.addWidget(explica)
+        self.cartao_tailscale = None
+        if CartaoTailscale is not None:
+            try:
+                self.cartao_tailscale = \
+                    CartaoTailscale(
+                        self.janela_principal)
+            except Exception:
+                self.cartao_tailscale = None
+        if self.cartao_tailscale is None:
+            aviso = QLabel(
+                "O cartão do Tailscale não carregou "
+                "nesta instalação, Senhor — atualizar "
+                "o Ultron resolve.")
+            aviso.setWordWrap(True)
+            lay.addWidget(aviso)
+        else:
+            lay.addWidget(self.cartao_tailscale)
+        lay.addStretch()
+        self.pilhas_secoes.addWidget(pagina)
 
     def _mostrar_secao(self, indice):
         self.pilhas_secoes.setCurrentIndex(int(indice))
@@ -399,6 +452,15 @@ class TelaCasa(QWidget):
             ESTILO_ATIVO if indice == 3 else ESTILO_NORMAL)
         self.btn_secao_mapa.setStyleSheet(
             ESTILO_ATIVO if indice == 4 else ESTILO_NORMAL)
+        self.btn_secao_tailscale.setStyleSheet(
+            ESTILO_ATIVO if indice == 5 else ESTILO_NORMAL)
+        if indice == 5 and getattr(
+                self, "cartao_tailscale",
+                None) is not None:
+            try:
+                self.cartao_tailscale.ao_entrar()
+            except Exception:
+                pass
         if indice == 3:
             self._atualizar_tv()
         if indice == 4:

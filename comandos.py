@@ -1542,6 +1542,11 @@ def processar_comando(texto, agora=None, contexto=None):
         except Exception:
             pass
     if atendido and resposta:
+        try:
+            import prova_real as _pr_limpa
+            resposta = _pr_limpa.limpar_saida(resposta)
+        except Exception:
+            pass
         resposta = formatar_com_tratamento(resposta)
     return atendido, resposta, acao
 
@@ -1684,6 +1689,20 @@ def _comando_desligar_ultron(t):
                 {"tipo": "desligar_ultron",
                  "precisa_confirmar": True})
     return None
+
+def _comando_desinstalar(original):
+    """'desinstalar' (v7.15.11): pergunta "Devo me
+    auto destruir, Senhor?" — so o sim explicito
+    apaga o sistema dele; nao -> obrigado e segue.
+    Negacao/pergunta/outro alvo nao entram."""
+    try:
+        import desinstalar as _desinst
+        if not _desinst.reconhecer(original):
+            return None
+        return (True, _desinst.PERGUNTA,
+                _desinst.nova_pendencia())
+    except Exception:
+        return None
 
 def _comando_autoconserto(t):
     """'arruma o mapa' / 'se conserta' -> acao autoconserto."""
@@ -2932,6 +2951,136 @@ def _processar_comando_impl(texto, agora=None,
     # cerebro. MUSE: e orientacao, nao executa.
     if not original.lstrip().upper().startswith(
             "MUSE:"):
+        # Defesa roteador (v7.18.7, ordem 05:43): teste
+        # seguro so no gateway dele, pagina visivel no
+        # navegador, sem forca bruta/default chutada.
+        try:
+            import defesa_roteador as _dr_topo
+            _dr_pedido = _dr_topo.reconhecer(original)
+        except Exception:
+            _dr_pedido = None
+        if _dr_pedido:
+            if _dr_pedido["tipo"] in (
+                    "defesa_roteador_negado",
+                    "defesa_roteador_terceiro"):
+                _r_dr = _dr_topo.executar(_dr_pedido)
+                return True, _r_dr["texto"], None
+            return True, (
+                "Deixa comigo, Senhor — abrindo seu "
+                "roteador no navegador pra você ver e "
+                "identificando modelo/login. Sem força "
+                "bruta."), {
+                "tipo": "defesa_roteador",
+                "pedido": _dr_pedido}
+        # v7.16.1 (Prova Real 17/12): identidade/
+        # familia/estudo/moto e conversa curta sao
+        # LOCAIS, antes de rede/casa/cerebro —
+        # 'como chama minha mae e meu pai?' nunca
+        # mais vira varredura de rede, e fato
+        # central nunca depende de chave viva.
+        try:
+            import identidade_local as _id_local
+            _ok_id, _resp_id = _id_local.responder(
+                original)
+        except Exception:
+            _ok_id, _resp_id = False, ""
+        if _ok_id and _resp_id:
+            return True, _resp_id, None
+        # v7.16.3 (Prova Real B-F): frases que
+        # falharam no Telegram real sao locais,
+        # antes de tablet/rede/casa/cerebro.
+        try:
+            import prova_real as _pr
+            _ok_pr, _resp_pr = _pr.responder(original)
+        except Exception:
+            _ok_pr, _resp_pr = False, ""
+        if _ok_pr and _resp_pr:
+            return True, _resp_pr, None
+        # v7.18.0: maos no PC = lista fechada
+        # editavel (abrir programa/criar pasta/
+        # pesquisar). Fora da lista recusa curta;
+        # sistema intocavel no codigo (apagar
+        # Windows/pasta do sistema nunca). Mao de
+        # abrir programa ligada segue o fluxo de
+        # sempre mais abaixo; desligada recusa aqui.
+        try:
+            import maos as _maos_cmd
+            _pedido_maos = _maos_cmd.reconhecer(
+                original)
+        except Exception:
+            _pedido_maos = None
+        if _pedido_maos:
+            _ok_maos, _msg_maos, _acao_maos = \
+                _maos_cmd.executar(_pedido_maos)
+            if _ok_maos:
+                return True, _msg_maos, _acao_maos
+        # v7.16.1: modo turbo/leve (teto 80/80) e
+        # autoavaliacao locais, sem cerebro.
+        try:
+            import modo_recursos as _mr
+            _pedido_mr = _mr.reconhecer(original)
+        except Exception:
+            _pedido_mr = None
+        if _pedido_mr:
+            _acao_mr = _pedido_mr.get("acao")
+            if _acao_mr == "negado":
+                return True, (
+                    "Beleza, Senhor. Não mudo o modo "
+                    "agora."), None
+            if _acao_mr == "consulta":
+                return True, _mr.texto_estado(), None
+            return True, "", {
+                "tipo": "modo_recursos",
+                "acao": _acao_mr}
+        # v7.16.2 (ordem 22:08): senha gerada so
+        # mascarada + cofre; revelar so na tela
+        # do PC com confirmacao. Nunca no chat.
+        try:
+            import senha_gerada as _sg
+            _pedido_sg = _sg.reconhecer(original)
+        except Exception:
+            _pedido_sg = None
+        if _pedido_sg:
+            _acao_sg = _pedido_sg.get("acao")
+            _serv_sg = _pedido_sg.get(
+                "servico") or "conta"
+            if _acao_sg == "negado":
+                return True, (
+                    "Beleza, Senhor. Não mexo em "
+                    "senha agora."), None
+            if _acao_sg == "criar":
+                _ok_sg, _txt_sg = \
+                    _sg.criar_e_guardar(
+                        _serv_sg,
+                        tamanho=_pedido_sg.get(
+                            "tamanho") or 20)
+                return True, _txt_sg, None
+            if _acao_sg == "trocar":
+                _ok_sg, _txt_sg = _sg.trocar(
+                    _serv_sg,
+                    tamanho=_pedido_sg.get(
+                        "tamanho") or 20)
+                return True, _txt_sg, None
+            return True, "", {
+                "tipo": "senha_gerada_revelar",
+                "servico": _serv_sg,
+                "confirmado": bool(
+                    _pedido_sg.get("confirmado"))}
+        try:
+            import autoavaliacao as _aa
+            _pedido_aa = _aa.reconhecer(original)
+        except Exception:
+            _pedido_aa = None
+        if _pedido_aa:
+            if _pedido_aa.get("acao") == "negado":
+                return True, (
+                    "Beleza, Senhor. Não me avalio "
+                    "agora."), None
+            # v7.16.4: ack imediato, nunca silencio
+            # (reteste: 60s+ sem resposta nenhuma).
+            return True, ("Vou me avaliar agora, Senhor — "
+                          "já conto a nota."), {
+                "tipo": "autoavaliacao"}
         # v7.12.4 PRIORIDADE EXATA (erro real
         # 14:46): teste do tablet Samsung e local
         # deterministico, antes de rede/casa/TV/
@@ -2982,6 +3131,28 @@ def _processar_comando_impl(texto, agora=None,
                 "travar ele. Já mando o relatório "
                 "de sucesso ou falha."), {
                 "tipo": "tablet_samsung_teste"}
+        try:
+            import defesa_curriculo as _dc_pri
+            _pedido_dc = _dc_pri.reconhecer(original)
+        except Exception:
+            _pedido_dc = None
+        if _pedido_dc:
+            _tipo_dc = _pedido_dc.get("tipo")
+            if _tipo_dc == "defesa_curriculo":
+                return True, _dc_pri. \
+                    texto_curriculo(), None
+            if _tipo_dc == "defesa_licao":
+                return True, _dc_pri.texto_licao(
+                    _pedido_dc.get("ferramenta")), None
+            if _tipo_dc == "defesa_licao_feita":
+                return True, _dc_pri.marcar_feita(
+                    _pedido_dc.get("ferramenta")), None
+            if _tipo_dc == "defesa_progresso":
+                return True, _dc_pri. \
+                    texto_progresso(), None
+            return True, (
+                "Beleza, Senhor. Currículo de "
+                "defesa parado por agora."), None
         try:
             import defesa_rede as _dr_pri
             _pedido_pri = _dr_pri.reconhecer(original)
@@ -3039,6 +3210,23 @@ def _processar_comando_impl(texto, agora=None,
             return True, _conta_pri.texto_aviso(
                 _pedido_conta.get("servico"),
                 onde="Configurações > Google"), None
+        try:
+            import autodiagnostico as _auto_cmd
+            # v7.15.6: pergunta pelo andamento devolve
+            # o parcial; ordem nova roda com prazo por
+            # area e relatorio sempre.
+            if _auto_cmd.reconhecer_pergunta(original):
+                _parcial = _auto_cmd.estado_parcial()
+                if _parcial:
+                    return True, _parcial, None
+            if _auto_cmd.reconhecer(original):
+                if _auto_cmd.rodando():
+                    return True, (
+                        _auto_cmd.estado_parcial()
+                        or "Já tô nisso, Senhor."), None
+                return True, _auto_cmd.executar(), None
+        except Exception:
+            pass
         try:
             import diagnostico_pc as _dpc_pri
             _pedido_cam = _dpc_pri.reconhecer(
@@ -3396,6 +3584,63 @@ def _processar_comando_impl(texto, agora=None,
             else "Ligando o vídeo, Senhor."), {
             "tipo": "video_telegram_ligar"}
 
+    # Autonomia sem rodinha (v7.18.7): planejar ->
+    # executar -> verificar -> corrigir -> aprender.
+    # Freio SO sistema e segredos (ordem 18/12 05:41);
+    # resto liberado com Diario + desfazer (autonomia.py).
+    try:
+        import autonomia as _aut_topo
+        _aut_pedido = _aut_topo.reconhecer(original)
+    except Exception:
+        _aut_topo = None
+        _aut_pedido = None
+    if _aut_pedido:
+        if _aut_pedido["tipo"] == "autonomia_explicar":
+            return True, _aut_topo.texto_explicar(), {
+                "tipo": "autonomia_explicar"}
+        if _aut_pedido["tipo"] == "autonomia_desfazer":
+            return True, ("Deixa comigo, Senhor — "
+                          "desfazendo a última liberada "
+                          "do Diário."), {
+                "tipo": "autonomia_desfazer"}
+        if _aut_pedido["tipo"] == "autonomia_rodinha":
+            return True, _aut_topo.ativar_sem_rodinha(), {
+                "tipo": "autonomia_rodinha"}
+        _freio = _aut_topo.freio(_aut_pedido["objetivo"])
+        if _freio:
+            return True, (
+                "Aqui eu paro, Senhor: isso é freio de "
+                "%s. Com seu sim explícito eu sigo; sem "
+                "ele, não mexi em nada." % _freio), None
+        return True, (
+            "Deixa comigo, Senhor — planejo, executo, "
+            "confiro e corrijo sozinho. Já volto com o "
+            "resultado, não com pergunta."), {
+            "tipo": "autonomia_resolver",
+            "objetivo": _aut_pedido["objetivo"]}
+
+    # Autocuidado (v7.18.5): se consertar/se cuidar/
+    # relatorio do aprendizado, local sem cerebro.
+    # Relatorio responde na hora; ciclo roda em thread.
+    try:
+        import autocuidado as _ac_topo
+        _ac_pedido = _ac_topo.reconhecer(original)
+    except Exception:
+        _ac_pedido = None
+    if _ac_pedido:
+        if _ac_pedido["tipo"] == "relatorio_aprendizado":
+            return True, _ac_topo.relatorio_aprendizado(), {
+                "tipo": "relatorio_aprendizado"}
+        return True, (
+            "Deixa comigo, Senhor — vou me conferir, "
+            "consertar o seguro sem te chamar e já volto "
+            "com o resumo. Arquivo seu eu não apago."
+            if _ac_pedido["tipo"] == "se_consertar" else
+            "Me cuidando, Senhor: conserto seguro, limpeza "
+            "só do regenerável, backup do meu código e "
+            "saúde do PC. Já volto com o resumo."
+        ), {"tipo": _ac_pedido["tipo"]}
+
     # Auto-reparo (v7.4.9): ideias surrupiadas com
     # credito, local sem cerebro; nada externo roda.
     try:
@@ -3670,6 +3915,45 @@ def _processar_comando_impl(texto, agora=None,
             return True, "Tirando a foto, Senhor.", {
                 "tipo": "foto_pedida"}
 
+    # Confirmacao por foto (v7.19.0, ordem dele
+    # 18/12 06:05): incerto -> foto no Telegram
+    # perguntando "e voce, Senhor?"; sim/nao dele SO
+    # vale com pendencia fresca e ensina (corpo/andar
+    # no sim, negado no nao). Antes da identificacao
+    # comum pra "sou eu" fechar a pendencia ensinando.
+    _ctx_conf = contexto if isinstance(contexto, dict) \
+        else {}
+    try:
+        import presenca_casa as _pc_conf
+        _conf_ident = \
+            _pc_conf.reconhecer_resposta_confirmacao(
+                original, agora=agora,
+                contexto_resposta=bool(
+                    _ctx_conf.get(
+                        "resposta_a_desconhecido")
+                    or _ctx_conf.get("resposta_a_foto")))
+    except Exception:
+        _pc_conf = None
+        _conf_ident = None
+    if _conf_ident:
+        try:
+            _txt_conf, _acao_conf = \
+                _pc_conf.executar_comando(
+                    _conf_ident, agora=agora)
+            return True, _txt_conf, _acao_conf
+        except Exception:
+            return True, (
+                "Desculpa, Senhor — foto vazia, não "
+                "tinha ninguém. Cancelei a pergunta."
+                if _conf_ident.get(
+                    "classificacao") == "ninguem" else
+                "Entendido, Senhor. Era você."
+                if _conf_ident.get("confirmou") else
+                "Entendido, Senhor. Não é você. "
+                "É algum estranho ou quer que eu "
+                "registre como conhecido?"), \
+                _conf_ident
+
     # Identificacao dita (v7.4.4, frase exata dele:
     # "Sou eu" apos foto de corpo sem rosto): isolada
     # igual a foto, antes de correcao/regras/cerebro.
@@ -3930,6 +4214,44 @@ def _processar_comando_impl(texto, agora=None,
             return True, _txt_olhos_int, {
                 "tipo": "olhos_interruptor",
                 "abertos": bool(_olhos_int.get("abertos"))}
+        # Cameras por comodo (v7.19.2): sala e
+        # futuras, mesmo reconhecimento do quarto.
+        try:
+            import cameras_comodos as _cc_cmd
+            _cc_pedido = _cc_cmd.reconhecer_comando(
+                original)
+        except Exception:
+            _cc_cmd = None
+            _cc_pedido = None
+        if _cc_pedido:
+            return True, _cc_cmd.executar_comando(
+                _cc_pedido), None
+        # YOLO leve local (v7.19.1): pessoas/animais/
+        # objetos do quadro; nome so rosto/corpo.
+        try:
+            import visao_yolo as _vy_cmd
+            _yolo_cmd = _vy_cmd.reconhecer_comando(original)
+        except Exception:
+            _vy_cmd = None
+            _yolo_cmd = None
+        if _yolo_cmd:
+            if _yolo_cmd.get("tipo") == \
+                    "visao_yolo_instalar":
+                _vy_cmd.DetectorYolo().\
+                    garantir_modelo_async()
+                return True, (
+                    "Baixando o YOLO leve oficial "
+                    "(~3,6 MB, conferido), Senhor. "
+                    "Ele roda local, sem nuvem."), None
+            _olhos_yolo = None
+            try:
+                import modo_vivo as _mv_yolo
+                _olhos_yolo = _mv_yolo.obter_modo_vivo(
+                ).estado_olhos()
+            except Exception:
+                pass
+            return True, _vy_cmd.texto_estado(
+                _olhos_yolo), None
         # Movimento de pessoa (v7.6.1, "Faz ele
         # detectar movimento"): "tem movimento ai?"
         # local instantaneo, estado real, sem cerebro.
@@ -4296,6 +4618,57 @@ def _processar_comando_impl(texto, agora=None,
     # so com sim). v7.10.7: Roku despausado — a
     # rede nao intercepta Roku/tv da sala, quem
     # manda e o casa_roku logo abaixo.
+    # v7.16.5: tailscale antes de rede/rota da casa
+    # ('instala o tailscale na casa' era roubado
+    # pela rota da pagina e caia no silencio).
+    # v7.17.9: 'conecta tudo'/Tailscale DESTE PC
+    # antes da casa (casa ja conectada nao se toca).
+    try:
+        import conecta_tudo as _ct_cmd
+        _pedido_ct_cmd = _ct_cmd.reconhecer(original)
+    except Exception:
+        _pedido_ct_cmd = None
+    if _pedido_ct_cmd:
+        if _pedido_ct_cmd.get("acao") == "negado":
+            return True, ("Beleza, Senhor. Não "
+                          "conecto nada agora."), None
+        return True, ("Conectando tudo, Senhor — "
+                      "PC na sua rede privada e "
+                      "porta direta com a Muse…"), {
+            "tipo": "conecta_tudo",
+            "pedido": _pedido_ct_cmd}
+    try:
+        import casa_tailscale as _ts_cmd
+        _pedido_ts_cmd = _ts_cmd.reconhecer(original)
+    except Exception:
+        _pedido_ts_cmd = None
+    if _pedido_ts_cmd:
+        if _pedido_ts_cmd.get("acao") == "negado":
+            return True, ("Beleza, Senhor. Não "
+                          "instalo o Tailscale "
+                          "agora."), None
+        _ack_ts_cmd = {
+            "instalar": "Instalando o tailscale "
+                        "na casa, Senhor",
+            "consulta": "Conferindo o tailscale "
+                        "na casa, Senhor…",
+            "abrir_link": "Abrindo o link do "
+                          "tailscale no navegador, "
+                          "Senhor…",
+            "enviar_link_telegram":
+                "Mandando o link do tailscale "
+                "pro seu Telegram, Senhor…",
+            "parar": "Parando o tailscale da "
+                     "casa, Senhor…",
+            "desinstalar": "Desinstalando o "
+                           "tailscale da casa, "
+                           "Senhor…",
+        }.get(_pedido_ts_cmd.get("acao"),
+              "Cuidando do tailscale na casa, "
+              "Senhor…")
+        return True, _ack_ts_cmd, {
+            "tipo": "tailscale_casa",
+            "pedido": _pedido_ts_cmd}
     try:
         import rede_inventario as _rede_cmd
         _pedido_rede = _rede_cmd.reconhecer(original)
@@ -4766,6 +5139,33 @@ def _processar_comando_impl(texto, agora=None,
                     "tipo": "casa_luz",
                     "pedido": pedido_casa,
                     "precisa_confirmar": True}
+            elif pedido_casa["tipo"] == \
+                    "tailscale_casa":
+                # v7.16.5: ack imediato, nunca
+                # silencio (reteste 22:36: 90s mudo;
+                # tipo faltava no conjunto thread).
+                _ack_ts = {
+                    "instalar": "Instalando o "
+                        "tailscale na casa, Senhor",
+                    "consulta": "Conferindo o "
+                        "tailscale na casa, Senhor…",
+                    "abrir_link": "Abrindo o link "
+                        "do tailscale no "
+                        "navegador, Senhor…",
+                    "enviar_link_telegram":
+                        "Mandando o link do "
+                        "tailscale pro seu "
+                        "Telegram, Senhor…",
+                    "parar": "Parando o tailscale "
+                        "da casa, Senhor…",
+                    "desinstalar": "Desinstalando o "
+                        "tailscale da casa, Senhor…",
+                }.get(pedido_casa.get("acao"),
+                      "Cuidando do tailscale na "
+                      "casa, Senhor…")
+                return True, _ack_ts, {
+                    "tipo": "tailscale_casa",
+                    "pedido": pedido_casa}
             elif pedido_casa["tipo"] == "cena_cheguei":
                 return True, "", {"tipo": "cena_cheguei"}
             elif pedido_casa["tipo"] == \
@@ -5080,6 +5480,10 @@ def _processar_comando_impl(texto, agora=None,
     # ele mesmo com sim — antes do fluxo antigo que
     # lia 'desliga' como desligar o PC em 30 min.
     # Luz/TV/PC/dorme nao entram (ver funcao).
+    resultado_desinstalar = _comando_desinstalar(original)
+    if resultado_desinstalar is not None:
+        return resultado_desinstalar
+
     resultado_desligar = _comando_desligar_ultron(t)
     if resultado_desligar is not None:
         return resultado_desligar
@@ -5282,15 +5686,17 @@ def _processar_comando_impl(texto, agora=None,
     if "piada" in t:
         return True, random.choice(_PIADAS), None
 
-    m = re.search(r"gera(?:r)? senha de (\d+)", t)
-    if m:
-        n = max(4, min(64, int(m.group(1))))
-        alfabeto = string.ascii_letters + string.digits + "!@#"
-        senha = "".join(secrets.choice(alfabeto) for _ in range(n))
-        return True, f"Sua senha de {n} caracteres: {senha}", None
-    if "gera senha" in t or "gerar senha" in t:
-        senha = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(12))
-        return True, f"Sua senha de 12 caracteres: {senha}", None
+    # v7.16.2: "gera senha" NUNCA mostra a senha
+    # na conversa (antes vazava aqui). Mascarada
+    # + cofre; revelar so na tela do PC.
+    if "gera senha" in t or "gerar senha" in t \
+            or "cria senha" in t:
+        import senha_gerada as _sg2
+        _m_sg = re.search(r"senha de (\d+)", t)
+        _n_sg = int(_m_sg.group(1)) if _m_sg else 20
+        _ok_sg2, _txt_sg2 = _sg2.criar_e_guardar(
+            "conta", tamanho=max(12, min(64, _n_sg)))
+        return True, _txt_sg2, None
 
     m = re.search(r"(\d+)\s*%\s*de\s*(\d+(?:[.,]\d+)?)", t)
     if m and "%" in t:
