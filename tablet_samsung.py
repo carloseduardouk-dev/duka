@@ -33,7 +33,7 @@ import socket
 import subprocess
 import unicodedata
 
-VERSAO = "v7.15.3"
+VERSAO = "v7.16.1"
 PORTA_ADB_PADRAO = 5555
 
 
@@ -84,12 +84,18 @@ def reconhecer(texto):
         return None
     if re.search(r"\b(positivo|ypy)\b", t):
         return None
+    # v7.16.4: "o tablet samsung ta na rede?" e
+    # presenca (prova_real), nunca teste/desbloqueio.
+    # So ordem explicita testa/desbloqueia/invade.
+    if re.search(r"\b(ta|esta)\s+na\s+rede\b", t) \
+            and not re.search(
+                r"\b(testa|testar|desbloqueia|"
+                r"desbloquear|invade|invadir)\b", t):
+        return None
     acao = re.search(
         r"\b(testa|testar|teste|tenta|tentar|"
         r"desbloqueia|desbloquear|desbloqueio|"
-        r"invade|invadir|invasao|relatorio|"
-        r"confere|conferir|verifica|verificar|"
-        r"audita|auditar|defesa|rede)\b", t)
+        r"invade|invadir|invasao|relatorio)\b", t)
     if not acao:
         return None
     if re.search(

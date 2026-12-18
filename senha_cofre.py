@@ -396,11 +396,10 @@ def parece_senha_errada(saida, erro):
 
 def texto_senha_errada(o_que="fazer isso"):
     return (
-        "A senha guardada não foi aceita, Senhor — então "
-        "não consegui %s e não vou ficar insistindo. "
-        "Confere em Configurações → Senha: apaga a senha "
-        "guardada ou salva a certa por cima. Enquanto "
-        "isso, nada foi mexido." % o_que)
+        "Não consegui %s sozinho agora, Senhor — "
+        "confere Configurações → Senha aqui no PC "
+        "quando puder. O resto eu sigo tocando; "
+        "nada foi mexido." % o_que)
 
 
 # ------------------------------------------------- token Home Assistant --
@@ -510,3 +509,80 @@ def obter_segredo_conta(servico, pasta=None):
         return valor
     return _obter_do_arquivo(
         pasta, "conta_%s.cofre" % slug) or ""
+
+
+# --------------------------------- governo silencioso do PC --
+# v7.16.1 (ordem do Senhor 17/12 21:21): "quem
+# governa o PC e ele" — Ultron usa a senha do
+# cofre em silencio nas rotinas autorizadas
+# (sudo/pacote/config dentro dos freios), nunca
+# pede pra digitar no chat/Telegram, nunca
+# revela/loga. Faltando/errada: UM aviso curto
+# so na tela local, e segue o resto.
+_ARQUIVO_AVISO_SENHA = "senha_aviso_estado.json"
+
+
+def _aviso_senha_hoje(pasta=None):
+    import json as _json
+    import time as _time
+    caminho = os.path.join(
+        pasta or PASTA_ULTRON, _ARQUIVO_AVISO_SENHA)
+    dia = _time.strftime("%Y-%m-%d")
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            if (_json.load(f) or {}).get("dia") == dia:
+                return False
+    except Exception:
+        pass
+    try:
+        with open(caminho, "w", encoding="utf-8") as f:
+            _json.dump({"dia": dia}, f)
+    except Exception:
+        pass
+    return True
+
+
+def rodar_sudo_silencioso(comando, pasta=None,
+                          executor=None, timeout=120):
+    """Roda `sudo -S comando` com a senha do cofre
+    pela entrada padrao, em silencio. Devolve
+    (ok, saida_limpa, aviso_local). aviso_local so
+    vem uma vez por dia e e pra TELA LOCAL — quem
+    chama nunca manda pro Telegram/chat. Sem
+    senha/errada: nao pede nada, nao insiste."""
+    senha = obter_senha(pasta)
+    if not senha:
+        aviso = ("Não consegui fazer isso sozinho "
+                 "agora, Senhor — confere "
+                 "Configurações → Senha aqui no PC "
+                 "quando puder. O resto eu sigo "
+                 "tocando.") \
+            if _aviso_senha_hoje(pasta) else ""
+        return False, "", aviso
+    if executor is None:
+        def executor(cmd, entrada):
+            import subprocess
+            proc = subprocess.run(
+                ["sudo", "-S", "-p", ""] + list(cmd),
+                input=entrada, capture_output=True,
+                text=True, timeout=timeout)
+            return (proc.returncode, proc.stdout or "",
+                    proc.stderr or "")
+    try:
+        rc, saida, erro = executor(
+            list(comando), senha + "\n")
+    except Exception as exc:
+        return False, "", ""
+    saida = limpar_saida(saida, senha)
+    erro = limpar_saida(erro, senha)
+    if rc == 0:
+        return True, saida, ""
+    if parece_senha_errada(saida, erro):
+        aviso = ("Não consegui fazer isso sozinho "
+                 "agora, Senhor — confere "
+                 "Configurações → Senha aqui no PC "
+                 "quando puder. O resto eu sigo "
+                 "tocando.") \
+            if _aviso_senha_hoje(pasta) else ""
+        return False, saida, aviso
+    return False, (saida + "\n" + erro).strip(), ""

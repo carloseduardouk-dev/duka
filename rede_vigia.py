@@ -774,6 +774,32 @@ class RegistroRede(object):
                     aparelho["presente"] = False
                     aparelho["ausente_desde"] = agora_iso
             self.salvar()
+        # v7.16.1 (Prova Real): varios desconhecidos
+        # na mesma varredura = UM aviso so, listando
+        # todos. Nada de 3 alertas seguidos no meio
+        # da conversa.
+        if len(eventos) > 1:
+            rotulos = []
+            for evento in eventos:
+                aparelho = evento.get("aparelho") or {}
+                nome = aparelho.get("nome_dado") \
+                    or aparelho.get("nome") or ""
+                rotulos.append(
+                    "%s (%s)" % (nome, aparelho.get("ip"))
+                    if nome else str(aparelho.get("ip")))
+            eventos = [{
+                "tipo": "aparelhos_desconhecidos",
+                "aparelhos": [e.get("aparelho")
+                              for e in eventos],
+                "aparelho": eventos[0].get("aparelho"),
+                "mensagem": (
+                    "%d aparelhos desconhecidos na sua "
+                    "rede, Senhor: %s. Conhece algum? "
+                    "Dá pra nomear ou ignorar em "
+                    "Configurações → Diário, aba Rede "
+                    "Wi-Fi." % (len(rotulos),
+                                ", ".join(rotulos))),
+                "importante": True}]
         return eventos
 
     def _evento_novo(self, aparelho, voltou=False):
