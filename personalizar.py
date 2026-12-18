@@ -118,6 +118,22 @@ class TelaPersonalizar(QWidget):
             self.aparencia.get("expressao")
             if self.aparencia.get("expressao") in EXPRESSOES
             else "Feliz")
+        # v7.18.0: esfera viva (Nucleo) nasce como previa.
+        # estilo_em_uso = carinha salva de verdade; clicar
+        # em Nucleo so mostra na previa, e so o botao
+        # "Usar esfera viva" aprova e troca de verdade.
+        # v7.18.2: Fogo e o padrao; aparencia antiga sem
+        # a marca migra pra ele (Robozinho salvo nao
+        # segura mais). Com a marca, escolha respeitada.
+        if salva and isinstance(salva, dict) and \
+                salva.get("avatar_fogo_v7182") and \
+                self.aparencia.get("estilo") in ESTILOS_AVATAR:
+            self.estilo_em_uso = self.aparencia.get("estilo")
+        else:
+            self.estilo_em_uso = "Fogo"
+        self.aparencia["estilo"] = self.estilo_em_uso
+        self.aparencia["avatar_fogo_v7182"] = True
+        self._previa_nucleo = False
 
         self._botoes_corpo = {}
         self._botoes_visor = {}
@@ -211,6 +227,8 @@ class TelaPersonalizar(QWidget):
                 lambda _checked=False, e=estilo: self._escolher_estilo(e))
             self._botoes_estilo[estilo] = btn
             linha_formato.addWidget(btn)
+        linha_formato.addWidget(
+            self._botao_aprovar_nucleo())
         linha_formato.addStretch()
         grade.addLayout(linha_formato, 6, 0, 1, 2)
 
@@ -287,6 +305,34 @@ class TelaPersonalizar(QWidget):
         btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         btn.setStyleSheet(_estilo_chip(False))
         return btn
+
+    def _botao_aprovar_nucleo(self):
+        """Botao de aprovacao da esfera viva (v7.18.0):
+        so ele troca a carinha de verdade; clicar em
+        Nucleo antes disso e so previa animando."""
+        btn = self._botao_chip("Usar esfera viva")
+        btn.setToolTip(
+            "Aprova a esfera viva como carinha de verdade")
+        btn.clicked.connect(self._aprovar_nucleo)
+        self.btn_aprovar_nucleo = btn
+        return btn
+
+    def _atualizar_botao_nucleo(self):
+        btn = getattr(self, "btn_aprovar_nucleo", None)
+        if btn is None:
+            return
+        if getattr(self, "_previa_nucleo", False):
+            btn.setText("Usar esfera viva")
+            btn.setEnabled(True)
+            btn.setStyleSheet(_estilo_chip(True))
+        elif getattr(self, "estilo_em_uso", "") == "Núcleo":
+            btn.setText("Esfera viva em uso")
+            btn.setEnabled(False)
+            btn.setStyleSheet(_estilo_chip(True))
+        else:
+            btn.setText("Usar esfera viva")
+            btn.setEnabled(False)
+            btn.setStyleSheet(_estilo_chip(False))
 
     def _linha_tema(self):
         """v7.3.4: botoes de cor do robozinho/tema, 28x28,
@@ -394,12 +440,19 @@ class TelaPersonalizar(QWidget):
         na hora e ja persiste. Sem pai completo (teste),
         grava direto no mesmo arquivo."""
         self.aparencia["expressao"] = self.expressao_previa
+        # Previa da esfera NAO vaza pro Ultron de verdade:
+        # enquanto nao aprovar, o estilo enviado/salvo
+        # continua o que ja estava em uso.
+        aparencia_enviar = dict(self.aparencia)
+        if getattr(self, "_previa_nucleo", False):
+            aparencia_enviar["estilo"] = \
+                self.estilo_em_uso
         aplicar = getattr(self._pai,
                           "aplicar_personalizar_ao_vivo",
                           None)
         if callable(aplicar):
             try:
-                aplicar(aparencia=dict(self.aparencia),
+                aplicar(aparencia=aparencia_enviar,
                         nome=nome, tratamento=tratamento,
                         yasmin_rosa=yasmin_rosa)
             except Exception:
@@ -407,7 +460,7 @@ class TelaPersonalizar(QWidget):
         else:
             try:
                 dados = carregar_memoria()
-                dados["aparencia"] = dict(self.aparencia)
+                dados["aparencia"] = aparencia_enviar
                 dados["cor_tema"] = self.cor_tema
                 if yasmin_rosa is not None:
                     dados["yasmin_rosa_ligado"] = bool(
@@ -420,8 +473,14 @@ class TelaPersonalizar(QWidget):
             except Exception:
                 pass
         try:
-            self.lbl_status.setText(
-                "Já valendo e salvo — sem reiniciar.")
+            if getattr(self, "_previa_nucleo", False):
+                self.lbl_status.setText(
+                    "Prévia da esfera viva — ainda não "
+                    "troquei. Aperte “Usar esfera viva” "
+                    "pra aprovar.")
+            else:
+                self.lbl_status.setText(
+                    "Já valendo e salvo — sem reiniciar.")
         except Exception:
             pass
 
@@ -438,10 +497,51 @@ class TelaPersonalizar(QWidget):
         self._aplicar_ao_vivo()
 
     def _escolher_estilo(self, estilo):
+        # Nucleo = previa primeiro (v7.18.0): mostra a
+        # esfera viva animando aqui, mas NAO troca a
+        # carinha de verdade nem salva como estilo ate o
+        # Senhor aprovar em "Usar esfera viva".
+        if estilo == "Núcleo" and \
+                self.estilo_em_uso != "Núcleo":
+            self._previa_nucleo = True
+            self.aparencia["estilo"] = "Núcleo"
+            self._atualizar_previa()
+            self._atualizar_destaques()
+            try:
+                self.lbl_status.setText(
+                    "Prévia da esfera viva — ainda não "
+                    "troquei. Veja Falando/Pensando e "
+                    "aperte “Usar esfera viva” pra "
+                    "aprovar.")
+            except Exception:
+                pass
+            return
+        self._previa_nucleo = False
+        self.estilo_em_uso = estilo
         self.aparencia["estilo"] = estilo
+        self.aparencia["avatar_fogo_v7182"] = True
         self._atualizar_previa()
         self._atualizar_destaques()
         self._aplicar_ao_vivo()
+
+    def _aprovar_nucleo(self):
+        """Aprovacao do Senhor: agora sim a esfera viva
+        vira a carinha de verdade e fica salva."""
+        if not getattr(self, "_previa_nucleo", False):
+            return
+        self._previa_nucleo = False
+        self.estilo_em_uso = "Núcleo"
+        self.aparencia["estilo"] = "Núcleo"
+        self.aparencia["avatar_fogo_v7182"] = True
+        self._atualizar_previa()
+        self._atualizar_destaques()
+        self._aplicar_ao_vivo()
+        try:
+            self.lbl_status.setText(
+                "Esfera viva aprovada e já valendo, "
+                "Senhor — pulsando com voz e pensamento.")
+        except Exception:
+            pass
 
     def _escolher_expressao(self, expressao):
         # Expressao da previa: mostra na previa e ja
@@ -526,6 +626,7 @@ class TelaPersonalizar(QWidget):
                 "Yasmin rosa/roxo: desligado")
             btn_yasmin.setStyleSheet(_estilo_chip(
                 bool(self.yasmin_rosa)))
+        self._atualizar_botao_nucleo()
 
     # ---------- salvar ----------
 
@@ -533,6 +634,11 @@ class TelaPersonalizar(QWidget):
         nome = self.campo_nome.text().strip() or NOME_PADRAO
         dados = carregar_memoria()
         dados["aparencia"] = dict(self.aparencia)
+        # Salvar NAO aprova a esfera sozinho: previa
+        # pendente mantem o estilo que ja estava em uso.
+        if getattr(self, "_previa_nucleo", False):
+            dados["aparencia"]["estilo"] = \
+                self.estilo_em_uso
         dados["aparencia"]["expressao"] = self.expressao_previa
         dados["nome_assistente"] = nome
         dados["tratamento"] = self.tratamento
@@ -548,8 +654,15 @@ class TelaPersonalizar(QWidget):
             except Exception:
                 pass
         trat_txt = "formal (senhor)" if self.tratamento == "formal" else "informal"
-        self.lbl_status.setText(f"Confirmado! \"{nome}\" ({trat_txt}) — já estava valendo, sem reiniciar.")
+        if getattr(self, "_previa_nucleo", False):
+            self.lbl_status.setText(
+                "Salvo sem trocar a carinha — a esfera "
+                "continua só na prévia até aprovar em "
+                "“Usar esfera viva”.")
+        else:
+            self.lbl_status.setText(f"Confirmado! \"{nome}\" ({trat_txt}) — já estava valendo, sem reiniciar.")
         self._atualizar_previa()
+        self._atualizar_destaques()
 
 
     def _montar_interface_compacta(self):
@@ -624,6 +737,9 @@ class TelaPersonalizar(QWidget):
             self._botoes_estilo[estilo] = btn
             linha_estilo.addWidget(btn)
         lay_esq.addLayout(linha_estilo)
+        # Aprovacao da esfera viva: previa primeiro,
+        # troca so depois que o Senhor aprovar aqui.
+        lay_esq.addWidget(self._botao_aprovar_nucleo())
 
         lay_esq.addWidget(self._rotulo("Tratamento:"))
         linha_trat = QHBoxLayout()

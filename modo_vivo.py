@@ -332,6 +332,14 @@ EXTENSOES_PARCIAL = {".crdownload", ".part", ".download",
                      ".partial", ".tmp"}
 
 
+def _estado_comodos_seguro():
+    try:
+        import cameras_comodos as _cc
+        return _cc.estado_comodos()
+    except Exception:
+        return {}
+
+
 def _sem_acento(texto):
     return "".join(c for c in unicodedata.normalize("NFD", texto or "")
                    if unicodedata.category(c) != "Mn")
@@ -423,7 +431,12 @@ def _estado_padrao():
             "estado_atualizacao_pc": "",
             # Sede de sabedoria (v6.9.9): ligada por padrao,
             # 1x por dia fora do silencio; freio e a Muse.
-            "sede_sabedoria": True}
+            "sede_sabedoria": True,
+            # Autocuidado (v7.18.5): 1x por dia ele se
+            # conserta (seguro, sem sim), se limpa so do
+            # catalogo regeneravel, faz backup do proprio
+            # codigo e mede a saude. Arquivo do Senhor: nunca.
+            "autocuidado": True}
 
 
 def _sanitizar_estado(bruto):
@@ -463,6 +476,8 @@ def _sanitizar_estado(bruto):
         estado.get("clipboard_inteligente", True))
     estado["sede_sabedoria"] = bool(
         estado.get("sede_sabedoria", True))
+    estado["autocuidado"] = bool(
+        estado.get("autocuidado", True))
     estado["atualizacao_pc_automatica"] = bool(
         estado.get("atualizacao_pc_automatica", True))
     for _chave in ("ultima_conferencia_atualizacao_pc",
@@ -3150,7 +3165,8 @@ class MotorModoVivo(object):
             texto, _usado, _falhas = \
                 chamar_com_failover_detalhado(
                     prompt, ordem, chamadores,
-                    falhas_previas=falhas_previas)
+                    falhas_previas=falhas_previas,
+                    tarefa=decisao.get("tarefa"))
         except Exception:
             return ""
         return texto or ""
@@ -3737,6 +3753,7 @@ class ServicoModoVivo(object):
         self._ultimo_tick_descoberta = 0.0
         self._ultimo_tick_tela = 0.0
         self._lock_sabedoria = threading.Lock()
+        self._lock_autocuidado = threading.Lock()
         # Vigia de atualizacao comum (v7.1.9): uma
         # conferencia/instalacao por vez, fora da thread
         # de vida pra download grande nao travar o resto.
@@ -3751,6 +3768,36 @@ class ServicoModoVivo(object):
             _memoria.garantir_inventario_casa()
         except Exception:
             pass
+
+        # v7.18.0 ("ensina as tres"): a Muse pode
+        # cutucar a vigia do correio pela porta do
+        # Tailscale (POST /atualizar-agora) sem
+        # esperar o tick de 5 min.
+        try:
+            import conecta_tudo as _ct_gatilho
+            _ct_gatilho.registrar_gatilho_atualizacao(
+                self._atualizar_correio_agora)
+        except Exception:
+            pass
+
+    def _atualizar_correio_agora(self):
+        """Cutucao da Muse pela porta: baixa da caixa
+        e verifica o zip na hora, pelo caminho de
+        sempre (instala + evento de reinicio)."""
+        try:
+            import correio as _correio_agora
+            _correio_agora.baixar_da_caixa(
+                pasta_dados=self.motor.pasta_dados)
+        except Exception:
+            pass
+        texto = self.verificar_zip_correio()
+        if texto:
+            self._avisar({
+                "tipo": "conversa", "mensagem": texto,
+                "importante": True,
+                "expressao": "Feliz",
+                "humor": self.estado.get("humor"),
+                "energia": self.estado.get("energia")})
 
     # ---- ouvintes / eventos ----
     def adicionar_ouvinte(self, funcao):
@@ -4055,6 +4102,51 @@ class ServicoModoVivo(object):
             return resultado
         finally:
             self._lock_sabedoria.release()
+
+    # ---- autocuidado (v7.18.5) ----
+    def definir_autocuidado(self, ligado):
+        with self._lock:
+            self.estado["autocuidado"] = bool(ligado)
+            self.motor.salvar()
+        self._avisar({"tipo": "estado"})
+        return ("Autocuidado ligado, Senhor: 1x por dia eu "
+                "me confiro e conserto o seguro sem te "
+                "chamar, limpo só cache velho regenerável, "
+                "faço backup do meu código e meço a saúde "
+                "do PC. Arquivo seu eu nunca apago."
+                if ligado else
+                "Autocuidado desligado: não mexo em mim "
+                "sozinho; só quando você mandar 'se cuida'.")
+
+    def autocuidar_agora(self, origem="manual", agora=None):
+        """Ciclo de autocuidado (thread de quem chama).
+        Manual forca; diario respeita 1x/dia."""
+        if not self._lock_autocuidado.acquire(blocking=False):
+            return {"ok": False, "rodou": False,
+                    "texto": "Já tô me cuidando agora, "
+                             "Senhor — um instante."}
+        try:
+            import autocuidado
+            resultado = autocuidado.executar_ciclo(
+                pasta_dados=self.motor.pasta_dados,
+                home=self.motor.home,
+                agora=agora or self.motor.agora(),
+                forcar=(origem == "manual"),
+                aprender=lambda: self.aprender_agora(
+                    origem="diaria",
+                    agora=agora or self.motor.agora())
+                if self.estado.get("sede_sabedoria", True)
+                else None)
+            if resultado.get("rodou"):
+                self.motor.registrar(
+                    "autocuidado", "Autocuidado do dia",
+                    motivo="se consertar, se cuidar e "
+                           "aprender sozinho (%s)" % origem,
+                    resultado=resultado["texto"][:300],
+                    origem="autocuidado")
+            return resultado
+        finally:
+            self._lock_autocuidado.release()
 
     # ---- caixa de correio Muse<->Ultron (v6.7.15) ----
     def definir_correio(self, ligada):
@@ -4435,28 +4527,27 @@ class ServicoModoVivo(object):
 
 
     def _tick_atualizacao_correio(self, agora_ts):
-        """v7.3.6: zip novo no correio se atualiza
-        sozinho. Checagem leve a cada 20 min (descida
-        rclone + procurar zip), fora da madrugada e do
-        'dorme' (Modo Vivo pausado). Gravacao/Vigia em
-        uso: espera o proximo tick, sem adiar pra
-        sempre. Aviso curto Conversa + Telegram 1x."""
+        """Ele mesmo se atualiza (ordem 18/12 05:10):
+        confere o correio de 2 em 2 min, baixa, valida,
+        instala e reinicia sem clique. Madrugada NAO
+        segura (silencio e pra conversa, nao pra
+        atualizacao) e a Vigia ligada tambem nao (olhos
+        sempre abertos adiariam pra sempre). Gravacao
+        manual em uso: espera 1 min e tenta de novo.
+        So o 'dorme'/correio desligado segura."""
         if agora_ts - getattr(
                 self, "_ultimo_tick_update_correio",
-                0.0) < 20 * 60:
+                0.0) < 2 * 60:
             return
         self._ultimo_tick_update_correio = agora_ts
         if not self.estado.get("correio", True) \
                 or not self.ativo:
             return
         try:
-            if self.motor.em_silencio(self.motor.agora()):
-                return
             import webcam_gravacao as _wg_up
             if _wg_up.obter_gravador().ocupado:
-                return
-            import vigia as _vigia_up
-            if _vigia_up.obter_vigia().vigiando:
+                self._ultimo_tick_update_correio = \
+                    agora_ts - 60
                 return
         except Exception:
             pass
@@ -5437,9 +5528,33 @@ class ServicoModoVivo(object):
                     agora.timestamp())
             except Exception:
                 ocioso_s = None
+            # v7.19.0 celular dele na rede (cache 60 s):
+            # so confirma corpo+andar; sozinho nao nomeia.
+            celular_presente = None
+            try:
+                cache = getattr(
+                    self, "_celular_presenca_cache", None)
+                if cache and agora.timestamp() - cache[0] < 60:
+                    celular_presente = cache[1]
+                else:
+                    import casa_ha as _casa_id
+                    nome_cel = str(_casa_id.carregar_config(
+                    ).get("celular_nome") or "").strip()
+                    if nome_cel:
+                        import respostas_locais as _rl_id
+                        celular_presente = any(
+                            a.get("presente") and nome_cel.lower()
+                            in _rl_id._nome_aparelho(a).lower()
+                            for a in
+                            (_rl_id._aparelhos_rede() or []))
+                    self._celular_presenca_cache = (
+                        agora.timestamp(), celular_presente)
+            except Exception:
+                celular_presente = None
             eventos = _pc.obter_detector().observar(
                 rostos, agora, brilho=brilho,
-                atividade_pc_s=ocioso_s)
+                atividade_pc_s=ocioso_s,
+                celular_presente=celular_presente)
         except Exception:
             return
         for evento in eventos or []:
@@ -5946,7 +6061,15 @@ class ServicoModoVivo(object):
                     olhos.estado_movimento()
                     if olhos is not None and hasattr(
                         olhos, "estado_movimento")
-                    else {})}
+                    else {}),
+                "yolo": (
+                    olhos.estado_yolo()
+                    if olhos is not None and hasattr(
+                        olhos, "estado_yolo") else {}),
+                # v7.19.2 cameras por comodo (sala/
+                # futuras): ultimo estado da vigia,
+                # sem rede nesta leitura.
+                "comodos": _estado_comodos_seguro()}
 
     def _sincronizar_detector_olhos(self):
         try:
@@ -6601,6 +6724,21 @@ class ServicoModoVivo(object):
         # "dorme"/ordem explicita mantem fechado.
         self.garantir_olhos()
         self._sincronizar_detector_olhos()
+        # v7.19.2: vigia leve das cameras por comodo
+        # (sala/futuras). "dorme"/olhos fechados pausa;
+        # aviso 1x por episodio, nome so confirmado.
+        try:
+            import cameras_comodos as _cc_vigia
+            _cc_vigia.obter_vigia(
+                avisar=self._avisar_camera,
+                pode_vigiar=lambda: bool(
+                    self.ativo
+                    and self.estado.get(
+                        "olhos_abertos", True)
+                    and not self.estado.get(
+                        "dormindo"))).iniciar()
+        except Exception:
+            pass
         with self._lock:
             if self._thread is not None \
                     and self._thread.is_alive():
@@ -6635,6 +6773,11 @@ class ServicoModoVivo(object):
                 "energia": self.estado.get("energia")})
 
     def parar_thread(self):
+        try:
+            import cameras_comodos as _cc_parar
+            _cc_parar.obter_vigia().parar()
+        except Exception:
+            pass
         if self._olhos is not None:
             self._olhos.fechar()
         self._sincronizar_detector_olhos()
@@ -6666,6 +6809,7 @@ class ServicoModoVivo(object):
         # Sede (v6.9.9): primeira checagem 10 min apos
         # abrir (fome, nao spam: 1x por dia), depois 30 min.
         proxima_sabedoria = time.time() + 600
+        proximo_autocuidado = time.time() + 900
         while not self._parar.is_set():
             agora_ts = time.time()
             try:
@@ -6850,6 +6994,40 @@ class ServicoModoVivo(object):
                                     "humor"),
                                 "energia": self.estado.get(
                                     "energia")})
+                # Autocuidado diario (v7.18.5): 1x por dia,
+                # fora do silencio, em thread pra nao travar
+                # o ciclo. Resumo curto na Conversa.
+                if agora_ts >= proximo_autocuidado:
+                    proximo_autocuidado = agora_ts + 1800
+                    agora_dt = self.motor.agora()
+                    if self.ativo and self.estado.get(
+                            "autocuidado", True) \
+                            and not (self.estado.get(
+                                "autoajustes") or {}).get(
+                                "fundo_pausado") \
+                            and not self.motor.em_silencio(
+                                agora_dt):
+                        def _rodar_autocuidado():
+                            try:
+                                resultado = \
+                                    self.autocuidar_agora(
+                                        origem="diaria")
+                                if resultado.get("rodou"):
+                                    self._avisar({
+                                        "tipo": "conversa",
+                                        "mensagem": resultado[
+                                            "texto"],
+                                        "importante": False,
+                                        "expressao": "Feliz",
+                                        "humor": self.estado.get(
+                                            "humor"),
+                                        "energia": self.estado.get(
+                                            "energia")})
+                            except Exception:
+                                pass
+                        threading.Thread(
+                            target=_rodar_autocuidado,
+                            daemon=True).start()
             except Exception:
                 # Morador nao morre por um erro de ciclo.
                 proxima_decisao = time.time() + 60

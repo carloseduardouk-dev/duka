@@ -1,4 +1,8 @@
-# personalidade.py — Ultron v7.3.8 (base v7.1.1)
+# personalidade.py — Ultron v7.18.0
+# v7.18.0 (reel Alexa caseira): personalidade viva
+# em TODO cerebro — humor, zoacao leve de volta,
+# sem xingar o Senhor, serio sem piada
+# (personalidade_viva.py).
 # v7.3.8: segunda chamada da rede de persona nao
 # dobra a espera (prazo curto, senao responde local).
 # v7.1.1: nunca inventar nome de pasta/motivo; correcao do
@@ -94,6 +98,16 @@ import unicodedata
 from datetime import datetime
 
 PASTA_ULTRON = os.path.dirname(os.path.abspath(__file__))
+
+try:
+    from personalidade_viva import (
+        TRECHO_PERSONA_VIVA as _TRECHO_VIVA,
+        TRECHO_PERSONA_VIVA_CURTO as _TRECHO_VIVA_CURTO,
+        aplicar_personalidade as _aplicar_viva)
+except Exception:  # copia antiga sem o modulo
+    _TRECHO_VIVA = ""
+    _TRECHO_VIVA_CURTO = ""
+    _aplicar_viva = None
 
 PERSONA_ULTRON = (
     "Você é o Ultron. Não é um chatbot genérico nem um atendente: "
@@ -224,6 +238,8 @@ PERSONA_ULTRON = (
     "Só alongue se o Carlos pedir explicação, detalhes ou um "
     "passo a passo."
 )
+if _TRECHO_VIVA:
+    PERSONA_ULTRON = PERSONA_ULTRON + "\n" + _TRECHO_VIVA
 
 REFORCO_PERSONA = (
     "[REFORÇO DE PERSONA — leia antes de responder]\n"
@@ -801,6 +817,16 @@ def _regras_texto(limite=1400):
         return ""
 
 
+def _final_persona(pergunta, resposta):
+    texto = _corrigir_nome(resposta)
+    if _aplicar_viva is not None:
+        try:
+            texto = _aplicar_viva(texto, pergunta)
+        except Exception:
+            pass
+    return texto
+
+
 def _corrigir_nome(resposta):
     try:
         import identidade
@@ -874,6 +900,9 @@ PERSONA_ULTRON_CURTA = (
     "\"estou aqui para te ajudar\", \"não hesite em "
     "me comunicar\", saudação vazia)."
 )
+if _TRECHO_VIVA_CURTO:
+    PERSONA_ULTRON_CURTA = (
+        PERSONA_ULTRON_CURTA + " " + _TRECHO_VIVA_CURTO)
 
 LIMITE_PROMPT_LOCAL = 1600
 
@@ -1061,7 +1090,7 @@ def garantir_persona(chamar, prompt, pergunta="",
             and not eh_monitor_generico(resposta) \
             and not eh_robo_generico(resposta) \
             and not eh_frase_vazia(resposta):
-        return _corrigir_nome(resposta)
+        return _final_persona(pergunta, resposta)
     segunda = ""
     if relogio() - _inicio <= float(prazo_s):
         try:
@@ -1082,9 +1111,9 @@ def garantir_persona(chamar, prompt, pergunta="",
                 and not eh_robo_generico(limpa) \
                 and not eh_monitor_generico(limpa) \
                 and not eh_cliche_atendente(limpa):
-            return _corrigir_nome(limpa)
+            return _final_persona(pergunta, limpa)
     if resposta and not eh_recusa_generica(resposta) \
             and len(limpar_cliches(resposta)) >= 25:
         # So o cliche estava errado: a resposta fica, sem ele.
-        return _corrigir_nome(limpar_cliches(resposta))
-    return _corrigir_nome(resposta_em_personagem(pergunta))
+        return _final_persona(pergunta, limpar_cliches(resposta))
+    return _final_persona(pergunta, resposta_em_personagem(pergunta))

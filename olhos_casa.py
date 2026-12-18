@@ -1888,9 +1888,9 @@ def instalar_firewall(pasta=None, executor=None,
                 "a regra so pra casa e confiro.")
     senha = _senha_pc(pasta)
     if not senha:
-        return ("Sem a senha guardada no cofre, "
-                "Senhor — nao instalo nada. Guarda "
-                "a senha do PC e diz de novo.")
+        return ("Sem caminho pra resolver sozinho, "
+                "Senhor — nao instalo nada. Confere "
+                "Configuracoes → Senha aqui no PC.")
     codigo, saida = _rodar_local(
         ["sudo", "-k", "-S", "-p", "",
          "apt-get", "install", "-y", "ufw"],

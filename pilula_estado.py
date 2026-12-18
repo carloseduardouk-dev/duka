@@ -11,7 +11,7 @@
 import os
 import re
 
-VERSAO = "v7.15.3"
+VERSAO = "v7.16.1"
 ATRASO_HOVER_MS = 180
 ZONA_MORTA_PX = 4
 LARGURA_COMPACTA = 360
@@ -118,6 +118,15 @@ def aba_ao_expandir(ultima_aba, total_abas,
         if 1 <= indice < total:
             return indice
     return 1 if total > 1 else 0
+
+
+def aba_ao_expandir_pilula(total_abas=2):
+    """Clique/hover na pilula abre SEMPRE no Inicio.
+
+    Ordem do Senhor 18/12: pilula nao volta pra
+    Conversa nem pra ultima aba; Inicio primeiro.
+    """
+    return 1 if int(total_abas or 0) > 1 else 0
 
 
 def elidir_texto(texto, limite=42):

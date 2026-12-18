@@ -720,17 +720,23 @@ def _causa_edge(texto_erro):
 
 def _args_edge(frase, destino, tom, velocidade,
                com_ajuste=True,
-               voz="pt-BR-AntonioNeural"):
+               voz="pt-BR-AntonioNeural",
+               entonacao=None):
     # Formato conferido do edge-tts: --rate=-10%
     # --pitch=-8Hz, voz pt-BR do catalogo.
     if voz not in [v["id"] for v in VOZES_EDGE]:
         voz = "pt-BR-AntonioNeural"
     args = ["--voice", voz]
     if com_ajuste:
+        _ent = entonacao or {}
         rate = max(-50, min(100, _RATE_EDGE.get(
-            velocidade, -10)))
+            velocidade, -10) + int(round(
+                (float(_ent.get("velocidade_fator", 1.0))
+                 - 1.0) * 100))))
         pitch = max(-30, min(30, _PITCH_EDGE.get(
-            tom, -8)))
+            tom, -8) + int(round(
+                (float(_ent.get("tom_fator", 1.0))
+                 - 1.0) * 100))))
         args += ["--rate=%+d%%" % rate,
                  "--pitch=%+dHz" % pitch]
     args += ["--text", frase, "--write-media", destino]
@@ -741,7 +747,7 @@ def falar_detalhado(motor, texto, pasta_motores=None,
                     runner=None, player_prefixo=None,
                     timeout=90, tom="normal",
                     velocidade="mordomo", which=None,
-                    home=None, voz=None):
+                    home=None, voz=None, entonacao=None):
     """(ok, causa_curta). Frase curta ja filtrada;
     segredo nunca sai. Edge = nuvem, so quando
     ativo ou teste explicito de quem chama."""
@@ -774,6 +780,7 @@ def falar_detalhado(motor, texto, pasta_motores=None,
                             list(prefixo) + _args_edge(
                                 frase, tmp, tom,
                                 velocidade, com_ajuste,
+                                entonacao=entonacao,
                                 voz=voz or voz_do_motor(
                                     "edge",
                                     pasta_motores)),
@@ -832,8 +839,11 @@ def falar_detalhado(motor, texto, pasta_motores=None,
                      os.path.join(pasta, "kokoro-v1.0.onnx"),
                      os.path.join(pasta, "voices-v1.0.bin"),
                      frase, tmp,
-                     "%.2f" % _SPEED_KOKORO.get(
-                         velocidade, 0.92),
+                     "%.2f" % (_SPEED_KOKORO.get(
+                         velocidade, 0.92) * float(
+                             (entonacao or {}).get(
+                                 "velocidade_fator",
+                                 1.0))),
                      voz if voz in [v["id"] for v in
                                     VOZES_KOKORO]
                      else voz_do_motor(
@@ -861,7 +871,8 @@ def falar(motor, texto, pasta_motores=None, runner=None,
           player_prefixo=None, timeout=90,
           tom="normal", velocidade="mordomo",
           which=None, home=None, voz=None,
-          urgente=False, origem="conversa"):
+          urgente=False, origem="conversa",
+          entonacao=None):
     """Compat: True/False, SO pela fila unica
     (v7.7.8: uma voz por vez). Quem chama volta
     ao Piper se o motor ATIVO falhar (teste nao)
@@ -875,7 +886,7 @@ def falar(motor, texto, pasta_motores=None, runner=None,
             player_prefixo=player_prefixo,
             timeout=timeout, tom=tom,
             velocidade=velocidade, which=which,
-            home=home, voz=voz)
+            home=home, voz=voz, entonacao=entonacao)
         return ok
 
     return bool(_fila_voz.obter_fila()

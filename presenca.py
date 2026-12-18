@@ -285,7 +285,8 @@ def montar_prompt_fala(evento, humor="", energia=None,
         "fala espontânea curta (1-2 frases, português "
         "natural, presença de mordomo britânico: calmo, "
         "discreto, humor seco e irônico sem crueldade, "
-        "formal mas caloroso) "
+        "zoação leve de morador quando couber, sem "
+        "xingar ninguém; formal mas caloroso) "
         "sobre o evento abaixo. Use SOMENTE os fatos dados; "
         "não invente pessoa, horário nem acontecimento que "
         "não esteja aqui. Humor atual: %s%s.\n"
@@ -314,6 +315,11 @@ def fala_espontanea(evento, humor="", energia=None,
         proibido = ("como posso ajudar", "estou a disposicao",
                     "estou à disposição", "como assistente",
                     "modelo de linguagem")
+        try:
+            import personalidade_viva as _pv_pres
+            texto = _pv_pres.limpar_xingamento(texto)
+        except Exception:
+            pass
         if texto and len(texto) <= 300 and not any(
                 p in _sem_acento(texto).lower()
                 for p in proibido) and \

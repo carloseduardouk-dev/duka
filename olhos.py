@@ -395,6 +395,13 @@ class OlhosUltron(object):
         self._avisou_sem_camera = False
         # v7.10.8: marcador do episodio em disco.
         self._pasta_estado = pasta_estado
+        # v7.19.1 YOLO leve local (pessoas/animais/
+        # objetos); rosto/corpo seguem quem nomeia.
+        self._yolo = None
+        self._yolo_deteccoes = None
+        self._yolo_em = 0.0
+        self._yolo_erro = ""
+        self._yolo_pessoa_seguida = 0
 
     def _espera_sem_camera(self):
         """Backoff curto progressivo, teto 30 s."""
@@ -663,6 +670,8 @@ class OlhosUltron(object):
             if self._presenca_fraca is not None:
                 self._presenca_fraca.esquecer_presenca()
             self._ultima_evidencia_fraca = {}
+            self._yolo_deteccoes = None
+            self._yolo_pessoa_seguida = 0
         except Exception:
             pass
         try:
@@ -936,6 +945,73 @@ class OlhosUltron(object):
                 "caixa": caixa,
                 "quadro_tamanho": tamanho,
                 "area": area}
+
+    def estado_yolo(self):
+        idade = None
+        if self._yolo_em:
+            idade = max(0.0, time.time() - self._yolo_em)
+        pronto = False
+        try:
+            import visao_yolo as _vy
+            pronto = _vy.modelo_pronto()
+        except Exception:
+            pass
+        return {"pronto": pronto, "erro": self._yolo_erro,
+                "deteccoes": self._yolo_deteccoes,
+                "idade_s": idade}
+
+    def _observar_yolo(self, quadro, rostos):
+        """YOLO a cada ~4 s (governador degrada ele
+        antes dos olhos). Pessoa YOLO so vira presenca
+        sem nome apos 2 leituras seguidas e se rosto/
+        corpo nao viram ninguem; animal/objeto so
+        estado consultavel, sem aviso inventado."""
+        agora = time.time()
+        if agora - self._yolo_em < 4.0:
+            return rostos
+        if self._ultima_analise_ms >= 900:
+            return rostos
+        self._yolo_em = agora
+        try:
+            if self._yolo is None:
+                import visao_yolo as _vy
+                self._yolo = _vy.DetectorYolo(cv2=self._cv2)
+            deteccoes = self._yolo.detectar(quadro)
+            self._yolo_erro = self._yolo.erro
+            if deteccoes is None:
+                return rostos
+            self._yolo_deteccoes = deteccoes
+            pessoas = [d for d in deteccoes
+                       if d.get("categoria") == "pessoa"]
+            self._yolo_pessoa_seguida = (
+                self._yolo_pessoa_seguida + 1
+                if pessoas else 0)
+            tem_pessoa = any(
+                isinstance(r, dict) and (
+                    r.get("reconhecido") or r.get("pessoa")
+                    or r.get("rosto") or r.get("corpo"))
+                for r in (rostos or []))
+            if pessoas and not tem_pessoa and \
+                    self._yolo_pessoa_seguida >= 2:
+                maior = max(pessoas, key=lambda d:
+                            d.get("confianca") or 0)
+                tamanho = None
+                try:
+                    tamanho = (int(quadro.shape[1]),
+                               int(quadro.shape[0]))
+                except Exception:
+                    pass
+                return [{"nome": "", "reconhecido": False,
+                         "rosto": False, "corpo": True,
+                         "pessoa": True, "confirmado": True,
+                         "yolo": True,
+                         "caixa": maior.get("caixa"),
+                         "quadro_tamanho": tamanho,
+                         "area": self._area_da_caixa(
+                             maior.get("caixa"), quadro)}]
+        except Exception:
+            self._yolo_erro = "YOLO indisponivel"
+        return rostos
 
     def estado_movimento(self):
         """Estado real do movimento de pessoa da
@@ -1291,6 +1367,8 @@ class OlhosUltron(object):
             self._liberar_camera()
             self._registrar_falha_camera()
             return None
+        if quadro is not None:
+            rostos = self._observar_yolo(quadro, rostos)
         self.ultimo_nome = nome
         if quadro is not None:
             self._guardar_ultimo_quadro(quadro, rostos)
@@ -1327,6 +1405,7 @@ class OlhosUltron(object):
                  and r.get("reconhecido")), "")
         except Exception:
             return None
+        rostos = self._observar_yolo(quadro, rostos)
         self.ultimo_nome = nome
         self._guardar_ultimo_quadro(
             quadro, rostos, fonte="video_telegram")
