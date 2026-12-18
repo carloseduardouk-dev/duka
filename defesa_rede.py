@@ -18,7 +18,7 @@ import zipfile
 from datetime import datetime
 
 PASTA = os.path.dirname(os.path.abspath(__file__))
-VERSAO = "v7.15.3"
+VERSAO = "v7.16.1"
 ARQUIVO_ESTADO = "defesa_rede_estado.json"
 PORTAS_CONFERIR = (21, 23, 80, 443, 554, 1900,
                    7547, 8080, 8443, 8554)
@@ -69,6 +69,20 @@ def reconhecer(texto):
     if re.search(r"\b(nao|nunca)\b.{0,16}\b("
                  r"backup|vigia|audita|camera)\b", t):
         return {"tipo": "defesa_negado"}
+    # v7.16.1 (Prova Real): pergunta de familia/
+    # identidade NUNCA e ensinar nome de aparelho
+    # ('como chama minha mae e meu pai?' virou
+    # varredura). Pergunta com 'como/qual/quem'
+    # tambem nao ensina nome.
+    if re.search(r"\b(mae|pai|filha|filhas|filho|"
+                 r"irmao|irma|esposa|marido|familia|"
+                 r"cachorro|vizinho)\b", t):
+        return None
+    if re.match(r"\s*(como|qual|quem|que)\b", t) \
+            and not re.search(
+                r"\b(aparelho|dispositivo|ip|final\s+\d|"
+                r"\d{1,3}(?:\.\d{1,3}){3})\b", t):
+        return None
     m = re.search(
         r"(\d{1,3}(?:\.\d{1,3}){3}|\bfinal\s+\d{1,3})?"
         r".{0,40}?\b(?:chama(?:-se)?|nomeia(?: ele)? de|"

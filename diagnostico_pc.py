@@ -486,7 +486,7 @@ def texto_diagnostico(d=None):
             or "módulos sem leitura"))
     else:
         linhas.append("• Slots de memória: sem leitura "
-                      "sem sudo — não peço sua senha; "
+                      "sem mexer no sistema; "
                       "confiro quando o senhor abrir a "
                       "tampa ou rodar o comando")
     if d.get("temp_cpu") is not None or \
@@ -544,7 +544,7 @@ def plano_texto():
             "Sem sudo, sem senha, sem fechar seu "
             "navegador. Efeito do Cinnamon e swap eu "
             "só guio; o zram eu instalo com seu sim "
-            "usando a senha guardada ('instala o "
+            "resolvendo sozinho aqui ('instala o "
             "zram'). Confirma? Responde sim.")
 
 
@@ -681,7 +681,7 @@ def otimizar(confirmado=False, pasta=None, home=None,
         linhas.append("• Sem zram aqui: ele ajuda "
                       "muito com 8 GB. Diz 'instala o "
                       "zram' que eu instalo com seu "
-                      "sim usando a senha guardada — "
+                      "sim resolvendo sozinho aqui — "
                       "nunca peço nem mostro a senha.")
     linhas.append("Pra voltar tudo: 'desfaz a "
                   "otimização'.")

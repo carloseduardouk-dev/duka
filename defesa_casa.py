@@ -31,7 +31,7 @@ from datetime import datetime
 
 PASTA = os.path.dirname(os.path.abspath(__file__))
 ARQUIVO_ESTADO = "defesa_estado.json"
-VERSAO = "v7.15.3"
+VERSAO = "v7.16.1"
 
 
 def _sem_acento(texto):
@@ -886,13 +886,17 @@ def auditar_wifi(dados):
             gravidade=("importante" if grave
                        else "info"),
             categoria="rede_auditar"))
-    for nome in dados.get("estranhos") or []:
+    # v7.16.3: estranhos num alerta so por episodio
+    # (Prova Real: 3 alertas seguidos = spam).
+    _estranhos = list(dados.get("estranhos") or [])
+    if _estranhos:
         achados.append(_achado(
             "wifi_estranho",
-            "Aparelho estranho conectado na "
-            "sua rede: %s. Não invadi nada — "
-            "se não é seu, troca a senha do "
-            "Wi-Fi, Senhor." % nome,
+            "%d aparelho(s) estranho(s) na sua "
+            "rede, Senhor: %s. Não invadi nada — "
+            "se não são seus, troca a senha do "
+            "Wi-Fi." % (len(_estranhos),
+                        ", ".join(_estranhos[:6])),
             gravidade="importante",
             categoria="rede_avisar"))
     return achados

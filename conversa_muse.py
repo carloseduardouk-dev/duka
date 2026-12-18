@@ -1,4 +1,8 @@
-# conversa_muse.py — Ultron v7.10.6 (base v7.10.5)
+# conversa_muse.py — Ultron v7.15.4 (base v7.15.3)
+# v7.15.4 (bug real 17/12): ordem de diagnostico/
+# conserto dentro de orientacao longa so registrava.
+# Agora registra E executa autodiagnostico das 5
+# areas; resto da orientacao segue sem executar.
 # v7.10.6 (bug real): orientacao MUSE: longa era
 # interpretada como comando abrir app e/ou pedido
 # de chave pelas palavras dentro do texto. Agora
@@ -70,16 +74,16 @@ def resposta_simples(conteudo, versao=""):
     chama poe 'ULTRON:'). None = nao e simples."""
     norm = _norm(conteudo)
     if not norm:
-        return "OI MUSE, manda a mensagem."
+        return "Oi, MUSE — manda a mensagem que eu levo pro Senhor."
     if re.fullmatch(
             r"(oi|ola|eae|hey|opa)( ultron)?", norm):
-        return "OI MUSE, tô aqui."
+        return "Oi, MUSE — tô aqui, de olho na casa pro Senhor."
     if norm in ("bom dia", "bom dia ultron"):
-        return "BOM DIA MUSE, tô aqui."
+        return "Bom dia, MUSE — tô aqui, de olho na casa pro Senhor."
     if norm in ("boa tarde", "boa tarde ultron"):
-        return "BOA TARDE MUSE, tô aqui."
+        return "Boa tarde, MUSE — tô aqui, de olho na casa pro Senhor."
     if norm in ("boa noite", "boa noite ultron"):
-        return "BOA NOITE MUSE, tô aqui."
+        return "Boa noite, MUSE — tô aqui, de olho na casa pro Senhor."
     if re.fullmatch(
             r"(como (voce |vc )?(esta|ta)|tudo bem|"
             r"como vai)( ultron)?", norm):
@@ -173,7 +177,8 @@ _PADROES_COMANDO_CURTO = (
         r"quem esta)\b.*\b(casa|rede|wifi|wi fi|cabo|"
         r"tv|televisao|televisor|philips|quarto|sala|"
         r"apps?|aplicativos?|instalad\w*|aparelhos?|"
-        r"dispositivos?|entidades?)\b"),
+        r"dispositivos?|entidades?|painel|"
+        r"dashboard)\b"),
     re.compile(
         r"^(quais|o que|lista|mostra)\b.*\bapps?\b"),
     # aprende a casa / o que aprendeu da casa
@@ -210,6 +215,12 @@ def classificar(conteudo):
     texto = str(conteudo or "").strip()
     if resposta_simples(texto) is not None:
         return "simples"
+    try:
+        import autodiagnostico as _auto
+        if _auto.reconhecer(texto):
+            return "autodiagnostico"
+    except Exception:
+        pass
     norm = _norm(texto)
     if not norm:
         return "simples"

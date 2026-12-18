@@ -1,4 +1,11 @@
-# config_aparencia.py — Ultron v7.7.7 (base v7.7.6)
+# config_aparencia.py — Ultron v7.18.2 (base v7.18.1)
+# v7.18.2 (Senhor: "Faz as cores mudar na aba
+# aparencia"): linha "Cor do Ultron" aqui tambem —
+# presets (Verde, Laranja fogo, Rosa, Roxo, Azul,
+# Vermelho, Dourado) + Personalizada (seletor de
+# cor ou hex digitado), previa ao vivo no Ultron
+# de verdade, aplica na hora e persiste
+# (tema_cor.salvar_escolha).
 # v7.7.7 (Senhor: "quando mudar o tamanho da fonte
 # mude separadamente faca duas sessoes uma editavel
 # do menu apenas e outra pra fonte e tamanho do
@@ -47,10 +54,10 @@ import os
 from PyQt5.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout,
     QGridLayout, QLabel, QPushButton, QLineEdit,
-    QSpinBox
+    QSpinBox, QColorDialog
 )
 from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QFont, QFontDatabase
+from PyQt5.QtGui import QColor, QFont, QFontDatabase
 
 from memoria import carregar_memoria, salvar_memoria
 
@@ -361,6 +368,65 @@ class TelaAparencia(QWidget):
         linha_cor_vis.addStretch()
         layout.addLayout(linha_cor_vis)
 
+        # v7.18.4: cores independentes — robozinho da
+        # lateral e avatar de fogo, cada um sua linha
+        # com presets + personalizada + hex + previa.
+        self._cor_alvos_ui = {}
+        for _alvo, _rotulo in (
+                ("robo", "Cor do robozinho:"),
+                ("fogo", "Cor do fogo:")):
+            linha = QHBoxLayout()
+            linha.setSpacing(6)
+            linha.addWidget(QLabel(_rotulo))
+            botoes = {}
+            try:
+                import tema_cor as _tema_ui
+                _ordem = _tema_ui.ORDEM_CORES
+                _tons_ui = _tema_ui.CORES_TEMA
+            except Exception:
+                _ordem = ()
+                _tons_ui = {}
+            for chave_cor in _ordem:
+                tons_cor = _tons_ui.get(chave_cor) or {}
+                b_cor = QPushButton("")
+                b_cor.setCursor(Qt.PointingHandCursor)
+                b_cor.setFixedSize(28, 28)
+                b_cor.setToolTip("%s %s" % (
+                    _rotulo, tons_cor.get("nome", chave_cor)))
+                b_cor.clicked.connect(
+                    lambda _, c=chave_cor, a=_alvo:
+                    self._escolher_cor_ultron(c, alvo=a))
+                linha.addWidget(b_cor)
+                botoes[chave_cor] = b_cor
+            btn_pers = QPushButton("Personalizada…")
+            btn_pers.setCursor(Qt.PointingHandCursor)
+            btn_pers.setFixedHeight(28)
+            btn_pers.clicked.connect(
+                lambda _, a=_alvo:
+                self._abrir_seletor_cor_ultron(alvo=a))
+            linha.addWidget(btn_pers)
+            entrada = QLineEdit()
+            entrada.setPlaceholderText("#fb923c")
+            entrada.setFixedSize(78, 28)
+            entrada.setStyleSheet(ESTILO_INPUT)
+            entrada.setToolTip("Hex (Enter aplica)")
+            entrada.editingFinished.connect(
+                lambda a=_alvo: self._aplicar_hex_ultron(alvo=a))
+            linha.addWidget(entrada)
+            previa = QLabel("●")
+            linha.addWidget(previa)
+            linha.addStretch()
+            layout.addLayout(linha)
+            self._cor_alvos_ui[_alvo] = {
+                "botoes": botoes, "btn_pers": btn_pers,
+                "input": entrada, "lbl": previa}
+        # Legado: attrs antigos apontam pro robo.
+        _ui_robo = self._cor_alvos_ui["robo"]
+        self.botoes_cor_ultron = _ui_robo["botoes"]
+        self.btn_cor_personalizada = _ui_robo["btn_pers"]
+        self.input_hex_ultron = _ui_robo["input"]
+        self.lbl_previa_cor_ultron = _ui_robo["lbl"]
+
         # Letreiro de clima e notícias na pílula.
         linha_letreiro = QHBoxLayout()
         linha_letreiro.setSpacing(6)
@@ -491,6 +557,7 @@ class TelaAparencia(QWidget):
         self._atualizar_botoes_fonte_menu_modelo()
         self._atualizar_botoes_fonte_menu()
         self._atualizar_botoes_cor_entalho()
+        self._atualizar_botoes_cor_ultron()
         self._atualizar_botoes_visual()
         self._atualizar_botoes_letreiro()
         self._atualizar_botoes_papel_vivo()
@@ -662,6 +729,202 @@ class TelaAparencia(QWidget):
                 ESTILO_BOTAO_ATIVO if cor == atual else ESTILO_BOTAO
             )
 
+    # ----- Cor do Ultron (v7.18.2) -----
+    def _cor_ultron_atual(self, alvo="robo"):
+        # v7.18.4: cor salva de cada alvo.
+        try:
+            import tema_cor as _tema_alvo
+            return _tema_alvo.cor_alvo(None, alvo)
+        except Exception:
+            pass
+        janela = self.janela_principal
+        cor = getattr(janela, "_cor_escolhida", None) \
+            if janela is not None else None
+        hex_cor = getattr(janela, "_hex_escolhido", None) \
+            if janela is not None else None
+        if not cor:
+            try:
+                import tema_cor as _tema
+                dados = carregar_memoria()
+                cor = _tema.cor_escolhida(dados)
+                hex_cor = _tema.hex_escolhido(dados)
+            except Exception:
+                cor, hex_cor = "verde", ""
+        return cor, hex_cor or ""
+
+    def _escolher_cor_ultron(self, cor,
+                             hex_personalizado=None,
+                             alvo="robo"):
+        janela = self.janela_principal
+        aplicada = ""
+        if janela is not None and hasattr(
+                janela, "aplicar_cor_alvo"):
+            aplicada = janela.aplicar_cor_alvo(
+                alvo, cor, persistir=True,
+                hex_personalizado=hex_personalizado)
+        elif janela is not None and hasattr(
+                janela, "aplicar_cor_tema"):
+            aplicada = janela.aplicar_cor_tema(
+                cor, origem="carlos", persistir=True,
+                hex_personalizado=hex_personalizado)
+        else:
+            try:
+                import tema_cor as _tema
+                aplicada = _tema.salvar_escolha_alvo(
+                    alvo, cor,
+                    hex_personalizado=hex_personalizado)
+                if janela is not None and aplicada:
+                    janela._cor_escolhida = aplicada
+                    janela._cor_tema_atual = aplicada
+                    janela._hex_escolhido = \
+                        _tema.normalizar_hex(
+                            hex_personalizado)
+                    janela._hex_atual = \
+                        janela._hex_escolhido
+            except Exception:
+                aplicada = ""
+        self._atualizar_botoes_cor_ultron()
+        if aplicada:
+            try:
+                import tema_cor as _tema
+                nome = _tema.tons(
+                    aplicada, hex_personalizado)["nome"]
+            except Exception:
+                nome = aplicada
+            self.lbl_status_aparencia.setText(
+                "Cor do %s: %s — já valendo e salva."
+                % ("robozinho" if alvo == "robo" else "fogo",
+                   nome))
+        else:
+            self.lbl_status_aparencia.setText(
+                "Senhor, essa cor não consegui aplicar.")
+        return aplicada
+
+    def _abrir_seletor_cor_ultron(self, alvo="robo"):
+        cor_atual, hex_atual = self._cor_ultron_atual(alvo)
+        inicial = QColor("#fb923c")
+        try:
+            import tema_cor as _tema
+            inicial = QColor(_tema.tons(
+                cor_atual, hex_atual)["principal"])
+        except Exception:
+            pass
+        dialogo = QColorDialog(inicial, self)
+        dialogo.setWindowTitle("Cor do %s" % ("robozinho" if alvo == "robo" else "fogo"))
+        # Previa ao vivo: arrastando no seletor, o
+        # Ultron muda na hora; cancelar volta pra
+        # cor que estava, confirmar salva.
+        dialogo.currentColorChanged.connect(
+            lambda c, a=alvo: self._previa_cor_ultron(c, alvo=a))
+        if dialogo.exec_() == QColorDialog.Accepted:
+            escolhida = dialogo.selectedColor()
+            if escolhida.isValid():
+                self._escolher_cor_ultron(
+                    "personalizada",
+                    hex_personalizado=escolhida.name(),
+                    alvo=alvo)
+                return
+        self._restaurar_cor_ultron(cor_atual, hex_atual, alvo=alvo)
+
+    def _previa_cor_ultron(self, qcor, alvo="robo"):
+        janela = self.janela_principal
+        if janela is None or not qcor.isValid():
+            return
+        if hasattr(janela, "aplicar_cor_alvo"):
+            try:
+                janela.aplicar_cor_alvo(
+                    alvo, "personalizada", persistir=False,
+                    hex_personalizado=qcor.name())
+            except Exception:
+                pass
+        self._atualizar_botoes_cor_ultron(
+            previa_hex=qcor.name(), alvo=alvo)
+
+    def _restaurar_cor_ultron(self, cor, hex_cor, alvo="robo"):
+        janela = self.janela_principal
+        if janela is not None and hasattr(
+                janela, "aplicar_cor_alvo"):
+            try:
+                janela.aplicar_cor_alvo(
+                    alvo, cor, persistir=False,
+                    hex_personalizado=hex_cor)
+            except Exception:
+                pass
+        self._atualizar_botoes_cor_ultron()
+
+    def _aplicar_hex_ultron(self, alvo="robo"):
+        _ui = getattr(self, "_cor_alvos_ui", {}).get(alvo) or {}
+        texto = (_ui.get("input") or self.input_hex_ultron).text().strip()
+        if not texto:
+            return
+        try:
+            import tema_cor as _tema
+            limpo = _tema.normalizar_hex(texto)
+        except Exception:
+            limpo = ""
+        if not limpo:
+            self.lbl_status_aparencia.setText(
+                "Senhor, hex inválido — usa tipo "
+                "#fb923c.")
+            self._atualizar_botoes_cor_ultron()
+            return
+        self._escolher_cor_ultron(
+            "personalizada", hex_personalizado=limpo,
+            alvo=alvo)
+
+    def _atualizar_botoes_cor_ultron(self,
+                                     previa_hex=None,
+                                     alvo=None):
+        if alvo is None:
+            for _a in ("robo", "fogo"):
+                self._atualizar_botoes_cor_ultron(alvo=_a)
+            return
+        try:
+            import tema_cor as _tema
+        except Exception:
+            return
+        cor_atual, hex_atual = self._cor_ultron_atual(alvo)
+        if previa_hex:
+            cor_atual = "personalizada"
+            hex_atual = previa_hex
+        _ui = getattr(self, "_cor_alvos_ui", {}).get(alvo) or {}
+        for chave, btn in (_ui.get("botoes") or {}).items():
+            principal = _tema.tons(chave)["principal"]
+            borda = ("3px solid #f4f4f5"
+                     if chave == cor_atual
+                     else "1px solid #52525b")
+            btn.setStyleSheet(
+                "background-color: %s; border: %s;"
+                " border-radius: 6px;"
+                % (principal, borda))
+        btn_pers = _ui.get("btn_pers")
+        if btn_pers is not None:
+            if cor_atual == "personalizada":
+                principal = _tema.tons(
+                    cor_atual, hex_atual)["principal"]
+                btn_pers.setStyleSheet(
+                    "background-color: %s; color: #111827;"
+                    " border: 2px solid #f4f4f5;"
+                    " border-radius: 6px; font-size: 12px;"
+                    " font-weight: bold;" % principal)
+            else:
+                btn_pers.setStyleSheet(ESTILO_BOTAO)
+        entrada = _ui.get("input")
+        if entrada is not None and \
+                not entrada.hasFocus():
+            entrada.setText(
+                hex_atual if cor_atual ==
+                "personalizada" else "")
+        previa = _ui.get("lbl")
+        if previa is not None:
+            tons_atual = _tema.tons(cor_atual, hex_atual)
+            previa.setText(
+                "● %s" % tons_atual["nome"])
+            previa.setStyleSheet(
+                "color: %s; font-weight: bold;"
+                " font-size: 12px;"
+                % tons_atual["principal"])
+
     # ----- Visual -----
     def _escolher_visual(self, vis):
         janela = self.janela_principal
@@ -742,6 +1005,7 @@ class TelaAparencia(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
+        self._atualizar_botoes_cor_ultron()
         self._atualizar_botoes_papel_vivo()
         self._atualizar_botoes_fonte()
         self._atualizar_botoes_fonte_menu_modelo()

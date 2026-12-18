@@ -89,7 +89,8 @@ def mascarar(texto):
 
 # ------------------------------------------- reconhecimento --
 _NEGACAO_RE = re.compile(
-    r"^\s*(nao|nunca|nem)\b.{0,24}\b(erros?|diagnostico)\b")
+    r"^\s*(nao|nunca|nem)\b.{0,24}"
+    r"\b(erros?|diagnostico|testa|testar|cerebros?)\b")
 
 _ERROS_HOJE_RE = re.compile(
     r"\b(quais|que|mostra|mostrar|lista|listar|"
@@ -149,7 +150,13 @@ def reconhecer_diagnostico(texto):
         "diagnostico", norm)
     norm = re.sub(r"\bcerebro(s)?\b", r"cerebro\1",
                   norm)
-    return bool(_DIAGNOSTICO_RE.search(norm))
+    if _DIAGNOSTICO_RE.search(norm):
+        return True
+    try:
+        import inventario_cerebros as _inv
+        return _inv.reconhecer(texto)
+    except Exception:
+        return False
 
 
 # ------------------------------------------- erros de hoje --
