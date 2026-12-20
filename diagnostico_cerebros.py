@@ -42,6 +42,7 @@ DOMINIOS_API = {
     "gemini": "generativelanguage.googleapis.com",
     "nvidia": "integrate.api.nvidia.com",
     "openrouter": "openrouter.ai",
+    "grok": "api.x.ai",
 }
 
 NOMES = {
@@ -50,6 +51,7 @@ NOMES = {
     "gemini": "Gemini",
     "nvidia": "Nemotron",
     "openrouter": "OpenRouter",
+    "grok": "Grok (só grátis)",
 }
 
 # Modelos leves conhecidos, do mais leve pro mais
@@ -62,7 +64,7 @@ MODELOS_LEVES = (
 )
 
 _SEGREDO_RE = re.compile(
-    r"\b(gsk_|org_|sk-|AIza|nvapi-|gh[pousr]_|"
+    r"\b(gsk_|org_|sk-|AIza|nvapi-|xai-|gh[pousr]_|"
     r"github_pat_)[A-Za-z0-9_\-]{6,}"
     r"|\b\d{6,}:[A-Za-z0-9_\-]{20,}\b"
     r"|\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{6,}"
@@ -107,7 +109,7 @@ _ERROS_HOJE_RE = re.compile(
 _DIAGNOSTICO_RE = re.compile(
     r"\bdiagnostico (dos? |das? )?"
     r"(cerebros?|llama|ollama|groq|gemini|"
-    r"nemotron|nvidia|openrouter|internet|rede)\b"
+    r"nemotron|nvidia|openrouter|grok|internet|rede)\b"
     r"|\btesta(r)? (os? )?(cerebros?|a internet|"
     r"a rede|o ollama|o llama)\b"
     r"|\bcomo (ta|esta|tao|estao) (os? )?"
@@ -152,6 +154,12 @@ def reconhecer_diagnostico(texto):
                   norm)
     if _DIAGNOSTICO_RE.search(norm):
         return True
+    try:
+        import cerebros_eficientes as _ef
+        if _ef.reconhecer(texto):
+            return True
+    except Exception:
+        pass
     try:
         import inventario_cerebros as _inv
         return _inv.reconhecer(texto)

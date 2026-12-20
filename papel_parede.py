@@ -1,4 +1,11 @@
-# papel_parede.py — Ultron v6.7.14 (base v6.7.11)
+# papel_parede.py — Ultron v7.21.8
+# v7.21.8 (teste do Senhor 18/12 08:57: o Ultron do
+# papel de parede esta do lado direito, quer ver do
+# esquerdo): espelhar o papel ATUAL na horizontal —
+# le a URI vigente, gera copia espelhada validada na
+# cache (original intacto), aplica pelo caminho seguro
+# de sempre (anterior guardado, zoom, conferencia) e
+# confessa se nao der. "volta o papel de parede" desfaz.
 # v6.7.14 (print do Carlos: disse "troquei e conferi" mas a
 # area de trabalho ficou PRETA): conferencia por gsettings get
 # num esquema so NAO prova que o Cinnamon mostrou a imagem.
@@ -577,6 +584,152 @@ def gerar_copia_otimizada(caminho, teto=None, formato="jpg"):
         return None, None, str(exc)
     validacao = validar_imagem(destino)
     return destino, validacao, ""
+
+
+
+# ------------------------------------------------------- espelhar ----
+def reconhecer_espelhar(texto):
+    """Pedido de espelhar o papel atual / por o desenho
+    do outro lado. Negacao devolve 'negado'."""
+    t = _sem_acento(str(texto or "").lower())
+    tem_fundo = bool(re.search(
+        r"\b(papel de parede|wallpaper|fundo da tela|"
+        r"fundo|imagem)\b", t))
+    espelha = bool(re.search(
+        r"\b(espelha|espelhar|espelhe|inverte|inverter|"
+        r"inverta|vira|virar|vire)\b", t))
+    lado_esquerdo = bool(re.search(
+        r"\b(lado esquerdo|pra esquerda|para a esquerda|"
+        r"a esquerda)\b", t))
+    if not tem_fundo or not (espelha or lado_esquerdo):
+        return None
+    if re.search(r"\b(nao|nunca|jamais)\b", t):
+        return "negado"
+    return "espelhar"
+
+
+def caminho_papel_atual():
+    """Arquivo local do papel vigente (URI file:// do
+    primeiro esquema), ou '' se nao for arquivo local."""
+    atual = ler_papel_atual()
+    uri = (atual or {}).get("picture-uri", "")
+    if not uri.startswith("file://"):
+        return ""
+    caminho = urllib.parse.unquote(uri[len("file://"):])
+    return caminho if os.path.isfile(caminho) else ""
+
+
+def _espelhar_pil(origem, destino):
+    from PIL import Image
+    with Image.open(origem) as imagem:
+        imagem.load()
+        if imagem.mode in ("RGBA", "LA", "P"):
+            imagem = imagem.convert("RGBA")
+            fundo = Image.new("RGBA", imagem.size,
+                              (0, 0, 0, 255))
+            imagem = Image.alpha_composite(
+                fundo, imagem).convert("RGB")
+        else:
+            imagem = imagem.convert("RGB")
+        imagem = imagem.transpose(Image.FLIP_LEFT_RIGHT)
+        imagem.save(destino, "JPEG", quality=92,
+                    optimize=True, exif=b"",
+                    icc_profile=None)
+    return destino
+
+
+def _espelhar_qimage(origem, destino):
+    from PyQt5.QtGui import QImage
+    imagem = QImage(origem)
+    if imagem.isNull():
+        raise ValueError("QImage nao decodificou")
+    imagem = imagem.mirrored(True, False)
+    if not imagem.save(destino, "JPG", 92):
+        raise ValueError("QImage nao salvou o espelho")
+    return destino
+
+
+def gerar_espelhada(caminho):
+    """Copia espelhada na horizontal, validada.
+    (destino|None, validacao, erro). Original intacto."""
+    try:
+        info = os.stat(caminho)
+        semente = "espelho|%s|%s|%s" % (
+            os.path.abspath(caminho), int(info.st_mtime),
+            info.st_size)
+    except Exception as exc:
+        return None, None, str(exc)
+    nome = "%s-espelhado-%s.jpg" % (
+        re.sub(r"[^A-Za-z0-9_-]+", "_",
+               os.path.splitext(
+                   os.path.basename(caminho))[0])
+        or "papel",
+        hashlib.sha256(
+            semente.encode("utf-8")).hexdigest()[:12])
+    destino = os.path.join(pasta_cache(), nome)
+    try:
+        os.makedirs(pasta_cache(), exist_ok=True)
+        if not os.path.isfile(destino):
+            temporario = destino + ".tmp"
+            erros = []
+            for gerador in (_espelhar_pil, _espelhar_qimage):
+                try:
+                    gerador(caminho, temporario)
+                    break
+                except ImportError:
+                    continue
+                except Exception as exc:
+                    erros.append(str(exc)[:80])
+            else:
+                return None, None, "; ".join(erros) or \
+                    "sem PIL nem QImage pra espelhar"
+            os.replace(temporario, destino)
+    except Exception as exc:
+        return None, None, str(exc)
+    return destino, validar_imagem(destino), ""
+
+
+def espelhar_atual():
+    """Espelha o papel vigente: quem estava na direita
+    vai pra esquerda. Dict ok/mensagem/copia/original."""
+    original = caminho_papel_atual()
+    if not original:
+        return {"ok": False, "mensagem": (
+            "Não consegui ler o arquivo do papel de "
+            "parede atual, Senhor — não mexi em nada. "
+            "Me fala o nome da imagem que eu espelho "
+            "essa.")}
+    validacao = validar_imagem(original)
+    if not validacao["ok"]:
+        return {"ok": False, "original": original,
+                "mensagem": (
+                    "O papel atual não validou pra "
+                    "espelhar, Senhor: %s. Não mexi em "
+                    "nada." % validacao["detalhe"])}
+    espelhada, validacao_espelho, erro = \
+        gerar_espelhada(original)
+    if not espelhada or not validacao_espelho["ok"]:
+        return {"ok": False, "original": original,
+                "mensagem": (
+                    "Não consegui gerar a cópia "
+                    "espelhada, Senhor%s. O papel atual "
+                    "continua como estava."
+                    % ((": " + erro) if erro else
+                       " (a cópia não validou: %s)"
+                       % (validacao_espelho or {}).get(
+                           "detalhe", "")))}
+    resultado = aplicar(espelhada)
+    if not resultado["ok"]:
+        return {"ok": False, "original": original,
+                "copia": espelhada,
+                "mensagem": resultado["mensagem"]}
+    return {"ok": True, "original": original,
+            "copia": espelhada, "mensagem": (
+                "Espelhei o papel de parede, Senhor: "
+                "quem estava do lado direito agora está "
+                "do esquerdo. Original intacto e "
+                "anterior guardado — pra desfazer, "
+                "'volta o papel de parede'.")}
 
 
 # ---------------------------------------------------------- aplicar ----

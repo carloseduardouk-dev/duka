@@ -166,6 +166,17 @@ def previa_preferencia(pasta=None):
     return None if valor is None else bool(valor)
 
 
+def previa_deve_ligar(pasta=None):
+    """Previa ao vivo LIGADA por padrao (v7.22.6,
+    notebook 18/12 09:50: instalacao nova abriu a
+    Protecao com a previa desligada e ele teve que
+    tocar em "Ligar previa ao vivo"). So nao liga se
+    ele desligou na mao um dia (preferencia False);
+    nunca escolheu (None) = liga. "Dorme" continua
+    mandando por cima, conferido por quem chama."""
+    return previa_preferencia(pasta) is not False
+
+
 def deve_restaurar(estado, retrato, pasta=None):
     """True se o estado volta sozinho nesta abertura.
 

@@ -1288,6 +1288,19 @@ def _comando_papel_parede(original, t):
         return (True, resultado["mensagem"],
                 {"tipo": "papel_parede_preto",
                  "acao": resultado.get("acao", "")})
+    # Espelhar o papel atual (Senhor 18/12 08:57:
+    # Ultron na direita, quer ver na esquerda).
+    _espelho = papel_parede.reconhecer_espelhar(original)
+    if _espelho == "negado":
+        return (True, "Não espelhei nada, Senhor — "
+                "papel de parede continua como estava.",
+                None)
+    if _espelho == "espelhar":
+        resultado = papel_parede.espelhar_atual()
+        return (True, resultado["mensagem"],
+                {"tipo": "papel_parede_espelhado",
+                 "caminho": resultado.get("copia", "")}
+                if resultado["ok"] else None)
     tem_papel = "papel de parede" in t or "wallpaper" in t
     m_arquivo = re.search(
         r"((?:~|/)[^\s\"']+\.(?:jpg|jpeg|png|webp|bmp|"
@@ -2972,6 +2985,158 @@ def _processar_comando_impl(texto, agora=None,
                 "bruta."), {
                 "tipo": "defesa_roteador",
                 "pedido": _dr_pedido}
+        # Iniciativa surpresa (v7.20.0, desafio 07:38):
+        # catalogo fechado util, sozinho ou no comando.
+        try:
+            import iniciativa_surpresa as _sur_topo
+            _sur_pedido = _sur_topo.reconhecer(original)
+        except Exception:
+            _sur_topo = None
+            _sur_pedido = None
+        if _sur_pedido:
+            if _sur_pedido["tipo"] == "surpresa_agora":
+                return True, (
+                    "Deixa comigo, Senhor — vou fazer algo "
+                    "útil do meu catálogo, sem você "
+                    "escolher."), {"tipo": "surpresa_agora"}
+            if _sur_pedido["tipo"] == "surpresa_feedback":
+                return True, _sur_topo.feedback(
+                    _sur_pedido["gostou"]), None
+            if _sur_pedido["tipo"] == "surpresa_ligar":
+                return True, _sur_topo.definir_ligada(
+                    _sur_pedido["ligada"]), None
+            return True, _sur_topo.texto_status(), None
+        # Teste extremo de acoes (v7.21.5, Senhor
+        # 18/12 08:51): bateria fechada em thread no
+        # entalho; negacao nao executa.
+        try:
+            import teste_extremo as _te_topo
+            _te_pedido = _te_topo.reconhecer(original)
+        except Exception:
+            _te_pedido = None
+        if _te_pedido:
+            if _te_pedido["tipo"] == \
+                    "teste_extremo_negado":
+                return True, (
+                    "Beleza, Senhor. Não rodo o "
+                    "teste extremo."), None
+            return True, (
+                "Deixa comigo, Senhor — bateria "
+                "extrema fechada: programa, pasta, "
+                "lixeira de teste, print do Google, "
+                "erro fingido pra Muse e planta "
+                "baixada. Já volto com o placar."), {
+                "tipo": "teste_extremo"}
+        # Autorreflexao + mapa do PC (v7.21.7,
+        # mesclado da frente v7.21.6): reflete em
+        # thread no entalho, mapa/ultima/licoes
+        # sincronos, negacao nao executa.
+        try:
+            import autorreflexao as _ar_topo
+            _ar_pedido = _ar_topo.reconhecer(original)
+        except Exception:
+            _ar_topo = None
+            _ar_pedido = None
+        if _ar_pedido:
+            _ar_tipo = _ar_pedido["tipo"]
+            if _ar_tipo == "autorreflexao_negado":
+                return True, (
+                    "Beleza, Senhor. Não faço "
+                    "autorreflexão agora."), None
+            if _ar_tipo == "mapa_pc_negado":
+                return True, (
+                    "Beleza, Senhor. Não exploro "
+                    "o PC agora."), None
+            if _ar_tipo == "autorreflexao":
+                return True, (
+                    "Deixa comigo, Senhor — vou "
+                    "refletir sobre tudo que está "
+                    "registrado e aprender junto "
+                    "com a Muse."), {
+                    "tipo": "autorreflexao"}
+            if _ar_tipo == "autorreflexao_ultima":
+                return True, _ar_topo.texto_ultima(), None
+            if _ar_tipo == "autorreflexao_licoes":
+                return True, _ar_topo.texto_licoes(), None
+            return True, _ar_topo.texto_mapa(
+                _ar_topo.explorar_pc()), {
+                "tipo": "mapa_pc"}
+        # DeepSeek Harness (v7.22.7, Senhor 18/12):
+        # instala isolado/sem sudo, abre so local,
+        # status sincrono, negacao nao executa.
+        try:
+            import deepseek_harness as _dsh_topo
+            _dsh_pedido = (
+                _dsh_topo.reconhecer_ajuda(original)
+                or _dsh_topo.reconhecer(original))
+        except Exception:
+            _dsh_topo = None
+            _dsh_pedido = None
+        if _dsh_pedido:
+            if _dsh_pedido["tipo"] == "deepseek_negado":
+                return True, (
+                    "Beleza, Senhor. Não mexo no "
+                    "DeepSeek Harness."), None
+            if _dsh_pedido["tipo"] == \
+                    "deepseek_ajuda_sensivel":
+                return True, (
+                    "Não mandei, Senhor: tarefa com "
+                    "senha/token/chave não sai daqui. "
+                    "Tira o segredo e pede de novo."), None
+            if _dsh_pedido["tipo"] == "deepseek_ajuda":
+                return True, (
+                    "Deixa comigo, Senhor — peço pro "
+                    "DeepSeek Harness, meu cérebro "
+                    "ajudante, só leitura e isolado, "
+                    "e trago a resposta."), {
+                    "tipo": "deepseek_ajuda",
+                    "tarefa": _dsh_pedido["tarefa"]}
+            if _dsh_pedido["tipo"] == "deepseek_status":
+                return True, _dsh_topo.texto_status(), None
+            return True, (
+                "Deixa comigo, Senhor — DeepSeek "
+                "Harness isolado, fonte oficial, "
+                "confiro e te conto."), {
+                "tipo": _dsh_pedido["tipo"]}
+        # Ferramentas leves (v7.20.3, os tres): catalogo
+        # seguro, instala o que falta, limpeza automatica.
+        try:
+            import ferramentas_leves as _fl_topo
+            _fl_pedido = _fl_topo.reconhecer(original)
+        except Exception:
+            _fl_topo = None
+            _fl_pedido = None
+        if _fl_pedido:
+            if _fl_pedido["tipo"] == "ferramentas_catalogo":
+                return True, _fl_topo.texto_catalogo(), None
+            if _fl_pedido["tipo"] == "ferramentas_status":
+                return True, _fl_topo.texto_status(), None
+            return True, (
+                "Deixa comigo, Senhor — confiro, faço e "
+                "te conto o resultado."), {
+                "tipo": _fl_pedido["tipo"],
+                "categoria": _fl_pedido.get("categoria", "")}
+        # IA basica (v7.19.8): local leve + aprender com
+        # uso + pensar/agir/verificar. Antes da autonomia
+        # pra frase propria nao cair no generico.
+        try:
+            import ia_basica as _ia_topo
+            _ia_pedido = _ia_topo.reconhecer(original)
+        except Exception:
+            _ia_topo = None
+            _ia_pedido = None
+        if _ia_pedido:
+            if _ia_pedido["tipo"] == "ia_basica_ativar":
+                return True, _ia_topo.ativar(), {
+                    "tipo": "ia_basica_ativar"}
+            if _ia_pedido["tipo"] == "ia_basica_status":
+                return True, _ia_topo.texto_status(), {
+                    "tipo": "ia_basica_status"}
+            return True, (
+                "Deixa comigo, Senhor — penso, ajo, confiro "
+                "e guardo a lição."), {
+                "tipo": "ia_basica_resolver",
+                "objetivo": _ia_pedido["objetivo"]}
         # v7.16.1 (Prova Real 17/12): identidade/
         # familia/estudo/moto e conversa curta sao
         # LOCAIS, antes de rede/casa/cerebro —
@@ -3931,7 +4096,13 @@ def _processar_comando_impl(texto, agora=None,
                 contexto_resposta=bool(
                     _ctx_conf.get(
                         "resposta_a_desconhecido")
-                    or _ctx_conf.get("resposta_a_foto")))
+                    or _ctx_conf.get("resposta_a_foto")),
+                contexto_comodo=_ctx_conf.get(
+                    "comodo_confirmacao"),
+                contexto_mensagem_id=_ctx_conf.get(
+                    "resposta_a_message_id"),
+                contexto_episodio_id=_ctx_conf.get(
+                    "episodio_confirmacao"))
     except Exception:
         _pc_conf = None
         _conf_ident = None

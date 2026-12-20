@@ -4547,7 +4547,7 @@ def _linha_cerebro_conectados():
         diag = _cerebro.diagnosticar_cerebros(None)
         nomes = []
         for provedor in ("groq", "gemini", "nvidia",
-                         "openrouter", "ollama"):
+                         "openrouter", "grok", "ollama"):
             item = diag.get(provedor) or {}
             if item.get("utilizavel"):
                 nomes.append(item.get("nome")

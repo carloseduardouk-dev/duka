@@ -943,6 +943,406 @@ def comando_piper(binario, modelo, caminho_wav,
             "--output_file", caminho_wav]
 
 
+# ------------------------------------------------- saida de audio --
+# v7.20.7 (Senhor 18/12 08:27: ativou a Cadu e
+# NAO ouviu): o teste dizia "testei falando" sem
+# conferir o tocador, e o som podia estar indo
+# pra saida errada (HDMI do monitor), muda ou
+# baixissima. Agora: diagnostico real via pactl,
+# escolhe caixa/fone (nao HDMI) quando o padrao
+# esta errado, desmuta, sobe volume minimo e o
+# tocador so conta se tocou de verdade.
+def _env_audio():
+    """v7.20.8: se o Ultron subiu sem o ambiente
+    da sessao grafica, pactl/paplay nao acham o
+    servidor de som (lista de saidas vazia).
+    Completa XDG_RUNTIME_DIR padrao se faltar."""
+    env = dict(os.environ)
+    # v7.21.1: o Mint do Senhor responde pactl/
+    # aplay em portugues ("Destino #", "placa 0")
+    # e o leitor nao achava saida nenhuma. Forca
+    # C nos comandos de som; leitor bilingue de
+    # reserva logo abaixo.
+    env["LC_ALL"] = "C"
+    env["LANG"] = "C"
+    if not env.get("XDG_RUNTIME_DIR"):
+        try:
+            padrao = "/run/user/%d" % os.getuid()
+        except Exception:
+            padrao = ""
+        if padrao and os.path.isdir(padrao):
+            env["XDG_RUNTIME_DIR"] = padrao
+    return env
+
+
+def _rodar_audio(args, timeout=8):
+    try:
+        proc = subprocess.run(
+            args, capture_output=True, text=True,
+            timeout=timeout, env=_env_audio())
+        return proc.returncode, proc.stdout or "", \
+            proc.stderr or ""
+    except Exception as exc:
+        return None, "", str(exc)
+
+
+def _sink_eh_tela(sink):
+    texto = ((sink.get("nome") or "") + " "
+             + (sink.get("descricao") or "") + " "
+             + (sink.get("porta") or "")).lower()
+    return any(p in texto for p in (
+        "hdmi", "displayport", "display port"))
+
+
+def _sink_pontos(sink):
+    texto = ((sink.get("nome") or "") + " "
+             + (sink.get("descricao") or "") + " "
+             + (sink.get("porta") or "")).lower()
+    pontos = 0
+    if _sink_eh_tela(sink):
+        pontos -= 50
+    for palavra, valor in (
+            ("analog", 30), ("speaker", 30),
+            ("caixa", 30), ("headphone", 25),
+            ("headset", 25), ("fone", 25),
+            ("usb", 15), ("bluetooth", 10),
+            ("bluez", 10)):
+        if palavra in texto:
+            pontos += valor
+    if sink.get("estado") == "RUNNING":
+        pontos += 5
+    if sink.get("mudo"):
+        pontos -= 5
+    return pontos
+
+
+def analisar_sinks(texto, padrao=""):
+    """Parse puro de `pactl list sinks` (testavel)."""
+    sinks = []
+    atual = None
+    for linha in (texto or "").splitlines():
+        limpa = linha.strip()
+        if limpa.startswith(("Sink #", "Destino #")):
+            if atual:
+                sinks.append(atual)
+            atual = {"nome": "", "descricao": "",
+                     "mudo": False, "volume": None,
+                     "estado": "", "porta": ""}
+            continue
+        if atual is None:
+            continue
+        if limpa.startswith(("State:", "Estado:")):
+            atual["estado"] = limpa.split(
+                ":", 1)[1].strip()
+        elif limpa.startswith(("Name:", "Nome:")):
+            atual["nome"] = limpa.split(
+                ":", 1)[1].strip()
+        elif limpa.startswith(("Description:",
+                               "Descrição:", "Descricao:")):
+            atual["descricao"] = limpa.split(
+                ":", 1)[1].strip()
+        elif limpa.startswith(("Mute:", "Mudo:")):
+            atual["mudo"] = any(p in limpa.lower()
+                                for p in ("yes", "sim"))
+        elif limpa.startswith("Volume:"):
+            achado = re.search(r"(\d+)%", limpa)
+            if achado:
+                atual["volume"] = int(achado.group(1))
+        elif limpa.startswith(("Active Port:",
+                               "Porta ativa:")):
+            atual["porta"] = limpa.split(
+                ":", 1)[1].strip()
+    if atual:
+        sinks.append(atual)
+    sinks = [s for s in sinks if s["nome"]]
+    for sink in sinks:
+        sink["padrao"] = bool(
+            padrao and sink["nome"] == padrao)
+        sink["tela"] = _sink_eh_tela(sink)
+        sink["pontos"] = _sink_pontos(sink)
+    return sinks
+
+
+def diagnostico_saida_audio(rodar=None, which=None):
+    rodar = rodar or _rodar_audio
+    which = which or shutil.which
+    if not which("pactl"):
+        return {"ok": False, "sinks": [],
+                "erro": "pactl não encontrado"}
+    _rc, padrao, _e = rodar(
+        ["pactl", "get-default-sink"])
+    rc, saida, erro = rodar(["pactl", "list", "sinks"])
+    if rc != 0:
+        return {"ok": False, "sinks": [],
+                "erro": (erro or saida).strip()
+                or "não consegui ler as saídas"}
+    sinks = analisar_sinks(
+        saida, (padrao or "").strip())
+    atual = next((s for s in sinks if s["padrao"]),
+                 sinks[0] if sinks else None)
+    melhor = max(sinks, key=lambda s: s["pontos"],
+                 default=None)
+    return {"ok": bool(sinks), "sinks": sinks,
+            "atual": atual, "melhor": melhor,
+            "erro": "" if sinks else
+            "nenhuma saída de som encontrada"}
+
+
+def preparar_saida_audio(rodar=None, which=None,
+                         volume_minimo=70):
+    """Deixa a saida audivel: se o padrao e tela
+    (HDMI/DP), mudo ou baixo e existe caixa/fone,
+    troca o padrao pra melhor; desmuta e sobe o
+    volume minimo. Devolve diagnostico + acoes."""
+    rodar = rodar or _rodar_audio
+    diag = diagnostico_saida_audio(
+        rodar=rodar, which=which)
+    diag["acoes"] = []
+    if not diag["ok"]:
+        return diag
+    atual, melhor = diag["atual"], diag["melhor"]
+    alvo = atual
+    padrao_errado = bool(atual) and (
+        atual["tela"] or atual["mudo"]
+        or (atual["volume"] is not None
+            and atual["volume"] < 20))
+    if melhor and atual and melhor["nome"] != \
+            atual["nome"] and (
+            padrao_errado
+            and melhor["pontos"] > atual["pontos"]):
+        rc, _o, _e = rodar(
+            ["pactl", "set-default-sink",
+             melhor["nome"]])
+        if rc == 0:
+            alvo = melhor
+            diag["acoes"].append(
+                "troquei a saída pra %s"
+                % (melhor["descricao"]
+                   or melhor["nome"]))
+    if alvo:
+        if alvo["mudo"]:
+            rc, _o, _e = rodar(
+                ["pactl", "set-sink-mute",
+                 alvo["nome"], "0"])
+            if rc == 0:
+                alvo["mudo"] = False
+                diag["acoes"].append("tirei o mudo")
+        if alvo["volume"] is None or \
+                alvo["volume"] < volume_minimo:
+            rc, _o, _e = rodar(
+                ["pactl", "set-sink-volume",
+                 alvo["nome"],
+                 "%d%%" % volume_minimo])
+            if rc == 0:
+                alvo["volume"] = volume_minimo
+                diag["acoes"].append(
+                    "volume em %d%%" % volume_minimo)
+    diag["alvo"] = alvo
+    return diag
+
+
+def texto_saida_audio(diag):
+    if not diag or not diag.get("ok"):
+        return ("não consegui ler a saída de som (%s)"
+                % ((diag or {}).get("erro")
+                   or "sem detalhe"))
+    alvo = diag.get("alvo") or diag.get("atual") or {}
+    nome = alvo.get("descricao") or alvo.get(
+        "nome") or "saída padrão"
+    partes = ["saída: %s" % nome]
+    if alvo.get("volume") is not None:
+        partes.append("volume %d%%" % alvo["volume"])
+    if alvo.get("mudo"):
+        partes.append("MUDA")
+    if diag.get("acoes"):
+        partes.append("; ".join(diag["acoes"]))
+    return ", ".join(partes)
+
+
+def _duracao_wav(caminho):
+    try:
+        import wave
+        with wave.open(caminho, "rb") as wav:
+            taxa = wav.getframerate()
+            return wav.getnframes() / float(taxa) \
+                if taxa else None
+    except Exception:
+        return None
+
+
+def analisar_placas_alsa(texto):
+    """Parse puro de `aplay -l`: placas/dispositivos,
+    analogico primeiro, HDMI por ultimo."""
+    placas = []
+    for linha in (texto or "").splitlines():
+        m = re.match(
+            r"(?:card|placa)\s+(\d+):\s+(\S+)\s+"
+            r"\[([^\]]+)\],\s+(?:device|dispositivo)"
+            r"\s+(\d+):\s+(.+)", linha.strip())
+        if not m:
+            continue
+        descricao = m.group(3) + " " + m.group(5)
+        placas.append({
+            "cartao": m.group(2),
+            "dispositivo": "plughw:%s,%s" % (
+                m.group(1), m.group(4)),
+            "descricao": descricao.strip(),
+            "tela": any(p in descricao.lower()
+                        for p in ("hdmi",
+                                  "displayport")),
+            "analogico": "analog" in
+            descricao.lower()})
+    placas.sort(key=lambda p: (
+        p["tela"], not p["analogico"]))
+    return placas
+
+
+def diagnostico_audio_completo(rodar=None,
+                               which=None):
+    """Raio-x do som pra Muse (v7.20.9): tocadores,
+    servidor, placas, /dev/snd e ambiente — so
+    nomes/presenca, nenhum segredo."""
+    rodar = rodar or _rodar_audio
+    which = which or shutil.which
+    partes = []
+    tocadores = [n for n in ("paplay", "pw-play",
+                             "aplay", "mpv", "pactl",
+                             "wpctl") if which(n)]
+    partes.append("programas: "
+                  + (", ".join(tocadores) or "nenhum"))
+    if which("pactl"):
+        rc, info, erro = rodar(["pactl", "info"])
+        linhas = [l.strip() for l in
+                  (info or "").splitlines()
+                  if l.startswith(("Server Name:",
+                                   "Default Sink:",
+                                   "User Name:"))]
+        partes.append("pactl info rc=%s %s" % (
+            rc, "; ".join(linhas)
+            or (erro or "").strip()[:160]))
+        rc, curta, erro = rodar(
+            ["pactl", "list", "sinks", "short"])
+        partes.append("sinks: %s" % (
+            (curta or "").strip().replace("\n", " / ")
+            [:200] or (erro or "").strip()[:120]
+            or "vazio"))
+    if which("aplay"):
+        rc, lista, erro = rodar(["aplay", "-l"])
+        partes.append("aplay rc=%s %s" % (
+            rc, (lista or erro or "").strip()
+            .replace("\n", " / ")[:220]))
+    try:
+        snd = sorted(os.listdir("/dev/snd"))
+    except Exception:
+        snd = []
+    partes.append("/dev/snd: "
+                  + (", ".join(snd) or "vazio"))
+    env = _env_audio()
+    partes.append("ambiente: " + ", ".join(
+        "%s=%s" % (k, "sim" if env.get(k)
+                   else "nao")
+        for k in ("XDG_RUNTIME_DIR", "PULSE_SERVER",
+                  "DISPLAY", "HOME")))
+    return " | ".join(partes)
+
+
+def detalhe_audio(rodar=None, which=None):
+    """Diagnostico curto quando nao ha sink:
+    servidor, placas ALSA e ambiente."""
+    rodar = rodar or _rodar_audio
+    which = which or shutil.which
+    partes = []
+    if which("pactl"):
+        _rc, info, _e = rodar(["pactl", "info"])
+        for linha in (info or "").splitlines():
+            if linha.startswith((
+                    "Server Name:", "Default Sink:")):
+                partes.append(linha.strip())
+    if which("aplay"):
+        _rc, lista, _e = rodar(["aplay", "-l"])
+        placas = analisar_placas_alsa(lista)
+        if placas:
+            partes.append("placas: " + "; ".join(
+                p["descricao"] for p in placas[:4]))
+        else:
+            partes.append("sem placa ALSA")
+    env = _env_audio()
+    partes.append("XDG_RUNTIME_DIR=%s" % (
+        env.get("XDG_RUNTIME_DIR") or "faltando"))
+    return " | ".join(partes)
+
+
+# v7.20.9 (Senhor 18/12 08:31: fala "picotada/
+# cortada"): buffer grande em todo tocador — o
+# padrao curto esvaziava quando o CPU (A10, visao
+# ligada) atrasava um instante e a fala cortava.
+# 600 ms de latencia e imperceptivel numa resposta
+# falada e segura o tranco. Tocador que recusar a
+# opcao falha e o proximo da lista toca (v7.20.7);
+# o paplay sem buffer fica de reserva no fim.
+BUFFER_LATENCIA_MS = 600
+
+
+def comandos_player(caminho_wav, volume=VOLUME_PADRAO,
+                    which=None):
+    """Todos os tocadores disponiveis, em ordem:
+    se um falhar, tenta o proximo (v7.20.7).
+    Todos com buffer grande (v7.20.9)."""
+    which = which or shutil.which
+    volume = normalizar_volume(volume)
+    comandos = []
+    if which("paplay"):
+        comandos.append(["paplay",
+                         "--volume=%d" % int(
+                             volume / 100.0 * 65536),
+                         "--latency-msec=%d"
+                         % BUFFER_LATENCIA_MS,
+                         "--process-time-msec=200",
+                         caminho_wav])
+    if which("pw-play"):
+        comandos.append(["pw-play",
+                         "--latency=%dms"
+                         % BUFFER_LATENCIA_MS,
+                         caminho_wav])
+    if which("aplay"):
+        comandos.append(["aplay", "-q",
+                         "--buffer-time=%d"
+                         % (BUFFER_LATENCIA_MS * 1000),
+                         "--period-time=100000",
+                         caminho_wav])
+        # v7.20.8: sem sink no servidor de som,
+        # toca direto na placa analogica (ALSA).
+        try:
+            _rc, lista, _e = _rodar_audio(
+                ["aplay", "-l"], timeout=4)
+            for placa in analisar_placas_alsa(lista):
+                if not placa["tela"]:
+                    comandos.append(
+                        ["aplay", "-q", "-D",
+                         placa["dispositivo"],
+                         "--buffer-time=%d"
+                         % (BUFFER_LATENCIA_MS * 1000),
+                         "--period-time=100000",
+                         caminho_wav])
+                    break
+        except Exception:
+            pass
+    if which("mpv"):
+        comandos.append(["mpv", "--no-video",
+                         "--really-quiet",
+                         "--audio-buffer=2",
+                         "--volume=%d" % volume,
+                         caminho_wav])
+    if which("paplay"):
+        # Reserva sem opcao de buffer: paplay velho
+        # que recusou --latency-msec ainda toca.
+        comandos.append(["paplay",
+                         "--volume=%d" % int(
+                             volume / 100.0 * 65536),
+                         caminho_wav])
+    return comandos
+
+
 def comando_player(caminho_wav, volume=VOLUME_PADRAO,
                    which=None):
     """Quem toca o wav: paplay (com volume) > aplay > mpv.
@@ -952,13 +1352,62 @@ def comando_player(caminho_wav, volume=VOLUME_PADRAO,
     if which("paplay"):
         return ["paplay",
                 "--volume=%d" % int(volume / 100.0 * 65536),
+                "--latency-msec=%d" % BUFFER_LATENCIA_MS,
+                "--process-time-msec=200",
                 caminho_wav]
     if which("aplay"):
-        return ["aplay", "-q", caminho_wav]
+        return ["aplay", "-q",
+                "--buffer-time=%d"
+                % (BUFFER_LATENCIA_MS * 1000),
+                "--period-time=100000", caminho_wav]
     if which("mpv"):
         return ["mpv", "--no-video", "--really-quiet",
+                "--audio-buffer=2",
                 "--volume=%d" % volume, caminho_wav]
     return None
+
+
+def juntar_wavs(caminhos, pausa_segundos, destino):
+    """Junta wavs do mesmo formato num so, com
+    silencio de pausa entre eles (v7.20.9): a fala
+    inteira toca num tocador so, sem o buraco de
+    sintetizar a proxima frase entre uma e outra —
+    era esse buraco que picotava. Formato diferente
+    ou arquivo ruim: False, quem chama toca um a
+    um como antes."""
+    import wave
+    caminhos = [c for c in (caminhos or []) if c]
+    if not caminhos:
+        return False
+    try:
+        params = None
+        quadros = []
+        for caminho in caminhos:
+            with wave.open(caminho, "rb") as wav:
+                atual = (wav.getnchannels(),
+                         wav.getsampwidth(),
+                         wav.getframerate())
+                if params is None:
+                    params = atual
+                elif atual != params:
+                    return False
+                quadros.append(
+                    wav.readframes(wav.getnframes()))
+        canais, largura, taxa = params
+        silencio = b"\x00" * (
+            int(max(0.0, float(pausa_segundos))
+                * taxa) * canais * largura)
+        with wave.open(destino, "wb") as saida:
+            saida.setnchannels(canais)
+            saida.setsampwidth(largura)
+            saida.setframerate(taxa)
+            for i, dados in enumerate(quadros):
+                if i:
+                    saida.writeframes(silencio)
+                saida.writeframes(dados)
+        return os.path.getsize(destino) > 44
+    except Exception:
+        return False
 
 
 # --------------------------------------------------------- servico --
@@ -982,9 +1431,16 @@ class ServicoVoz:
                  velocidade=VELOCIDADE_PADRAO,
                  binario=None, modelo=None,
                  player_prefixo=None, config=None,
-                 tom=TOM_PADRAO, pausa=PAUSA_PADRAO):
+                 tom=TOM_PADRAO, pausa=PAUSA_PADRAO,
+                 ao_cortar=None):
         self.pasta_voz = pasta_voz or PASTA_VOZ
         self.ao_erro = ao_erro
+        # v7.20.9: fallback automatico — quem chama
+        # e avisado quando a fala corta 2x seguidas
+        # (tocador falhou/saiu no meio/underrun) pra
+        # trocar de controlador sozinho.
+        self.ao_cortar = ao_cortar
+        self._cortes_seguidos = 0
         self.volume = normalizar_volume(volume)
         self.velocidade = normalizar_velocidade(velocidade)
         self.tom = normalizar_tom(tom)
@@ -1125,10 +1581,38 @@ class ServicoVoz:
             except Exception:
                 pass
 
+    def _pausa_segundos(self):
+        return PAUSAS[normalizar_pausa(self.pausa)] \
+            * float((getattr(self, "_entonacao_atual",
+                             {}) or {}).get(
+                                 "pausa_fator", 1.0))
+
+    def _registrar_corte(self, cortou):
+        """v7.20.9 fallback: 2 cortes seguidos avisam
+        quem chama (ao_cortar) pra trocar de
+        controlador; fala limpa zera a conta."""
+        if not cortou:
+            self._cortes_seguidos = 0
+            return
+        self._cortes_seguidos += 1
+        if self._cortes_seguidos >= 2:
+            self._cortes_seguidos = 0
+            if callable(self.ao_cortar):
+                try:
+                    self.ao_cortar()
+                except Exception:
+                    pass
+
     def _trabalhar(self, geracao, cancelar=None):
         # True so se falou TODAS as frases (v7.8.1:
         # o teste da voz manual depende disso).
-        primeira = True
+        # v7.20.9 buffer de fala: sintetiza o bloco
+        # inteiro ANTES de tocar e junta num wav so
+        # (pausa vira silencio dentro do arquivo).
+        # Antes era sintetiza-toca-sintetiza-toca: o
+        # buraco entre frases picotava a fala. Bloco
+        # de ate 4 frases: conversa comeca rapido e
+        # leitura longa nao espera tudo sintetizar.
         while True:
             if cancelar is not None \
                     and cancelar.is_set():
@@ -1141,44 +1625,73 @@ class ServicoVoz:
                     return False
                 if not self._fila:
                     return True
-                frase = self._fila.pop(0)
-            if not primeira:
-                # Pausa de mordomo entre frases (v7.6.8),
-                # cortavel na hora se ele mandar calar.
-                restante = PAUSAS[normalizar_pausa(
-                    self.pausa)] * float(
-                    (getattr(self, "_entonacao_atual", {})
-                     or {}).get("pausa_fator", 1.0))
-                while restante > 0:
-                    if cancelar is not None \
-                            and cancelar.is_set():
-                        return False
-                    with self._lock:
-                        if geracao != self._geracao:
-                            return False
-                    time.sleep(min(0.05, restante))
-                    restante -= 0.05
-            primeira = False
-            if not self._falar_uma(frase, geracao):
+                bloco = self._fila[:4]
+                del self._fila[:4]
+            if not self._falar_bloco(bloco, geracao,
+                                     cancelar):
                 with self._lock:
                     if geracao == self._geracao:
                         self._fila = []
                 return False
 
-    def _falar_uma(self, frase, geracao):
+    def _falar_bloco(self, frases, geracao,
+                     cancelar=None):
+        wavs = []
+        junto = None
+        try:
+            for frase in frases:
+                if cancelar is not None \
+                        and cancelar.is_set():
+                    return False
+                wav = self._sintetizar(frase, geracao)
+                if not wav:
+                    return False
+                wavs.append(wav)
+            if len(wavs) == 1:
+                return self._tocar_wav(wavs[0], geracao)
+            fd, junto = tempfile.mkstemp(
+                prefix="ultron-voz-", suffix=".wav")
+            os.close(fd)
+            if juntar_wavs(wavs, self._pausa_segundos(),
+                           junto):
+                return self._tocar_wav(junto, geracao)
+            # Formato diferente: um a um, com a pausa
+            # de mordomo entre eles (jeito antigo).
+            for i, wav in enumerate(wavs):
+                if i:
+                    restante = self._pausa_segundos()
+                    while restante > 0:
+                        if cancelar is not None \
+                                and cancelar.is_set():
+                            return False
+                        time.sleep(min(0.05, restante))
+                        restante -= 0.05
+                if not self._tocar_wav(wav, geracao):
+                    return False
+            return True
+        finally:
+            for caminho in wavs + ([junto] if junto
+                                   else []):
+                try:
+                    os.remove(caminho)
+                except Exception:
+                    pass
+
+    def _sintetizar(self, frase, geracao):
+        """Sintetiza uma frase e devolve o wav (quem
+        chama apaga), ou None confessando o erro."""
         est = estado(self.pasta_voz)
         binario = self._binario_fixo or est["comando"] \
             or est["binario"]
         modelo = self._modelo_fixo or est["modelo"]
         if not self._binario_fixo and not est["pronto"]:
             self._avisar_erro(texto_falta(self.pasta_voz))
-            return False
+            return None
         wav = None
         try:
             fd, wav = tempfile.mkstemp(
                 prefix="ultron-voz-", suffix=".wav")
             os.close(fd)
-            # 1) Sintetiza a frase (Piper le do stdin).
             proc = subprocess.Popen(
                 comando_piper(
                     binario, modelo, wav,
@@ -1195,7 +1708,7 @@ class ServicoVoz:
             with self._lock:
                 if geracao != self._geracao:
                     self._matar(proc)
-                    return False
+                    return None
                 self._proc = proc
             try:
                 import fila_voz as _fila_voz
@@ -1212,12 +1725,12 @@ class ServicoVoz:
                 self._avisar_erro(
                     "Voz demorou demais, Senhor. "
                     "Sigo por escrito.")
-                return False
+                return None
             with self._lock:
                 if self._proc is proc:
                     self._proc = None
                 if geracao != self._geracao:
-                    return False
+                    return None
             # Tom grave (v7.6.8): re-amostra o wav.
             # Falha aqui nao cala a voz: toca o original.
             try:
@@ -1234,19 +1747,48 @@ class ServicoVoz:
                 self._avisar_erro(
                     "Voz tropeçou, Senhor. "
                     "Sigo por escrito.")
-                return False
-            # 2) Toca o wav gerado.
-            if self._player_prefixo:
-                cmd = list(self._player_prefixo) + [wav]
-            else:
-                cmd = comando_player(wav, self.volume)
-            if not cmd:
-                self._avisar_erro(
-                    "Sem tocador de áudio aqui, Senhor.")
-                return False
-            proc = subprocess.Popen(
-                cmd, stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL)
+                return None
+            pronto, wav = wav, None
+            return pronto
+        except Exception:
+            self._avisar_erro(
+                "Voz tropeçou, Senhor. Sigo por escrito.")
+            return None
+        finally:
+            if wav:
+                try:
+                    os.remove(wav)
+                except Exception:
+                    pass
+
+    def _tocar_wav(self, wav, geracao):
+        """Toca o wav com buffer grande (v7.20.9).
+        Tocador que falha (rc != 0) ou sai no meio
+        NAO conta como falou — tenta o proximo e,
+        se nenhum tocar, confessa (v7.20.7). Corte
+        (falha/saida curta/underrun) conta pro
+        fallback trocar de controlador."""
+        if self._player_prefixo:
+            comandos = [list(self._player_prefixo)
+                        + [wav]]
+        else:
+            comandos = comandos_player(wav, self.volume)
+        if not comandos:
+            self._avisar_erro(
+                "Sem tocador de áudio aqui, Senhor.")
+            self._registrar_corte(True)
+            return False
+        duracao = _duracao_wav(wav)
+        ultimo_erro = ""
+        for cmd in comandos:
+            inicio = time.monotonic()
+            try:
+                proc = subprocess.Popen(
+                    cmd, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    env=_env_audio())
+            except Exception:
+                continue
             with self._lock:
                 if geracao != self._geracao:
                     self._matar(proc)
@@ -1259,23 +1801,42 @@ class ServicoVoz:
             except Exception:
                 pass
             try:
-                proc.wait(timeout=180)
+                _saida, erro = proc.communicate(
+                    timeout=180)
             except subprocess.TimeoutExpired:
                 self._matar(proc)
+                erro = b""
             with self._lock:
                 if self._proc is proc:
                     self._proc = None
-            return True
-        except Exception:
-            self._avisar_erro(
-                "Voz tropeçou, Senhor. Sigo por escrito.")
-            return False
-        finally:
-            if wav:
-                try:
-                    os.remove(wav)
-                except Exception:
-                    pass
+                if geracao != self._geracao:
+                    return False
+            tocou = time.monotonic() - inicio
+            texto_erro = (erro or b"").decode(
+                "utf-8", "replace")
+            if proc.returncode == 0 and not (
+                    duracao and duracao > 1.0
+                    and tocou < duracao * 0.6):
+                # Tocou ate o fim; underrun no meio e
+                # picotada mesmo com rc 0 — conta corte
+                # mas nao repete a frase ja ouvida.
+                self._registrar_corte(
+                    "underrun" in texto_erro.lower())
+                return True
+            ultimo_erro = (
+                texto_erro.strip().splitlines()
+                or [""])[-1][:120]
+        self._registrar_corte(True)
+        self._avisar_erro(
+            "Gerei a voz, Senhor, mas o tocador "
+            "não tocou%s. Sigo por escrito."
+            % ((" (%s)" % ultimo_erro)
+               if ultimo_erro else ""))
+        return False
+
+    def _falar_uma(self, frase, geracao):
+        return self._falar_bloco([frase], geracao)
+
 
 
 # -------------------------------------------------------- download --
@@ -1285,24 +1846,46 @@ class ErroDownloadVoz(Exception):
     sem fingir instalada."""
 
 
-def _sha256_de_cabecalho(headers):
-    """sha256 publicado pela fonte oficial no
-    cabecalho: o Hugging Face manda o sha256 do
-    arquivo LFS em x-linked-etag. So aceita
-    64 hex; etag comum (md5/aspas) nao vira
-    checksum inventado."""
-    if headers is None:
+def _sha256_de_cabecalhos(cabecalhos):
+    """sha256 publicado pela fonte oficial: o
+    Hugging Face manda o sha256 do arquivo LFS
+    em x-linked-etag (no redirect). O etag da
+    resposta final do CDN e o hash Xet, NAO o
+    sha256 do arquivo (bug 18/12: Cadu recusada
+    por checksum). Por isso x-linked-etag de
+    QUALQUER resposta ganha do etag comum; etag
+    so vale se nao for o x-xet-hash. So aceita
+    64 hex."""
+    lista = [c for c in (cabecalhos or ())
+             if c is not None]
+    def _valor(cab, nomes):
+        for nome in nomes:
+            try:
+                valor = str(cab.get(nome) or "")
+            except Exception:
+                valor = ""
+            valor = valor.strip().strip('"').lower()
+            if re.fullmatch(r"[0-9a-f]{64}", valor):
+                return valor
         return ""
-    for nome in ("x-linked-etag", "X-Linked-Etag",
-                 "etag", "ETag"):
-        try:
-            valor = str(headers.get(nome) or "")
-        except Exception:
-            valor = ""
-        valor = valor.strip().strip('"').lower()
-        if re.fullmatch(r"[0-9a-f]{64}", valor):
+    for cab in lista:
+        valor = _valor(cab, ("x-linked-etag",
+                             "X-Linked-Etag"))
+        if valor:
+            return valor
+    xet = ""
+    for cab in lista:
+        xet = xet or _valor(cab, ("x-xet-hash",
+                                  "X-Xet-Hash"))
+    for cab in lista:
+        valor = _valor(cab, ("etag", "ETag"))
+        if valor and valor != xet:
             return valor
     return ""
+
+
+def _sha256_de_cabecalho(headers):
+    return _sha256_de_cabecalhos([headers])
 
 
 def _abridor_oficial(capturados):
@@ -1378,21 +1961,25 @@ def _baixar_arquivo_impl(abrir, url, req, parcial, destino,
         cabecalhos = [getattr(resp, "headers", None)]
         cabecalhos.extend(capturados or ())
         total = int(tamanho_esperado or 0)
-        esperado_sha = sha256_esperado
-        for cab in cabecalhos:
-            if cab is None:
-                continue
-            if not esperado_sha:
-                esperado_sha = _sha256_de_cabecalho(cab)
-            if not total:
-                for nome in ("x-linked-size",
-                             "Content-Length"):
+        esperado_sha = sha256_esperado or \
+            _sha256_de_cabecalhos(cabecalhos)
+        if not total:
+            # x-linked-size (redirect) e o tamanho
+            # do arquivo; Content-Length do redirect
+            # e da pagininha, nao do arquivo.
+            for nome in ("x-linked-size",
+                         "Content-Length"):
+                for cab in cabecalhos:
+                    if cab is None:
+                        continue
                     try:
                         total = int(cab.get(nome) or 0)
                     except Exception:
                         total = 0
                     if total:
                         break
+                if total:
+                    break
         baixado = 0
         while True:
             if cancelado is not None and cancelado():
@@ -1863,6 +2450,139 @@ def baixar_modelo(nome, pasta_voz=None, progresso=None,
         _limpar_baixa_voz(pasta_voz, novos)
         return False, ("Download falhou, Senhor. "
                        "Nada ficou instalado.")
+
+
+def ativar_voz_cadu(pasta_voz=None, home=None,
+                    baixar_um=None, testar=True):
+    """Pedido do Senhor 18/12 08:20: baixa a Cadu
+    da fonte oficial se faltar, ativa Piper + Cadu
+    com tom grave e fala calma de mordomo, confere
+    o estado persistido e testa falando. Falha em
+    qualquer etapa = confessa, sem fingir ativa."""
+    pasta_voz = pasta_voz or PASTA_VOZ
+    nome = "pt_BR-cadu-medium"
+    baixar_um = baixar_um or baixar_modelo
+    invalidar_cache_estado()
+    est = estado(pasta_voz, home=home)
+    if not est.get("comando"):
+        ok, mensagem = baixar_e_instalar(
+            pasta_voz=pasta_voz)
+        if not ok:
+            return False, mensagem
+    caminho = _achar_modelo_nome(
+        nome, pasta_voz,
+        home or os.path.expanduser("~"))
+    valida = bool(caminho) and validar_par_voz_manual(
+        caminho, caminho + ".json").get("ok")
+    baixou = False
+    if not valida:
+        ok, mensagem = baixar_um(
+            nome, pasta_voz=pasta_voz, home=home)
+        if not ok:
+            return False, mensagem
+        baixou = True
+    if not definir_modelo_ativo(nome, pasta_voz):
+        return False, ("Baixei a Cadu, Senhor, mas "
+                       "não consegui marcar ela como "
+                       "ativa.")
+    try:
+        import motores_voz as _motores
+        if not _motores.definir_motor_ativo("piper") \
+                or _motores.motor_ativo() != "piper":
+            return False, ("A Cadu está no PC, Senhor, "
+                           "mas o controlador não "
+                           "voltou pro Piper.")
+    except Exception:
+        return False, ("A Cadu está no PC, Senhor, "
+                       "mas tropecei no controlador "
+                       "Piper.")
+    if not salvar_ajustes_voz(
+            tom="grave", pausa="mordomo",
+            pasta_voz=pasta_voz):
+        return False, ("Ativei a Cadu, Senhor, mas "
+                       "não salvei o tom grave.")
+    try:
+        import memoria as _memoria
+        dados = _memoria.carregar_memoria()
+        dados["voz_ativada_736"] = True
+        dados["voz_ligada"] = True
+        dados["voz_velocidade"] = "mordomo"
+        _memoria.salvar_memoria(dados)
+    except Exception:
+        return False, ("Ativei a Cadu, Senhor, mas "
+                       "não salvei a velocidade calma.")
+    invalidar_cache_estado()
+    item = next((i for i in listar_modelos(
+        pasta_voz=pasta_voz, home=home)
+        if i["id"] == nome), {})
+    ajustes = ajustes_voz(pasta_voz)
+    if not item.get("instalado") \
+            or not item.get("ativo") \
+            or modelo_ativo_nome(pasta_voz) != nome \
+            or ajustes.get("tom") != "grave":
+        return False, ("Confira falhou, Senhor: não "
+                       "vou jurar que a Cadu ficou "
+                       "ativa.")
+    testou = False
+    diag_audio = preparar_saida_audio() \
+        if testar else None
+    if testar:
+        servico = ServicoVoz(
+            pasta_voz=pasta_voz,
+            velocidade="mordomo", tom="grave",
+            pausa="mordomo")
+        testou = bool(servico.falar_e_esperar(
+            ["Voz Cadu ativada, Senhor. "
+             "Estou à disposição."],
+            urgente=True, origem="teste-cadu",
+            timeout=60))
+    origem = "baixada da fonte oficial e " \
+        if baixou else "já estava no PC e "
+    som = texto_saida_audio(diag_audio) \
+        if diag_audio else ""
+    if testar and not testou:
+        return True, ("Cadu %sativada no Piper, "
+                      "Senhor, tom grave e fala "
+                      "calma. O teste falado não "
+                      "confirmou (%s) — confere o "
+                      "som aí." % (origem, som))
+    return True, ("Cadu %sativada no Piper, Senhor, "
+                  "tom grave e fala calma. %s%s"
+                  % (origem,
+                     "Testei falando. "
+                     if testou else "",
+                     ("Som: %s." % som) if som
+                     else ""))
+
+
+def testar_saida_audio(pasta_voz=None):
+    """'Nao ouvi' (18/12 08:27): prepara a saida
+    (caixa certa, sem mudo, volume audivel) e
+    fala o teste com a voz ativa, conferindo o
+    tocador. Devolve (ok, texto honesto)."""
+    diag = preparar_saida_audio()
+    som = texto_saida_audio(diag)
+    if not diag.get("ok"):
+        som += " [" + detalhe_audio() + "]"
+    ajustes = ajustes_voz(pasta_voz)
+    servico = ServicoVoz(
+        pasta_voz=pasta_voz, velocidade="mordomo",
+        tom=ajustes.get("tom") or "grave",
+        pausa=ajustes.get("pausa") or "mordomo")
+    if not servico.pronto():
+        return False, ("A voz não está pronta, "
+                       "Senhor. Som: %s." % som)
+    testou = bool(servico.falar_e_esperar(
+        ["Teste de voz, Senhor. "
+         "Agora o Senhor me ouve?"],
+        urgente=True, origem="teste-saida-audio",
+        timeout=60))
+    if testou:
+        return True, ("Falei o teste, Senhor. "
+                      "Som: %s." % som)
+    return False, ("Preparei o som (%s), Senhor, "
+                   "mas o tocador não confirmou."
+                   % som)
 
 
 def estado_tres_oficiais(pasta_voz=None, home=None):

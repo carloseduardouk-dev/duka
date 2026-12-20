@@ -1,4 +1,16 @@
-# cameras_comodos.py — Ultron v7.19.2
+# cameras_comodos.py — Ultron v7.19.5
+# v7.19.5 (print 06:39): foto da sala guarda a
+# assinatura do corpo da pessoa sem nome (YOLO,
+# leituras sustentadas) na pendencia; reply com
+# nome ('Mãe') registra amostra daquela camera.
+# Corpo conhecido/dono daquela camera, repetido e
+# forte, ganha nome sem foto. Fila de episodios:
+# duas fotos seguidas nao se misturam.
+# v7.19.3 (print 06:28): pessoa sem nome na sala/
+# outro comodo manda a FOTO sustentada pro Telegram
+# pareado perguntando se e o Senhor; resposta fecha
+# a pendencia do comodo. Nome confirmado segue so
+# texto. Snapshot salvo local 600, 1x por episodio.
 # Ordem do Senhor (18/12 06:18): testes de
 # reconhecimento tambem na sala e nas possiveis
 # cameras futuras.
@@ -18,8 +30,9 @@
 #   O QUE (pessoa/animal/objeto), rosto local diz
 #   QUEM so com certeza alta repetida (4 leituras
 #   distintas). Pessoa sem nome so apos sustentada.
-# - Snapshot so da casa local, em memoria, nunca
-#   grava foto nem sai do PC. Token nunca em texto.
+# - Snapshot so da casa local; analise em memoria.
+#   Pessoa sem nome: 1 foto local 600 pro Telegram
+#   pareado confirmar. Token nunca em texto.
 # - Vigia leve: 1 leitura por comodo a cada ~20 s
 #   (escalonado), degrada com PC pesado via
 #   predicado do Modo Vivo; "dorme" pausa. Aviso
@@ -142,6 +155,20 @@ def registrar_comodo(entity_id, comodo, pasta=None):
             return False
 
 
+def _nome_limpo(nome, entity_id=""):
+    """Nome falavel da camera: URL/IP/entity_id
+    nunca vira nome (teste completo 18/12 vazou
+    '[endereco interno oculto]' na lista)."""
+    nome = str(nome or "").strip()
+    if (not nome or nome == entity_id
+            or nome.startswith("camera.")
+            or "://" in nome
+            or re.search(r"\b(?:\d{1,3}\.){3}"
+                         r"\d{1,3}\b", nome)):
+        return "câmera sem nome"
+    return nome
+
+
 def mapear_cameras(estados, pasta=None, locais=None):
     """Estados do assistente -> lista de cameras com
     comodo. Registro do Senhor manda; depois area
@@ -159,8 +186,9 @@ def mapear_cameras(estados, pasta=None, locais=None):
             continue
         attrs = item.get("attributes") or {}
         local = locais.get(eid) or {}
-        nome = str(local.get("nome") or
-                   attrs.get("friendly_name") or eid)
+        nome = _nome_limpo(
+            local.get("nome")
+            or attrs.get("friendly_name") or eid, eid)
         area = str(local.get("area") or "")
         comodo = registro.get(eid) or \
             comodo_da_camera(nome, eid, area)
@@ -282,7 +310,16 @@ class AnalisadorComodo(object):
             else float(agora)
         resultado = {"comodo": comodo,
                      "deteccoes": None,
-                     "pessoas": [], "erro": ""}
+                     "pessoas": [], "erro": "",
+                     "parcial": None,
+                     "quadro_tamanho": None}
+        forma = getattr(quadro, "shape", None)
+        try:
+            if forma and len(forma) >= 2:
+                resultado["quadro_tamanho"] = [
+                    int(forma[1]), int(forma[0])]
+        except Exception:
+            pass
         if quadro is None:
             resultado["erro"] = "sem quadro"
             return resultado
@@ -316,9 +353,44 @@ class AnalisadorComodo(object):
                 "nome": r.get("nome") or "",
                 "confirmando": bool(
                     r.get("confirmando")),
+                "caixa": r.get("caixa"),
             } for r in rostos]
         except Exception:
             pass
+        # Mao/tatuagem/pedaco do corpo (v7.19.9):
+        # descritor numerico local; rosto de perto
+        # sem tatuagem nao vira "mao".
+        try:
+            import identidade_parcial as _ip_cam
+            desc = _ip_cam.extrair(quadro)
+            if desc and not desc.get("tatuagem"):
+                tamanho = resultado.get(
+                    "quadro_tamanho") or [0, 0]
+                caixa_desc = desc.get(
+                    "caixa_rel") or []
+                for pessoa in resultado["pessoas"]:
+                    caixa = pessoa.get("caixa")
+                    if not caixa or not tamanho[0]:
+                        continue
+                    rx, ry, rw, rh = [
+                        float(v) for v in caixa[:4]]
+                    dx, dy, dw, dh = [
+                        float(v) for v in caixa_desc[:4]]
+                    ix = max(0.0, min(
+                        dx + dw,
+                        (rx + rw) / tamanho[0])
+                        - max(dx, rx / tamanho[0]))
+                    iy = max(0.0, min(
+                        dy + dh,
+                        (ry + rh) / tamanho[1])
+                        - max(dy, ry / tamanho[1]))
+                    if dw * dh > 0 and \
+                            (ix * iy) / (dw * dh) > 0.55:
+                        desc = None
+                        break
+            resultado["parcial"] = desc
+        except Exception:
+            resultado["parcial"] = None
         return resultado
 
 
@@ -336,6 +408,8 @@ def obter_analisador():
 
 def _pessoa_presente(analise):
     if analise.get("pessoas"):
+        return True
+    if analise.get("parcial"):
         return True
     return any(d.get("categoria") == "pessoa"
                for d in (analise.get("deteccoes")
@@ -452,12 +526,18 @@ def texto_cameras(pasta=None, cliente=None):
         pasta=pasta, cliente=cliente)
     if erro and not cameras:
         return ("Não consegui listar as câmeras da "
-                "casa agora, Senhor (%s)." % erro)
+                "casa agora, Senhor (%s) — meus "
+                "olhos do quarto seguem de olho."
+                % erro)
     if not cameras:
         return ("Nenhuma câmera no assistente da "
                 "casa ainda, Senhor — só meus olhos "
                 "do quarto.")
     linhas = []
+    # Olhos do quarto sempre na lista, mesmo se a
+    # entidade deles nao aparecer no assistente.
+    if not any(c["olhos"] for c in cameras):
+        linhas.append("quarto (meus olhos do PC)")
     for c in cameras:
         if c["olhos"]:
             linhas.append("quarto (meus olhos do PC)")
@@ -469,6 +549,7 @@ def texto_cameras(pasta=None, cliente=None):
                           "'registra a câmera sem "
                           "cômodo como entrada' com o "
                           "cômodo certo" % c["nome"])
+    linhas = list(dict.fromkeys(linhas))
     return ("Câmeras que eu reconheço, Senhor: "
             + "; ".join(linhas) + ". Futura entra "
             "sozinha quando aparecer no assistente "
@@ -551,6 +632,117 @@ def executar_comando(pedido, pasta=None,
     return None
 
 
+def _conta_pessoas(analise):
+    rostos = len((analise or {}).get("pessoas") or [])
+    yolo = sum(
+        1 for d in ((analise or {}).get("deteccoes")
+                    or [])
+        if d.get("categoria") == "pessoa")
+    total = max(rostos, yolo)
+    if total == 0 and (analise or {}).get("parcial"):
+        return 1
+    return total
+
+
+def salvar_snapshot_confirmacao(
+        dados, comodo, pasta=None, agora=None):
+    """JPEG sustentado da camera do comodo -> foto
+    local 600 pra confirmacao no Telegram pareado.
+    Bytes invalidos/sem imagem: '' (quem chama
+    confessa que nao anexou)."""
+    if not isinstance(dados, (bytes, bytearray)):
+        return ""
+    dados = bytes(dados)
+    if len(dados) < 500 or dados[:2] != b"\xff\xd8":
+        return ""
+    agora = float(agora or time.time())
+    base = os.path.join(
+        pasta or PASTA_ULTRON, "olhos-desconhecidos")
+    try:
+        os.makedirs(base, exist_ok=True)
+        os.chmod(base, 0o700)
+        nome = "%s-%s.jpg" % (
+            comodo,
+            time.strftime(
+                "%Y%m%d-%H%M%S",
+                time.localtime(agora)))
+        caminho = os.path.join(base, nome)
+        # Mesmo segundo/outro episodio: nao sobrescreve.
+        if os.path.exists(caminho):
+            caminho = os.path.join(
+                base, "%s-%s-%d.jpg" % (
+                    comodo,
+                    time.strftime(
+                        "%Y%m%d-%H%M%S",
+                        time.localtime(agora)),
+                    int(agora * 1000) % 1000))
+        with open(caminho, "wb") as f:
+            f.write(dados)
+        os.chmod(caminho, 0o600)
+        return caminho
+    except Exception:
+        return ""
+
+
+def _assinatura_sem_nome(analise):
+    """Assinatura do corpo da UNICA pessoa sem nome,
+    ou None se nao da pra isolar sem chutar: caixa
+    YOLO de pessoa + tamanho do quadro; conhecido no
+    mesmo quadro sai pela caixa do rosto dele."""
+    analise = analise or {}
+    nomes = [p.get("nome") for p in
+             analise.get("pessoas") or []
+             if p.get("nome")]
+    quantidade = _conta_pessoas(analise)
+    if quantidade - len(nomes) != 1:
+        return None
+    tamanho = analise.get("quadro_tamanho")
+    caixas = [d.get("caixa") for d in
+              analise.get("deteccoes") or []
+              if d.get("categoria") == "pessoa"
+              and d.get("caixa")]
+    if not tamanho or not caixas:
+        return None
+    if len(caixas) == 1 and quantidade == 1:
+        caixa = caixas[0]
+    else:
+        rostos_nomeados = [
+            p.get("caixa") for p in
+            analise.get("pessoas") or []
+            if p.get("nome") and p.get("caixa")]
+        restantes = []
+        for caixa in caixas:
+            try:
+                x, y, w, h = [float(v)
+                              for v in caixa[:4]]
+            except Exception:
+                continue
+            eh_nomeado = False
+            for rosto in rostos_nomeados:
+                try:
+                    rx, ry, rw, rh = [
+                        float(v) for v in rosto[:4]]
+                except Exception:
+                    continue
+                cx, cy = rx + rw / 2.0, ry + rh / 2.0
+                if x <= cx <= x + w and \
+                        y <= cy <= y + h:
+                    eh_nomeado = True
+                    break
+            if not eh_nomeado:
+                restantes.append(caixa)
+        if len(restantes) != 1:
+            return None
+        caixa = restantes[0]
+    try:
+        import identidade_corpo as _id_cam
+        return _id_cam.assinatura({
+            "caixa": caixa,
+            "quadro_tamanho": tamanho})
+    except Exception:
+        return None
+
+
 # ------------------------------------------------ vigia --
 class VigiaComodos(object):
     """Leitura leve dos comodos com camera (fora o
@@ -561,7 +753,8 @@ class VigiaComodos(object):
     def __init__(self, pasta=None, avisar=None,
                  pode_vigiar=None, intervalo_s=None,
                  descobrir=None, buscar=None,
-                 analisar=None, dormir=None):
+                 analisar=None, dormir=None,
+                 celular_presente=None):
         self.pasta = pasta
         self.avisar = avisar
         self.pode_vigiar = pode_vigiar or (lambda: True)
@@ -575,6 +768,13 @@ class VigiaComodos(object):
         self._thread = None
         self.estado = {}
         self._episodios = {}
+        self._celular_presente_fn = celular_presente
+        self._celular_cache = None
+        # Continuidade por comodo: ultimo Senhor
+        # confirmado (rosto/corpo) + assinatura.
+        # Mascara no mesmo episodio nao apaga quem
+        # ele e; quadro vazio apaga.
+        self._continuidade = {}
 
     def iniciar(self):
         if self._thread and self._thread.is_alive():
@@ -595,6 +795,33 @@ class VigiaComodos(object):
             except Exception:
                 pass
             self._parar.wait(self.intervalo_s)
+
+    def _celular_agora(self, agora):
+        if self._celular_presente_fn is not None:
+            try:
+                return self._celular_presente_fn()
+            except Exception:
+                return None
+        cache = self._celular_cache
+        if cache and agora - cache[0] < 60:
+            return cache[1]
+        presente = None
+        try:
+            import casa_ha as _casa_cel
+            nome_cel = str(_casa_cel.carregar_config(
+            ).get("celular_nome") or "").strip()
+            if nome_cel:
+                import respostas_locais as _rl_cel
+                presente = any(
+                    a.get("presente")
+                    and nome_cel.lower()
+                    in _rl_cel._nome_aparelho(a).lower()
+                    for a in
+                    (_rl_cel._aparelhos_rede() or []))
+        except Exception:
+            presente = None
+        self._celular_cache = (agora, presente)
+        return presente
 
     def varrer_uma_vez(self, agora=None):
         agora = time.time() if agora is None \
@@ -619,6 +846,7 @@ class VigiaComodos(object):
         analisar = self._analisar or \
             obter_analisador().analisar
         dados, _erro = buscar(camera["entity_id"])
+        ultimos_dados = dados
         quadro = decodificar_jpeg(dados) \
             if dados else None
         if quadro is None and dados:
@@ -626,20 +854,36 @@ class VigiaComodos(object):
         if quadro is None:
             self.estado[comodo] = {
                 "quando": agora, "erro": "sem imagem",
-                "pessoa": False, "nomes": []}
+                "pessoa": False, "nomes": [],
+                "quantidade": 0, "sem_nome": 0}
             return
         analise = analisar(comodo, quadro,
                            agora=agora)
         # Pessoa: confirma em leituras distintas
-        # antes de avisar/nomear (foto vazia nao
-        # se repete nos outros comodos).
+        # antes de avisar/nomear/fotografar (foto
+        # vazia nao se repete nos outros comodos).
+        # Nome confirmado nao encerra se sobra pessoa
+        # sem nome. Assinatura do corpo da pessoa sem
+        # nome viaja em cada leitura (amostra/andar).
         leituras = 1 if _pessoa_presente(analise) \
             else 0
-        while leituras and leituras < 3:
+        historico_corpo = []
+        historico_parcial = []
+        if analise.get("parcial"):
+            historico_parcial.append(
+                analise["parcial"])
+        assin_atual = _assinatura_sem_nome(analise)
+        if assin_atual:
+            historico_corpo.append(
+                {"ts": agora, "assin": assin_atual})
+        while leituras and leituras < 4:
             nomes = [p["nome"] for p in
                      analise.get("pessoas") or []
                      if p.get("nome")]
-            if nomes:
+            if nomes and _conta_pessoas(analise) <= \
+                    len(nomes):
+                break
+            if leituras >= 3 and not assin_atual:
                 break
             self._dormir(INTERVALO_LEITURA_S)
             dados, _e = buscar(camera["entity_id"])
@@ -649,43 +893,345 @@ class VigiaComodos(object):
                 quadro = dados
             if quadro is None:
                 break
-            analise = analisar(
+            nova = analisar(
                 comodo, quadro,
                 agora=agora + leituras *
                 INTERVALO_LEITURA_S)
-            if not _pessoa_presente(analise):
+            if not _pessoa_presente(nova):
+                if leituras >= 3:
+                    break
                 leituras = 0
+                analise = nova
                 break
+            analise = nova
+            ultimos_dados = dados
             leituras += 1
+            if analise.get("parcial"):
+                historico_parcial.append(
+                    analise["parcial"])
+            assin_atual = _assinatura_sem_nome(
+                analise)
+            if assin_atual:
+                historico_corpo.append({
+                    "ts": agora + (leituras - 1) *
+                    INTERVALO_LEITURA_S,
+                    "assin": assin_atual})
         nomes = [p["nome"] for p in
                  analise.get("pessoas") or []
                  if p.get("nome")]
+        quantidade = _conta_pessoas(analise)
+        sem_nome = max(0, quantidade - len(nomes))
+        assin = historico_corpo[-1]["assin"] \
+            if historico_corpo else None
+        andar = None
+        if len(historico_corpo) >= 2:
+            try:
+                import identidade_corpo as _id_andar
+                andar = _id_andar.\
+                    caracteristicas_andar(
+                        historico_corpo)
+            except Exception:
+                andar = None
+        # Corpo ja aprendido NESSA camera, repetido e
+        # forte: nome sem foto (Leila na sala, Senhor
+        # de costas). Uma amostra so nunca nomeia.
+        if sem_nome == 1 and assin and leituras >= 3:
+            try:
+                import presenca_casa as _pc_corpo
+                import identidade_corpo as _id_corpo
+                cfg_corpo = _pc_corpo.carregar_config(
+                    self.pasta)
+                achado = _id_corpo.\
+                    reconhecer_dono_comodo(
+                        cfg_corpo, assin, andar=andar,
+                        comodo=comodo,
+                        celular_presente=
+                        self._celular_agora(agora)) or \
+                    _id_corpo.reconhecer_conhecido(
+                        cfg_corpo, assin, andar=andar,
+                        comodo=comodo)
+                if achado and achado.get("nome") \
+                        not in nomes:
+                    nomes.append(achado["nome"])
+                    sem_nome -= 1
+            except Exception:
+                pass
+        # v7.19.9 mascara/continuidade na sala e
+        # cameras futuras: Senhor confirmado ha
+        # pouco neste comodo, episodio ainda aberto
+        # e corpo parecido = ele, sem foto. Sem
+        # episodio aberto ou corpo diferente, nao.
+        if sem_nome == 1 and assin and leituras >= 3 \
+                and self._episodios.get(comodo):
+            cont = self._continuidade.get(comodo) or {}
+            if cont.get("nome") == "Carlos" and \
+                    0 <= agora - float(
+                        cont.get("ts") or 0) <= 180:
+                try:
+                    import identidade_corpo as _id_cont
+                    if _id_cont.score_corpo(
+                            assin, cont.get("assin")
+                            or {}) >= 0.92:
+                        nomes.append("Carlos")
+                        sem_nome -= 1
+                except Exception:
+                    pass
+        if "Carlos" in nomes and assin:
+            self._continuidade[comodo] = {
+                "nome": "Carlos", "ts": agora,
+                "assin": assin}
+        # Mao/tatuagem/parcial (v7.19.9): com o rosto
+        # dele confirmado e ninguem mais no quadro,
+        # tatuagem nova registra sozinha. Parcial ja
+        # conhecido sustentado ganha nome sem foto.
+        # Registro pedido por ele tambem aprende aqui.
+        parcial = analise.get("parcial")
+        if parcial and (leituras >= 3 or nomes == ["Carlos"]):
+            try:
+                import presenca_casa as _pc_parcial
+                import identidade_parcial as _ip_vigia
+                cfg_parcial = _pc_parcial.\
+                    carregar_config(self.pasta)
+                mudou_parcial = False
+                if nomes == ["Carlos"] and \
+                        quantidade <= 1:
+                    _ip_vigia.aprender(
+                        cfg_parcial, parcial,
+                        nome="Carlos",
+                        fonte="rosto_confirmado",
+                        comodo=comodo, agora_ts=agora)
+                    mudou_parcial = True
+                elif sem_nome == 1 and not nomes and leituras >= 3:
+                    if agora <= float(cfg_parcial.get(
+                            "registrar_parcial_ate")
+                            or 0):
+                        _ip_vigia.aprender(
+                            cfg_parcial, parcial,
+                            nome="Carlos",
+                            fonte="comando_registro",
+                            comodo=comodo,
+                            agora_ts=agora)
+                        cfg_parcial.pop(
+                            "registrar_parcial_ate", None)
+                        cfg_parcial.pop(
+                            "registrar_parcial_alvo", None)
+                        nomes.append("Carlos")
+                        sem_nome -= 1
+                        mudou_parcial = True
+                    elif not _ip_vigia.\
+                            semelhante_negado(
+                                cfg_parcial, parcial,
+                                agora):
+                        achado_parcial = _ip_vigia.\
+                            reconhecer(
+                                cfg_parcial, parcial)
+                        if achado_parcial and \
+                                achado_parcial.get(
+                                    "nome") not in nomes:
+                            nomes.append(
+                                achado_parcial["nome"])
+                            sem_nome -= 1
+                if mudou_parcial:
+                    _pc_parcial.salvar_config(
+                        cfg_parcial, self.pasta)
+            except Exception:
+                pass
+        # Mobília não é tatuagem (print 18/12 07:48:
+        # estante de madeira + objetos escuros na
+        # sala vazia viraram "tatuagem"). Parcial
+        # sozinho, sem rosto e sem pessoa YOLO, só
+        # conta se MEXEU entre leituras, se já é
+        # conhecido (nomeado acima) ou se o Senhor
+        # pediu teste/registro. Parado e desconhecido
+        # = fundo da sala: sem aviso, sem foto.
+        if parcial and not nomes and \
+                not analise.get("pessoas") and \
+                not any(d.get("categoria") == "pessoa"
+                        for d in analise.get(
+                            "deteccoes") or []):
+            mexeu = False
+            pedido = False
+            try:
+                import identidade_parcial as _ip_mov
+                if len(historico_parcial) >= 2:
+                    mexeu = _ip_mov.movimento_entre(
+                        historico_parcial[0],
+                        historico_parcial[-1])
+                import presenca_casa as _pc_mov
+                cfg_mov = _pc_mov.carregar_config(
+                    self.pasta)
+                pedido = agora <= max(
+                    float(cfg_mov.get(
+                        "teste_parcial_ate") or 0),
+                    float(cfg_mov.get(
+                        "registrar_parcial_ate") or 0))
+            except Exception:
+                pass
+            if not mexeu and not pedido:
+                parcial = None
+                analise["parcial"] = None
+                quantidade = 0
+                sem_nome = 0
+                leituras = 0
         pessoa = leituras >= 2 or bool(nomes)
         self.estado[comodo] = {
             "quando": agora, "pessoa": pessoa,
             "nomes": nomes,
+            "quantidade": quantidade if pessoa else 0,
+            "sem_nome": sem_nome if pessoa else 0,
             "deteccoes": analise.get("deteccoes"),
             "erro": analise.get("erro") or ""}
-        episodio = self._episodios.get(comodo)
-        if pessoa and not episodio:
-            self._episodios[comodo] = agora
-            if self.avisar:
-                if nomes:
-                    msg = ("%s está na %s, Senhor."
-                           % (" e ".join(nomes),
-                              rotulo_comodo(comodo)))
-                else:
-                    msg = ("Tem uma pessoa na %s, "
-                           "Senhor — sem certeza do "
-                           "nome."
-                           % rotulo_comodo(comodo))
-                try:
-                    self.avisar(msg)
-                except Exception:
-                    pass
-        elif not pessoa:
+        if not pessoa:
             self._episodios.pop(comodo, None)
-
+            self._continuidade.pop(comodo, None)
+            return
+        if nomes and not sem_nome:
+            # Reconheceu todo mundo (07:25): cancela
+            # pergunta pendente desse comodo; foto/
+            # pergunta so pra desconhecido.
+            try:
+                import presenca_casa as _pc_rec
+                from datetime import datetime as _dt_rec
+                _pc_rec.cancelar_confirmacoes_reconhecidas(
+                    comodo=comodo, pasta=self.pasta,
+                    agora=_dt_rec.fromtimestamp(agora))
+            except Exception:
+                pass
+        if self._episodios.get(comodo):
+            return
+        # Foto vazia confirmada pelo Senhor cala esse
+        # comodo por 30 min (presenca_casa).
+        try:
+            import presenca_casa as _pc_silencio
+            if agora < _pc_silencio.\
+                    silencio_comodo_ate(
+                        comodo, pasta=self.pasta):
+                return
+        except Exception:
+            pass
+        self._episodios[comodo] = agora
+        if not self.avisar:
+            return
+        onde = rotulo_comodo(comodo)
+        if not sem_nome:
+            if nomes == ["Carlos"]:
+                msg = ("Você está na %s, Senhor."
+                       % onde)
+            elif "Carlos" in nomes:
+                outros = [n for n in nomes
+                          if n != "Carlos"]
+                msg = ("Você e %s estão na %s, "
+                       "Senhor."
+                       % (" e ".join(outros), onde))
+            else:
+                msg = ("%s está na %s, Senhor."
+                       % (" e ".join(nomes), onde))
+            try:
+                self.avisar(msg)
+            except Exception:
+                pass
+            return
+        # Sem certeza do nome: foto sustentada pro
+        # Telegram pareado, com pergunta de
+        # confirmacao e assinatura do corpo guardada
+        # na pendencia (resposta com nome vira
+        # amostra daquela camera).
+        foto = salvar_snapshot_confirmacao(
+            ultimos_dados, comodo, pasta=self.pasta,
+            agora=agora)
+        if nomes:
+            abertura = (
+                "Reconheci %s na %s, Senhor, e tem "
+                "pessoa sem certeza do nome."
+                % (" e ".join(
+                    "você" if n == "Carlos" else n
+                    for n in nomes), onde))
+        elif quantidade > 1:
+            abertura = (
+                "Tem pessoas na %s, Senhor — sem "
+                "certeza do nome." % onde)
+        elif parcial and not analise.get("pessoas") \
+                and not any(
+                    d.get("categoria") == "pessoa"
+                    for d in analise.get("deteccoes")
+                    or []):
+            abertura = (
+                "Tem uma %s na %s, Senhor — sem "
+                "certeza de quem é."
+                % ("tatuagem" if parcial.get(
+                    "tatuagem") else "mão/pedaço "
+                    "de corpo", onde))
+        else:
+            abertura = (
+                "Tem uma pessoa na %s, Senhor — sem "
+                "certeza do nome." % onde)
+        if not foto:
+            msg = (abertura + " Não consegui anexar "
+                   "a foto pra você confirmar.")
+            try:
+                self.avisar(msg)
+            except Exception:
+                pass
+            return
+        episodio_id = None
+        try:
+            import presenca_casa as _pc_conf
+            from datetime import datetime as _dt
+            episodio_id = _pc_conf.\
+                registrar_confirmacao_comodo(
+                    comodo, quantidade=quantidade,
+                    pasta=self.pasta,
+                    agora=_dt.fromtimestamp(agora),
+                    nomes=nomes,
+                    assin=assin if sem_nome == 1
+                    else None,
+                    andar=andar if sem_nome == 1
+                    else None,
+                    parcial=parcial if sem_nome == 1
+                    else None)
+        except Exception:
+            episodio_id = None
+        if not episodio_id:
+            # Confirmacao desligada/silencio: nao manda
+            # foto sem pendencia pra resposta fechar.
+            try:
+                self.avisar(
+                    abertura + " Não abri pergunta de "
+                    "confirmação agora, Senhor.")
+            except Exception:
+                pass
+            return
+        if "Carlos" in nomes:
+            # Senhor reconhecido: nao pergunta se e
+            # ele — duvida so da pessoa sem nome.
+            legenda = (
+                abertura + " Quem é a pessoa sem "
+                "nome, Senhor? Responde o nome "
+                "(ex.: 'Mãe'), 'estranho' ou "
+                "'tem ninguém na foto'.")
+        else:
+            pergunta = (
+                "É você entre elas, Senhor?"
+                if quantidade > 1 else
+                "É você, Senhor?")
+            legenda = (
+                abertura + " " + pergunta +
+                " Responde 'sou eu', 'não sou eu', "
+                "'tem ninguém na foto' ou me diz "
+                "quem é (ex.: 'Mãe').")
+        try:
+            self.avisar({
+                "tipo": "telegram_aviso",
+                "mensagem": legenda,
+                "foto": foto,
+                "urgente": True,
+                "comodo": comodo,
+                "episodio_id": episodio_id,
+                "quantidade": quantidade,
+                "sem_nome": sem_nome,
+            })
+        except Exception:
+            pass
 
 _vigia = None
 _trava_vigia = threading.Lock()
@@ -712,6 +1258,8 @@ def estado_comodos():
         return {}
     return {k: {"pessoa": v.get("pessoa"),
                 "nomes": v.get("nomes") or [],
+                "quantidade": v.get("quantidade") or 0,
+                "sem_nome": v.get("sem_nome") or 0,
                 "quando": v.get("quando"),
                 "erro": v.get("erro") or ""}
             for k, v in _vigia.estado.items()}

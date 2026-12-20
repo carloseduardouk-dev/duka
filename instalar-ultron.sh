@@ -61,7 +61,7 @@ else
   if [ "$(id -u)" = "0" ]; then SUDO=""; else SUDO="sudo"; fi
   echo "  (apt oficial; sudo so agora, com o seu sim)"
   rodar $SUDO apt-get update
-  rodar $SUDO apt-get install -y python3 python3-venv python3-pyqt5
+  rodar $SUDO apt-get install -y --no-install-recommends python3 python3-venv python3-pyqt5
 fi
 
 echo "[3/5] Copiando o Ultron pra $DESTINO..."

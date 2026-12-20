@@ -40,12 +40,13 @@ MOTORES = {
     "gemini": "Gemini (nuvem grátis)",
     "nvidia": "Nemotron (reserva NVIDIA)",
     "openrouter": "OpenRouter (reserva grátis)",
+    "grok": "Grok (xAI, só crédito grátis)",
 }
 ORDEM_MOTORES = ("ollama", "groq", "gemini",
-                 "nvidia", "openrouter")
-RESERVAS_TESTE = ("nvidia", "openrouter")
+                 "nvidia", "openrouter", "grok")
+RESERVAS_TESTE = ("nvidia", "openrouter", "grok")
 # v7.9.2: todos os de nuvem sao gratuitos/teste.
-GRATUITOS = ("groq", "gemini", "nvidia", "openrouter")
+GRATUITOS = ("groq", "gemini", "nvidia", "openrouter", "grok")
 
 _ALIASES = {
     "llama": "ollama", "lama": "ollama",
@@ -60,6 +61,7 @@ _ALIASES = {
     "openrouter": "openrouter",
     "open router": "openrouter",
     "openruter": "openrouter",
+    "grok": "grok", "xai": "grok", "x ai": "grok",
 }
 _AUTO = ("automatico", "automatica", "auto",
          "automatico de novo")
@@ -543,10 +545,12 @@ def aviso_fixado_morto(falhas, fixado, usado=None):
                and f.get("provedor") == fixado]
     if not tentadas and not previas:
         return ""
-    return ("O %s fixado não respondeu, Senhor — "
-            "%s assumiu com o mesmo contexto."
+    # v7.19.3: selo de uma linha so; o aviso de
+    # troca nao repete a mesma historia depois.
+    return ("☁ %s fixado não respondeu; respondeu "
+            "%s, Senhor."
             % (rotulo_motor(fixado),
-               rotulo_motor(usado)))
+               rotulo_motor(usado)))[:90]
 
 
 # ------------------------------------------------ rascunho --

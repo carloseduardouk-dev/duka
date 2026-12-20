@@ -883,6 +883,8 @@ def saude(pasta=None, versao=""):
                                  - _INICIO_PORTA),
              "erros_pendentes": 0,
              "avisos_pendentes": 0,
+             "resultados_pendentes": 0,
+             "acertos_pendentes": 0,
              "ultimo_aviso": "",
              "ensinamentos": 0,
              "automatica_correio": None,
@@ -899,6 +901,13 @@ def saude(pasta=None, versao=""):
         _av=_am.pendentes(pasta=pasta)
         dados["avisos_pendentes"]=len(_av)
         dados["ultimo_aviso"]=_av[-1]["mensagem"] if _av else ""
+    except Exception:
+        pass
+    try:
+        import resultados_muse as _rm
+        _res=_rm.resumo(pasta=pasta)
+        dados["resultados_pendentes"]=_res["pendentes"]
+        dados["acertos_pendentes"]=_res["acertos"]
     except Exception:
         pass
     try:
@@ -1028,7 +1037,7 @@ def _classe_porta(token, ips_muse_fn, pasta,
             return bool(confiavel) and self.client_address[0] in (ips or [])
 
         def do_GET(self):
-            if self.path in ("/saude", "/ensinamentos", "/avisos"):
+            if self.path in ("/saude", "/ensinamentos", "/avisos", "/resultados"):
                 if not self._autorizado():
                     return self._recusar()
                 if self.path == "/saude":
@@ -1039,6 +1048,13 @@ def _classe_porta(token, ips_muse_fn, pasta,
                         "resposta": "ULTRON: Vivo, "
                         "MUSE — olha meu estado.",
                         "saude": dados})
+                if self.path == "/resultados":
+                    import resultados_muse as _rm
+                    fila=_rm.pendentes(pasta=pasta)
+                    _diario_porta(pasta,"resultados",len(fila),"ok")
+                    return self._responder_json(200,{
+                        "resposta":"ULTRON: %d resultado(s) oculto(s) pra você, MUSE — acertos e erros."%len(fila),
+                        "resultados":fila,"resumo":_rm.resumo(pasta=pasta)})
                 if self.path == "/avisos":
                     import avisos_muse as _am
                     fila=_am.pendentes(pasta=pasta)
@@ -1132,6 +1148,13 @@ def _classe_porta(token, ips_muse_fn, pasta,
                         else "Isso eu já tinha guardado"),
                     "ensinamento": registro,
                     "novo": novo})
+            if self.path == "/resultados/visto":
+                if not self._autorizado(): return self._recusar()
+                dados=self._ler_json()
+                import resultados_muse as _rm
+                marcados=_rm.marcar_visto(dados.get("ids") or [],pasta=pasta)
+                _diario_porta(pasta,"resultados/visto",marcados,"ok")
+                return self._responder(200,"ULTRON: %d resultado(s) marcados como vistos, MUSE."%marcados)
             if self.path == "/avisos/visto":
                 if not self._autorizado(): return self._recusar()
                 dados=self._ler_json()

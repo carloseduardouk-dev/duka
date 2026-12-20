@@ -319,6 +319,41 @@ CATALOGO = {
         "proximo": ("abre a Musica, botao YouTube, e "
                     "busca la; sem login aqui dentro, "
                     "perfil descartavel")},
+    # v7.20.3: ferramentas leves (voz/visao/automacao),
+    # catalogo seguro do ferramentas_leves.py.
+    "espeak-ng": {"rotulo": "eSpeak NG (voz leve)",
+        "binarios": ("espeak-ng",),
+        "para": "voz reserva leve, sem internet",
+        "proximo": "ja tenho voz reserva local"},
+    "speech-dispatcher": {"rotulo": "Speech Dispatcher",
+        "binarios": ("spd-say",),
+        "para": "ponte de voz do sistema",
+        "proximo": "a voz do sistema fica disponivel"},
+    "tesseract-ocr": {"rotulo": "Tesseract (OCR)",
+        "binarios": ("tesseract",),
+        "para": "ler texto de foto e print",
+        "proximo": "ja consigo ler texto de imagem"},
+    "imagemagick": {"rotulo": "ImageMagick",
+        "binarios": ("convert", "magick"),
+        "para": "converter e ajustar imagem",
+        "proximo": "ja consigo ajustar imagem daqui"},
+    "inotify-tools": {"rotulo": "inotify-tools",
+        "binarios": ("inotifywait",),
+        "para": "vigiar pasta sem gastar CPU",
+        "proximo": "vigio pasta sem pesar o PC"},
+    "jq": {"rotulo": "jq", "binarios": ("jq",),
+        "para": "ler JSON sem cerebro",
+        "proximo": "ja leio JSON daqui"},
+    "ripgrep": {"rotulo": "ripgrep (rg)",
+        "binarios": ("rg",),
+        "para": "buscar texto rapido nos arquivos dele",
+        "proximo": "busca de texto fica rapida"},
+    "fd-find": {"rotulo": "fd", "binarios": ("fdfind", "fd"),
+        "para": "achar arquivo rapido",
+        "proximo": "acho arquivo rapidinho"},
+    "ncdu": {"rotulo": "ncdu", "binarios": ("ncdu",),
+        "para": "ver o que ocupa disco",
+        "proximo": "ja vejo o que ocupa o disco"},
     # v7.2.7: fora do apt, fonte oficial no GitHub do
     # projeto. Instala na pasta do usuario, sem sudo,
     # com checksum SHA-256 publicado conferido.
@@ -372,6 +407,9 @@ CATALOGO = {
 
 # Jeito que o Carlos fala -> nome exato do pacote apt.
 ALIASES = {
+    "espeak": "espeak-ng", "ocr": "tesseract-ocr",
+    "tesseract": "tesseract-ocr", "rg": "ripgrep",
+    "fd": "fd-find",
     "kde connect": "kdeconnect",
     "kdeconnect": "kdeconnect",
     "android debug bridge": "adb",

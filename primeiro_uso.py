@@ -12,6 +12,7 @@
 import json
 import os
 import re
+import time
 import unicodedata
 
 PASTA_ULTRON = os.path.dirname(os.path.abspath(__file__))
@@ -29,7 +30,8 @@ def _caminho_estado(pasta_dados=None):
 
 def carregar_estado(pasta_dados=None):
     estado = {"feito": False, "oferecido": False,
-              "resultado": ""}
+              "resultado": "", "aguardando": False,
+              "oferecido_em": 0}
     try:
         with open(_caminho_estado(pasta_dados),
                   encoding="utf-8") as f:
@@ -42,6 +44,12 @@ def carregar_estado(pasta_dados=None):
         pass
     estado["feito"] = bool(estado.get("feito"))
     estado["oferecido"] = bool(estado.get("oferecido"))
+    estado["aguardando"] = bool(estado.get("aguardando"))
+    try:
+        estado["oferecido_em"] = float(
+            estado.get("oferecido_em") or 0)
+    except Exception:
+        estado["oferecido_em"] = 0
     return estado
 
 
@@ -65,9 +73,59 @@ def deve_oferecer(pasta_dados=None):
     return not estado["feito"] and not estado["oferecido"]
 
 
-def marcar_oferecido(pasta_dados=None):
+def marcar_oferecido(pasta_dados=None, agora=None):
+    # v7.22.5 (notebook 18/12 09:45: oferta do
+    # essencial mostrada, "sim" respondeu "Sim pra
+    # quê?" — a pendencia em memoria se perdeu por
+    # outro caminho): a oferta fica registrada como
+    # AGUARDANDO com hora, pra rede de seguranca
+    # recuperar o sim/nao dela sem ressuscitar
+    # oferta velha nem ignorada.
     estado = carregar_estado(pasta_dados)
     estado["oferecido"] = True
+    estado["aguardando"] = True
+    estado["oferecido_em"] = float(
+        agora if agora is not None else time.time())
+    return _salvar_estado(estado, pasta_dados)
+
+
+def aguardando_resposta(pasta_dados=None, agora=None,
+                        janela_s=1800):
+    """True se a oferta do essencial foi mostrada ha
+    pouco e ainda espera o sim/nao (nao feito, nao
+    recusado, nao ignorado). Estado antigo sem hora:
+    vale a hora do arquivo de estado."""
+    estado = carregar_estado(pasta_dados)
+    if estado["feito"] or not estado["oferecido"]:
+        return False
+    if estado.get("resultado"):
+        return False
+    # Estado novo registra aguardando; estado antigo
+    # (pre-v7.22.5) nao tem o campo: oferecido sem
+    # resultado tambem estava esperando resposta.
+    quando = estado.get("oferecido_em") or 0
+    if not quando:
+        try:
+            quando = os.path.getmtime(
+                _caminho_estado(pasta_dados))
+        except Exception:
+            return False
+    agora = float(agora if agora is not None
+                  else time.time())
+    return 0 <= agora - quando <= janela_s
+
+
+def expirar(pasta_dados=None):
+    """Outra mensagem depois da oferta: ele ignorou.
+    Marca pra rede de seguranca nao ressuscitar um
+    'sim' solto depois como se fosse pro essencial."""
+    estado = carregar_estado(pasta_dados)
+    if estado["feito"]:
+        return False
+    estado["feito"] = True
+    estado["oferecido"] = True
+    estado["aguardando"] = False
+    estado["resultado"] = "ignorado"
     return _salvar_estado(estado, pasta_dados)
 
 
@@ -115,6 +173,7 @@ def aplicar(servico=None, pasta_dados=None,
     estado = carregar_estado(pasta_dados)
     estado["feito"] = True
     estado["oferecido"] = True
+    estado["aguardando"] = False
     estado["resultado"] = "configurado"
     _salvar_estado(estado, pasta_dados)
     texto = ("Pronto, %s: essencial configurado — %s. "
@@ -132,6 +191,7 @@ def recusar(pasta_dados=None, nome_dono="Carlos"):
     estado = carregar_estado(pasta_dados)
     estado["feito"] = True
     estado["oferecido"] = True
+    estado["aguardando"] = False
     estado["resultado"] = "recusado"
     _salvar_estado(estado, pasta_dados)
     return ("Beleza, %s — deixo tudo como está e não "

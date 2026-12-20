@@ -1,4 +1,18 @@
-# presenca_casa.py — Ultron v7.19.1
+# presenca_casa.py — Ultron v7.19.5
+# v7.19.5 (print 06:39): respondeu "Mãe" citando a
+# foto da sala e caiu no cerebro ("Leila esta
+# cadastrada na webcam..."). Agora nome/parentesco
+# direto na foto registra a pessoa DAQUELA foto:
+# fila de pendencias por comodo amarrada ao
+# message_id do Telegram (duas fotos seguidas nao
+# se misturam), assinatura do corpo guardada na
+# pendencia e amostra por camera (Leila na sala).
+# v7.19.3 (print 06:28): "tem ninguem na foto" e
+# correcao LOCAL sempre (nunca cerebro/selo longo),
+# mesmo se a pendencia ja expirou/foi limpa. Pessoa
+# sem nome na sala/outro comodo tambem manda foto
+# de confirmacao e a resposta fecha ESSA pendencia
+# sem marcar presenca no quarto.
 # v7.19.1 (foto vazia, 18/12 06:13: "Tem ninguem
 # na foto"): leitura unica/fugaz NAO vira "alguem
 # entrou" nem foto-pergunta. Pessoa sem nome so
@@ -363,7 +377,24 @@ def carregar_config(pasta=None):
                       "conhecidos_registrados_identidade",
                       # v7.19.1 foto vazia corrigida
                       "foto_vazia_silencio_ate",
-                      "fotos_vazias_identidade"):
+                      "fotos_vazias_identidade",
+                      # v7.19.3 foto da sala/comodos
+                      "confirmacao_comodo_pendente",
+                      "confirmacoes_comodo_pendentes",
+                      "confirmacoes_comodo_total",
+                      "identidade_corpo_comodos",
+                      "foto_vazia_comodo_silencio_ate",
+                      "confirmacoes_comodo",
+                      "ultima_confirmacao_comodo",
+                      # v7.19.4 teste de costas pedido
+                      "teste_identidade_ate",
+                      # v7.19.9 mao/tatuagem/parcial
+                      "identidade_parcial",
+                      "identidade_parcial_negados",
+                      "trilha_parcial",
+                      "registrar_parcial_ate",
+                      "registrar_parcial_alvo",
+                      "teste_parcial_ate"):
             if chave in bruto:
                 cfg[chave] = bruto[chave]
         # Quem desligou o "to te vendo" antigo continua
@@ -504,6 +535,9 @@ def _duracao_curta(segundos):
 PERGUNTA_CONFIRMACAO_IDENTIDADE = (
     "É você, Senhor? Responde 'sou eu' ou "
     "'não sou eu'.")
+PERGUNTA_DESCONHECIDO_AO_LADO = (
+    "Quem é a pessoa sem nome, Senhor? Responde "
+    "o nome, 'estranho' ou 'tem ninguém na foto'.")
 PERGUNTA_IDENTIDADE_NEGADA = (
     "É algum estranho ou quer que eu registre "
     "como conhecido, Senhor? Se for conhecido, "
@@ -518,6 +552,214 @@ def _pendencia_confirmacao(cfg, agora_ts):
     if float(pendente.get("expira_em") or 0) < agora_ts:
         return None
     return pendente
+
+
+def _pendencias_comodo(cfg, agora_ts):
+    """Fila de fotos de confirmacao fora do quarto.
+    Duas fotos seguidas (Leila, depois o Senhor de
+    costas) sao episodios DIFERENTES: cada uma guarda
+    sua assinatura e, quando o Telegram entrega, o
+    message_id dela — reply fecha a foto certa."""
+    lista = cfg.get("confirmacoes_comodo_pendentes")
+    if not isinstance(lista, list):
+        lista = []
+        legado = cfg.get("confirmacao_comodo_pendente")
+        if isinstance(legado, dict):
+            lista = [legado]
+    return [dict(item) for item in lista
+            if isinstance(item, dict)
+            and float(item.get("expira_em") or 0)
+            >= agora_ts]
+
+
+def _salvar_pendencias_comodo(cfg, lista):
+    lista = [dict(item) for item in (lista or [])
+             if isinstance(item, dict)][-6:]
+    cfg["confirmacoes_comodo_pendentes"] = lista
+    if lista:
+        cfg["confirmacao_comodo_pendente"] = lista[-1]
+    else:
+        cfg.pop("confirmacao_comodo_pendente", None)
+    return lista
+
+
+def _pendencia_comodo(cfg, agora_ts, comodo=None,
+                      episodio_id=None,
+                      mensagem_id=None):
+    lista = _pendencias_comodo(cfg, agora_ts)
+    if episodio_id:
+        for item in lista:
+            if str(item.get("episodio_id") or "") == \
+                    str(episodio_id):
+                return item
+        return None
+    if mensagem_id is not None:
+        for item in lista:
+            if item.get("mensagem_id") is not None and \
+                    str(item.get("mensagem_id")) == \
+                    str(mensagem_id):
+                return item
+        return None
+    if comodo:
+        candidatas = [item for item in lista
+                      if item.get("comodo") == comodo]
+        return candidatas[-1] if candidatas else None
+    return lista[-1] if lista else None
+
+
+def _remover_pendencia_comodo(cfg, agora_ts,
+                              episodio_id=None,
+                              comodo=None):
+    lista = _pendencias_comodo(cfg, agora_ts)
+    removida = None
+    if episodio_id:
+        for i, item in enumerate(lista):
+            if str(item.get("episodio_id") or "") == \
+                    str(episodio_id):
+                removida = lista.pop(i)
+                break
+    elif comodo:
+        for i in range(len(lista) - 1, -1, -1):
+            if lista[i].get("comodo") == comodo:
+                removida = lista.pop(i)
+                break
+    elif lista:
+        removida = lista.pop()
+    _salvar_pendencias_comodo(cfg, lista)
+    return removida
+
+
+def silencio_comodo_ate(comodo, pasta=None):
+    """Fim do silencio apos foto vazia naquele
+    comodo (0 = pode avisar)."""
+    try:
+        cfg = carregar_config(pasta)
+        silencios = cfg.get(
+            "foto_vazia_comodo_silencio_ate") or {}
+        return float(silencios.get(comodo) or 0)
+    except Exception:
+        return 0.0
+
+
+def registrar_confirmacao_comodo(
+        comodo, quantidade=1, pasta=None,
+        agora=None, nomes=None, assin=None,
+        andar=None, parcial=None):
+    """Pessoa(s) sem nome sustentada(s) fora do
+    quarto: pendencia da foto de confirmacao, com a
+    assinatura numerica do corpo daquela pessoa (so
+    quando ha UMA pessoa sem nome isolavel; quem
+    chama garante). Devolve o episodio_id (truthy)
+    se a pergunta pode sair agora, False se nao.
+    Silencio de foto vazia barra; pendencia anterior
+    do mesmo comodo NAO barra outra foto — entra na
+    fila e o reply amarra pelo message_id."""
+    agora = agora or datetime.now()
+    agora_ts = agora.timestamp()
+    comodo = str(comodo or "").strip()
+    if not comodo or comodo == "quarto":
+        return False
+    with _CONFIG_LOCK:
+        cfg = carregar_config(pasta)
+        if not cfg.get(
+                "confirmacao_identidade_foto", True):
+            return False
+        if not cfg.get("foto_desconhecido", True):
+            return False
+        silencios = cfg.get(
+            "foto_vazia_comodo_silencio_ate") or {}
+        if agora_ts < float(
+                silencios.get(comodo) or 0):
+            return False
+        validade = max(5.0, float(cfg.get(
+            "confirmacao_identidade_validade_min")
+            or 30)) * 60
+        total = int(cfg.get(
+            "confirmacoes_comodo_total") or 0) + 1
+        cfg["confirmacoes_comodo_total"] = total
+        episodio_id = "%s-%d-%d" % (
+            comodo, int(agora_ts * 1000), total)
+        pendente = {
+            "episodio_id": episodio_id,
+            "criado_em": float(agora_ts),
+            "expira_em": float(agora_ts + validade),
+            "origem": "camera_" + comodo,
+            "comodo": comodo,
+            "quantidade": max(
+                1, int(quantidade or 1)),
+            "nomes": [str(n) for n in (nomes or [])
+                      if str(n).strip()],
+            "assin": assin if isinstance(
+                assin, dict) else None,
+            "andar": andar if isinstance(
+                andar, dict) else None,
+            "parcial": parcial if isinstance(
+                parcial, dict) else None,
+            "mensagem_id": None,
+        }
+        lista = _pendencias_comodo(cfg, agora_ts)
+        lista.append(pendente)
+        _salvar_pendencias_comodo(cfg, lista)
+        if not salvar_config(cfg, pasta):
+            return False
+        return episodio_id
+
+
+def cancelar_confirmacoes_reconhecidas(
+        comodo=None, pasta=None, agora=None):
+    """Reconheceu todo mundo: pergunta pendente morre.
+    Ordem do Senhor (18/12 07:25): quando conseguir
+    reconhecer, nao perguntar mais — foto/pergunta so
+    pra desconhecido sustentado."""
+    agora = agora or datetime.now()
+    agora_ts = agora.timestamp()
+    with _CONFIG_LOCK:
+        cfg = carregar_config(pasta)
+        mudou = False
+        if not comodo or comodo == "quarto":
+            for chave in (
+                    "confirmacao_identidade_pendente",
+                    "identidade_negada_pendente"):
+                if cfg.pop(chave, None) is not None:
+                    mudou = True
+        if comodo and comodo != "quarto":
+            lista = _pendencias_comodo(cfg, agora_ts)
+            nova = [item for item in lista
+                    if item.get("comodo") != comodo]
+            if len(nova) != len(lista):
+                _salvar_pendencias_comodo(cfg, nova)
+                mudou = True
+        if mudou:
+            salvar_config(cfg, pasta)
+        return mudou
+
+
+def vincular_mensagem_confirmacao(
+        episodio_id, mensagem_id, pasta=None,
+        agora=None):
+    """Foto saiu no Telegram: amarra o message_id ao
+    episodio, pra reply ('Mãe', 'sou eu') fechar a
+    foto certa mesmo com varias na fila."""
+    if not episodio_id or mensagem_id is None:
+        return False
+    agora = agora or datetime.now()
+    agora_ts = agora.timestamp()
+    with _CONFIG_LOCK:
+        cfg = carregar_config(pasta)
+        lista = _pendencias_comodo(cfg, agora_ts)
+        achou = False
+        for item in lista:
+            if str(item.get("episodio_id") or "") == \
+                    str(episodio_id):
+                try:
+                    item["mensagem_id"] = int(mensagem_id)
+                except Exception:
+                    item["mensagem_id"] = str(mensagem_id)
+                achou = True
+        if not achou:
+            return False
+        _salvar_pendencias_comodo(cfg, lista)
+        return bool(salvar_config(cfg, pasta))
 
 
 def _eh_resposta_ninguem(t):
@@ -541,6 +783,21 @@ def _eh_resposta_ninguem(t):
             r"(?: ai| aqui| no quarto| na foto)?$", t))
 
 
+def _eh_resposta_ninguem_forte(t):
+    """Correcao explicita da foto/aviso. Essa nunca
+    cai no cerebro (print 06:28: virou textao com
+    selo de troca), mesmo sem pendencia fresca."""
+    return t in (
+        "tem ninguem", "nao tem ninguem",
+        "nao tem ninguem na foto",
+        "tem ninguem na foto", "ninguem na foto",
+        "foto vazia", "a foto ta vazia",
+        "a foto esta vazia", "nao aparece ninguem",
+        "nao vejo ninguem", "nao tem pessoa",
+        "nao tem pessoa nenhuma",
+        "nenhuma pessoa")
+
+
 def _pendencia_negada(cfg, agora_ts):
     pendente = cfg.get("identidade_negada_pendente")
     if not isinstance(pendente, dict):
@@ -551,9 +808,10 @@ def _pendencia_negada(cfg, agora_ts):
 
 
 def _nome_resposta_negada(texto, t, etapa):
-    """Nome dito depois do 'não sou eu': 'é a Maria',
-    'registra como João Pedro', 'nome dela é Ana' ou,
-    quando ele já perguntou o nome, só 'Maria'."""
+    """Nome dito na foto: 'é a Maria', 'registra como
+    João Pedro', 'nome dela é Ana', parentesco/nome
+    conhecido sozinho ('Mãe' = Leila, print 06:39) ou,
+    com a pergunta aberta, só 'Maria'."""
     trecho = None
     padroes = (
         r"^(?:conhecido|conhecida|registra conhecido|"
@@ -572,15 +830,20 @@ def _nome_resposta_negada(texto, t, etapa):
         if m:
             trecho = m.group(1)
             break
-    if trecho is None and etapa == "nome":
+    if trecho is None and (
+            etapa in ("nome", "direto")
+            or t in _PARENTESCO_IDENT
+            or t in _NOMES_CONHECIDOS_IDENT):
         trecho = t
     if not trecho:
         return None
     trecho = re.sub(r"^(?:o|a) ", "", trecho.strip())
     if trecho in ("carlos", "duda", "senhor", "eu",
+                  "sim", "nao", "sou eu", "nao sou eu",
                   "conhecido", "conhecida", "estranho",
                   "estranha", "desconhecido",
-                  "desconhecida"):
+                  "desconhecida", "ninguem",
+                  "tem ninguem na foto"):
         return None
     nome, _conhecido = _resolver_nome_identificacao(
         trecho)
@@ -598,7 +861,8 @@ def _nome_resposta_negada(texto, t, etapa):
 
 def _criar_pendencia_confirmacao(cfg, rostos, agora_ts,
                                  origem, conta_total=1,
-                                 sustentada=False):
+                                 sustentada=False,
+                                 forcar=False):
     """Uma pessoa incerta SUSTENTADA no quadro ->
     pendencia da foto/pergunta. Leitura unica/fugaz
     nunca pergunta (foto vazia de 18/12). So
@@ -608,7 +872,7 @@ def _criar_pendencia_confirmacao(cfg, rostos, agora_ts,
     'nao' recente nao gera pergunta nova."""
     if not sustentada:
         return False
-    if agora_ts < float(
+    if not forcar and agora_ts < float(
             cfg.get("foto_vazia_silencio_ate") or 0):
         return False
     if not cfg.get("confirmacao_identidade_foto", True):
@@ -620,6 +884,21 @@ def _criar_pendencia_confirmacao(cfg, rostos, agora_ts,
     if _pendencia_confirmacao(cfg, agora_ts):
         return True
     assin = None
+    parcial = None
+    try:
+        import identidade_parcial as _ip_conf
+        parciais = [r.get("descritor_parcial")
+                    for r in (rostos or [])
+                    if isinstance(r, dict)
+                    and _ip_conf.descritor_valido(
+                        r.get("descritor_parcial"))]
+        if len(parciais) == 1:
+            parcial = parciais[0]
+            if _ip_conf.semelhante_negado(
+                    cfg, parcial, agora_ts):
+                return False
+    except Exception:
+        parcial = None
     try:
         import identidade_corpo as _id_conf
         corpos = [r for r in (rostos or [])
@@ -642,38 +921,95 @@ def _criar_pendencia_confirmacao(cfg, rostos, agora_ts,
         "origem": str(origem or ""),
         "assin": assin,
         "andar": andar,
+        "parcial": parcial,
     }
     return True
 
 
 def reconhecer_resposta_confirmacao(
         texto, pasta=None, agora=None,
-        contexto_resposta=False):
-    """Sim/nao do dono SO com pergunta pendente fresca.
-    Fora dela, 'sim' continua sendo confirmacao comum
-    e 'sou eu' identificacao comum (outros donos)."""
+        contexto_resposta=False,
+        contexto_comodo=None,
+        contexto_mensagem_id=None,
+        contexto_episodio_id=None):
+    """Resposta do dono a foto de confirmacao fresca:
+    sim/nao, nome direto ('Mãe', 'é a Leila', 'Maria')
+    ou 'tem ninguem na foto'. Reply amarra pelo
+    message_id/episodio quando da; fora de pendencia,
+    'sim' continua confirmacao comum e 'sou eu'
+    identificacao comum (outros donos)."""
     agora = agora or datetime.now()
+    agora_ts = agora.timestamp()
     try:
         cfg = carregar_config(pasta)
     except Exception:
         return None
     t = _normalizar_identificacao(texto)
-    # Foto vazia: "tem ninguem na foto" cancela a
-    # pergunta (pendente ou ja negada) sem virar nome
-    # de conhecido nem estranho.
-    if _eh_resposta_ninguem(t) and (
-            _pendencia_confirmacao(cfg, agora.timestamp())
-            or _pendencia_negada(cfg, agora.timestamp())):
+    comodo_ctx = str(contexto_comodo or "").strip()
+    # Foto certa: message_id/episodio manda; depois
+    # comodo citado; sem citacao, a mais recente.
+    selecionada = None
+    ambiguo = False
+    if contexto_episodio_id:
+        selecionada = _pendencia_comodo(
+            cfg, agora_ts,
+            episodio_id=contexto_episodio_id)
+    if selecionada is None and \
+            contexto_mensagem_id is not None:
+        selecionada = _pendencia_comodo(
+            cfg, agora_ts,
+            mensagem_id=contexto_mensagem_id)
+    pendencias = _pendencias_comodo(cfg, agora_ts)
+    if selecionada is None and comodo_ctx and \
+            comodo_ctx != "quarto":
+        candidatas = [item for item in pendencias
+                      if item.get("comodo")
+                      == comodo_ctx]
+        if len(candidatas) == 1:
+            selecionada = candidatas[0]
+        elif len(candidatas) > 1 and \
+                contexto_resposta:
+            # Citou uma foto, mas ela nao foi amarrada
+            # (foto antiga/envio sem id): nao chuta qual
+            # corpo e de quem — amostra errada envenena.
+            ambiguo = True
+        elif candidatas:
+            selecionada = candidatas[-1]
+    if selecionada is None and not ambiguo and \
+            not comodo_ctx and pendencias:
+        selecionada = pendencias[-1]
+    pendente_comodo = selecionada
+    episodio_id = (selecionada or {}).get(
+        "episodio_id") or ""
+    # Foto vazia: cancela a pergunta certa sem virar
+    # nome/estranho. Frase forte e local SEMPRE.
+    if _eh_resposta_ninguem_forte(t) or (
+            _eh_resposta_ninguem(t) and (
+                contexto_resposta
+                or _pendencia_confirmacao(cfg, agora_ts)
+                or pendencias
+                or _pendencia_negada(cfg, agora_ts))):
         return {"tipo": "confirmacao_identidade",
                 "confirmou": False,
                 "classificacao": "ninguem",
+                "comodo": comodo_ctx or (
+                    (pendente_comodo or {}).get(
+                        "comodo") or ""),
+                "episodio_id": episodio_id,
                 "contexto_resposta":
                     bool(contexto_resposta)}
-    negada = _pendencia_negada(cfg, agora.timestamp())
-    if negada:
+    negada = _pendencia_negada(cfg, agora_ts)
+    # Nome direto numa foto nova manda sobre a negada
+    # antiga de outra foto (reply amarrado).
+    if negada and not (selecionada and (
+            contexto_mensagem_id is not None
+            or contexto_episodio_id)):
         etapa = str(negada.get("etapa") or "tipo")
         base = {"tipo": "confirmacao_identidade",
                 "confirmou": False,
+                "comodo": negada.get("comodo") or "",
+                "episodio_id": negada.get(
+                    "episodio_id") or "",
                 "contexto_resposta":
                     bool(contexto_resposta)}
         if t in ("deixa pra la", "deixa para la",
@@ -706,81 +1042,299 @@ def reconhecer_resposta_confirmacao(
                 "registrar como conhecido"):
             return dict(
                 base, classificacao="perguntar_nome")
+        if selecionada is None:
+            return None
+    pendente_quarto = _pendencia_confirmacao(
+        cfg, agora_ts)
+    if selecionada:
+        comodo_resposta = selecionada.get(
+            "comodo") or ""
+    elif comodo_ctx == "quarto" and pendente_quarto:
+        comodo_resposta = ""
+    elif pendente_quarto and not comodo_ctx:
+        comodo_resposta = ""
+    elif ambiguo:
+        comodo_resposta = comodo_ctx
+    else:
         return None
-    if not _pendencia_confirmacao(cfg, agora.timestamp()):
+    base = {"tipo": "confirmacao_identidade",
+            "comodo": comodo_resposta,
+            "episodio_id": episodio_id,
+            "contexto_resposta":
+                bool(contexto_resposta)}
+    if ambiguo:
+        # "a anterior e a Mae" / "a ultima sou eu"
+        # desambigua sem chutar corpo de ninguem.
+        candidatas = [item for item in pendencias
+                      if item.get("comodo")
+                      == comodo_ctx]
+        m_ant = re.match(
+            r"^(?:a |na )?(anterior|primeira|ultima|"
+            r"mais recente)(?: foto)?[ ,]+(.+)$", t)
+        if m_ant and len(candidatas) >= 2:
+            selecionada = candidatas[0] if \
+                m_ant.group(1) in (
+                    "anterior", "primeira") \
+                else candidatas[-1]
+            resto = m_ant.group(2)
+            base = dict(
+                base,
+                episodio_id=selecionada.get(
+                    "episodio_id") or "")
+            if resto in ("sou eu", "sim", "e eu"):
+                return dict(base, confirmou=True)
+            if resto in ("nao sou eu", "nao"):
+                return dict(base, confirmou=False)
+            nome_ant = _nome_resposta_negada(
+                texto, resto, "direto")
+            if nome_ant:
+                return dict(
+                    base, confirmou=False,
+                    classificacao="conhecido_direto",
+                    nome=nome_ant)
+        # So intercepta resposta que seria da foto;
+        # conversa comum segue o caminho dela.
+        if t in ("sim", "sou eu", "nao", "nao sou eu") \
+                or _nome_resposta_negada(
+                    texto, t, "direto"):
+            return dict(base, confirmou=False,
+                        classificacao="ambiguo")
         return None
     if t in ("sim", "sou eu", "e eu", "eh eu", "eu",
              "esse sou eu", "essa sou eu", "confirmo",
              "sou eu sim", "sim sou eu"):
-        return {"tipo": "confirmacao_identidade",
-                "confirmou": True,
-                "contexto_resposta":
-                    bool(contexto_resposta)}
+        return dict(base, confirmou=True)
     if t in ("nao", "nao sou eu", "nao sou",
              "esse nao sou eu", "essa nao sou eu",
              "nao e eu", "nego", "nao confirmo"):
-        return {"tipo": "confirmacao_identidade",
-                "confirmou": False,
-                "contexto_resposta":
-                    bool(contexto_resposta)}
+        return dict(base, confirmou=False)
+    if re.match(
+            r"^(?:e |eh )?(?:um |uma )?"
+            r"(?:estranho|estranha|desconhecido|"
+            r"desconhecida|intruso|intrusa)$", t):
+        return dict(base, confirmou=False,
+                    classificacao="estranho_direto")
+    # Nome direto, sem precisar negar antes:
+    # "Mãe" / "é minha mãe" / "Leila" / "Maria".
+    nome = _nome_resposta_negada(texto, t, "direto")
+    if nome:
+        return dict(base, confirmou=False,
+                    classificacao="conhecido_direto",
+                    nome=nome)
     return None
+
+
+def _aprender_parcial_pendente(cfg, pendente, nome,
+                               fonte, comodo,
+                               agora_ts):
+    """Foto confirmada ensina mao/tatuagem/parcial
+    daquela pessoa (descritor numerico, sem foto)."""
+    try:
+        import identidade_parcial as _ip_resp
+        return _ip_resp.aprender(
+            cfg, (pendente or {}).get("parcial"),
+            nome=nome, fonte=fonte,
+            comodo=comodo or "quarto",
+            agora_ts=agora_ts)
+    except Exception:
+        return {"aprendido": False, "amostras": 0}
+
+
+def _negar_parcial_pendente(cfg, pendente, agora_ts):
+    try:
+        import identidade_parcial as _ip_neg
+        return _ip_neg.registrar_negado(
+            cfg, (pendente or {}).get("parcial"),
+            agora_ts)
+    except Exception:
+        return False
 
 
 def responder_confirmacao_identidade(
         confirmou, pasta=None, agora=None,
-        classificacao=None, nome=None):
+        classificacao=None, nome=None,
+        comodo=None, episodio_id=None):
     """Fecha a pendencia ensinando: sim aprende corpo/
-    andar + presenca dele; nao guarda negado e pergunta
-    se e estranho ou conhecido pra registrar com nome.
-    Devolve (texto, estado)."""
+    andar; nome direto ('Mãe') registra conhecido com
+    amostra daquela camera; nao guarda negado e
+    pergunta estranho ou conhecido. Devolve
+    (texto, estado)."""
     agora = agora or datetime.now()
     agora_ts = agora.timestamp()
     nome_conhecido = None
+    nome_conhecido_comodo = ""
     registro_conhecido = None
     with _CONFIG_LOCK:
         cfg = carregar_config(pasta)
         if classificacao == "ninguem":
-            # Foto vazia: nao havia pessoa. Cancela
-            # pergunta/episodio, NAO registra negado,
-            # estranho nem conhecido, e cala esse falso
-            # episodio (o detector pode seguir vendo o
-            # mesmo vulto) ate o silencio acabar ou o
-            # quadro vazio confiante provar o vazio.
-            if not (_pendencia_confirmacao(cfg, agora_ts)
-                    or _pendencia_negada(cfg, agora_ts)):
-                cfg.pop(
-                    "confirmacao_identidade_pendente", None)
-                cfg.pop("identidade_negada_pendente", None)
-                salvar_config(cfg, pasta)
-                return ("Não tenho pergunta de identidade "
-                        "pendente agora, Senhor.", {
-                            "confirmou": False,
-                            "classificacao": "ninguem",
-                            "motivo": "sem_pendencia"})
-            cfg.pop("confirmacao_identidade_pendente", None)
-            cfg.pop("identidade_negada_pendente", None)
-            cfg["entrada_sem_nome_avisada"] = False
-            cfg["entrada_sem_nome_em"] = 0
-            cfg["entrada_sem_nome_reconhecido"] = ""
-            cfg["corpo_volta_avisado"] = False
-            cfg["desconhecido_episodio_avisado"] = False
+            # Foto vazia: nao havia pessoa. Cancela a
+            # pergunta certa (quarto ou comodo), NAO
+            # registra negado/estranho/conhecido e cala
+            # o falso episodio. Sem pendencia fresca
+            # tambem responde local e curto: a frase
+            # forte nunca vira conversa de cerebro.
+            pendente_comodo = _pendencia_comodo(
+                cfg, agora_ts,
+                episodio_id=episodio_id) or \
+                _pendencia_comodo(
+                    cfg, agora_ts,
+                    comodo=str(comodo or "").strip()
+                    or None)
+            negada_atual = _pendencia_negada(
+                cfg, agora_ts)
+            comodo_alvo = str(comodo or "").strip() or (
+                (pendente_comodo or {}).get("comodo")
+                or (negada_atual or {}).get("comodo")
+                or "")
             silencio_min = max(5.0, float(cfg.get(
                 "foto_vazia_silencio_min") or 30))
             silencio_ate = agora_ts + silencio_min * 60
-            cfg["foto_vazia_silencio_ate"] = silencio_ate
+            if comodo_alvo and comodo_alvo != "quarto":
+                _remover_pendencia_comodo(
+                    cfg, agora_ts,
+                    episodio_id=episodio_id or (
+                        (pendente_comodo or {}).get(
+                            "episodio_id")),
+                    comodo=comodo_alvo)
+                if negada_atual and \
+                        negada_atual.get(
+                            "comodo") == comodo_alvo and \
+                        (not episodio_id or
+                         negada_atual.get(
+                             "episodio_id")
+                         == episodio_id):
+                    cfg.pop(
+                        "identidade_negada_pendente",
+                        None)
+                silencios = dict(cfg.get(
+                    "foto_vazia_comodo_silencio_ate")
+                    or {})
+                silencios[comodo_alvo] = silencio_ate
+                cfg["foto_vazia_comodo_silencio_ate"] = \
+                    silencios
+                rotulo = {
+                    "sala": "sala",
+                    "entrada": "entrada",
+                    "cozinha": "cozinha",
+                    "varanda": "varanda",
+                    "garagem": "garagem",
+                    "quintal": "quintal",
+                    "corredor": "corredor",
+                    "escritorio": "escritório",
+                    "area": "área",
+                    "portao": "portão",
+                }.get(comodo_alvo, comodo_alvo)
+                texto = (
+                    "Desculpa, Senhor — foto vazia "
+                    "na %s, não tinha ninguém. "
+                    "Cancelei o aviso e não registrei "
+                    "ninguém." % rotulo)
+            else:
+                cfg.pop(
+                    "confirmacao_identidade_pendente",
+                    None)
+                if not (negada_atual and
+                        negada_atual.get("comodo")):
+                    cfg.pop(
+                        "identidade_negada_pendente",
+                        None)
+                cfg["entrada_sem_nome_avisada"] = False
+                cfg["entrada_sem_nome_em"] = 0
+                cfg["entrada_sem_nome_reconhecido"] = ""
+                cfg["corpo_volta_avisado"] = False
+                cfg["desconhecido_episodio_avisado"] = \
+                    False
+                cfg["foto_vazia_silencio_ate"] = \
+                    silencio_ate
+                texto = (
+                    "Desculpa, Senhor — foto vazia, "
+                    "não tinha ninguém. Cancelei o "
+                    "aviso e não registrei ninguém.")
             cfg["fotos_vazias_identidade"] = int(
-                cfg.get("fotos_vazias_identidade") or 0) + 1
+                cfg.get("fotos_vazias_identidade")
+                or 0) + 1
             salvar_config(cfg, pasta)
-            return ("Desculpa, Senhor — foto vazia, não "
-                    "tinha ninguém. Cancelei a pergunta "
-                    "e não registrei ninguém; só pergunto "
-                    "de novo com pessoa sustentada no "
-                    "quadro."), {
+            return texto, {
+                "confirmou": False,
+                "classificacao": "ninguem",
+                "comodo": comodo_alvo,
+                "foto_vazia": True,
+                "silencio_ate": silencio_ate}
+        if classificacao == "ambiguo":
+            salvar_config(cfg, pasta)
+            return ("Tem mais de uma foto dessa "
+                    "câmera esperando, Senhor, e não "
+                    "quero guardar o corpo errado. "
+                    "Me diz 'a anterior é a Mãe' ou "
+                    "'a última sou eu', do jeito que "
+                    "for."), {
                         "confirmou": False,
-                        "classificacao": "ninguem",
-                        "foto_vazia": True,
-                        "silencio_ate": silencio_ate}
-        if classificacao:
+                        "classificacao": classificacao,
+                        "comodo": comodo}
+        if classificacao in (
+                "conhecido_direto", "estranho_direto"):
+            # Nome/estranho direto na foto, sem negar
+            # antes: fecha SO esse episodio e guarda a
+            # amostra do corpo daquela camera.
+            if comodo:
+                pendente = _remover_pendencia_comodo(
+                    cfg, agora_ts,
+                    episodio_id=episodio_id,
+                    comodo=comodo)
+            else:
+                pendente = _pendencia_confirmacao(
+                    cfg, agora_ts)
+                cfg.pop(
+                    "confirmacao_identidade_pendente",
+                    None)
+            if not pendente:
+                salvar_config(cfg, pasta)
+                return ("Não tenho essa foto pendente "
+                        "agora, Senhor.", {
+                            "confirmou": False,
+                            "classificacao": classificacao,
+                            "motivo": "sem_pendencia"})
+            if classificacao == "estranho_direto":
+                _negar_parcial_pendente(
+                    cfg, pendente, agora_ts)
+                cfg["estranhos_identidade"] = int(
+                    cfg.get("estranhos_identidade")
+                    or 0) + 1
+                cfg["ultimo_estranho_identidade_em"] = \
+                    agora_ts
+                salvar_config(cfg, pasta)
+                return ("Entendido, Senhor. Tratei "
+                        "como estranho: não registrei "
+                        "nome e continuo de olho."), {
+                            "confirmou": False,
+                            "classificacao": classificacao,
+                            "comodo": comodo,
+                            "episodio_id": episodio_id}
+            nome_conhecido = str(nome or "").strip()
+            nome_conhecido_comodo = comodo or ""
+            try:
+                import identidade_corpo as _id_dir
+                registro_conhecido = \
+                    _id_dir.registrar_conhecido(
+                        cfg, nome_conhecido,
+                        pendente.get("assin"),
+                        andar=pendente.get("andar"),
+                        agora_ts=agora_ts,
+                        comodo=comodo or None)
+            except Exception:
+                registro_conhecido = {
+                    "registrado": False,
+                    "nome": nome_conhecido,
+                    "amostras": 0}
+            _aprender_parcial_pendente(
+                cfg, pendente, nome_conhecido,
+                "foto_confirmada", comodo, agora_ts)
+            cfg["conhecidos_registrados_identidade"] = \
+                int(cfg.get(
+                    "conhecidos_registrados_"
+                    "identidade") or 0) + 1
+            salvar_config(cfg, pasta)
+        elif classificacao:
             negada = _pendencia_negada(cfg, agora_ts)
             if not negada:
                 cfg.pop("identidade_negada_pendente", None)
@@ -821,6 +1375,8 @@ def responder_confirmacao_identidade(
                             "confirmou": False,
                             "classificacao": classificacao}
             if classificacao == "estranho":
+                _negar_parcial_pendente(
+                    cfg, negada, agora_ts)
                 cfg["estranhos_identidade"] = int(
                     cfg.get("estranhos_identidade") or 0) + 1
                 cfg["ultimo_estranho_identidade_em"] = \
@@ -833,6 +1389,8 @@ def responder_confirmacao_identidade(
                             "classificacao": classificacao}
             if classificacao == "conhecido" and nome:
                 nome_conhecido = str(nome).strip()
+                nome_conhecido_comodo = \
+                    negada.get("comodo") or ""
                 try:
                     import identidade_corpo as _id_conh
                     registro_conhecido = \
@@ -840,12 +1398,18 @@ def responder_confirmacao_identidade(
                             cfg, nome_conhecido,
                             negada.get("assin"),
                             andar=negada.get("andar"),
-                            agora_ts=agora_ts)
+                            agora_ts=agora_ts,
+                            comodo=nome_conhecido_comodo
+                            or None)
                 except Exception:
                     registro_conhecido = {
                         "registrado": False,
                         "nome": nome_conhecido,
                         "amostras": 0}
+                _aprender_parcial_pendente(
+                    cfg, negada, nome_conhecido,
+                    "foto_confirmada",
+                    nome_conhecido_comodo, agora_ts)
                 cfg["conhecidos_registrados_identidade"] = \
                     int(cfg.get(
                         "conhecidos_registrados_"
@@ -859,6 +1423,62 @@ def responder_confirmacao_identidade(
                             "confirmou": False,
                             "classificacao": classificacao,
                             "motivo": "classificacao_invalida"}
+    if nome_conhecido and nome_conhecido_comodo:
+        # Foto era de outro comodo: registra nome +
+        # amostra do corpo DAQUELA camera, sem marcar
+        # presenca/saida do quarto.
+        rotulo_conh = {
+            "sala": "sala", "entrada": "entrada",
+            "cozinha": "cozinha", "varanda": "varanda",
+            "garagem": "garagem", "quintal": "quintal",
+            "corredor": "corredor",
+            "escritorio": "escritório",
+            "area": "área", "portao": "portão",
+        }.get(nome_conhecido_comodo,
+              nome_conhecido_comodo)
+        amostras_conh = int(
+            (registro_conhecido or {}).get("amostras")
+            or 0)
+        if amostras_conh:
+            texto_conh = (
+                "Entendido, Senhor — é %s na %s. "
+                "Guardei uma amostra do corpo dela "
+                "nessa câmera (%d no total); com mais "
+                "confirmações eu reconheço melhor, "
+                "sem inventar nome com uma só."
+                % (nome_conhecido, rotulo_conh,
+                   amostras_conh)
+                if nome_conhecido in (
+                    "Leila", "Yasmin", "Lorena",
+                    "Riana", "Maria da Penha")
+                else
+                "Registrei %s como conhecido na %s, "
+                "Senhor, e guardei uma amostra do "
+                "corpo nessa câmera (%d no total)."
+                % (nome_conhecido, rotulo_conh,
+                   amostras_conh))
+        else:
+            texto_conh = (
+                "Registrei %s como conhecido na %s, "
+                "Senhor. Sem medida boa do corpo "
+                "nessa foto, guardei só o nome dessa "
+                "confirmação."
+                % (nome_conhecido, rotulo_conh))
+            if nome_conhecido in (
+                    "Leila", "Yasmin", "Lorena",
+                    "Riana", "Maria da Penha"):
+                texto_conh = (
+                    "Entendido, Senhor — é %s na %s. "
+                    "Sem medida boa do corpo nessa "
+                    "foto, guardei só o nome dessa "
+                    "confirmação."
+                    % (nome_conhecido, rotulo_conh))
+        return texto_conh, {
+            "confirmou": False,
+            "classificacao": "conhecido",
+            "comodo": nome_conhecido_comodo,
+            "nome": nome_conhecido,
+            "registro_conhecido": registro_conhecido}
     if nome_conhecido:
         estado = registrar_identificacao(
             nome_conhecido, pasta=pasta, agora=agora,
@@ -882,6 +1502,117 @@ def responder_confirmacao_identidade(
             "nome": nome_conhecido,
             "registro_conhecido": registro_conhecido,
             "identificacao": estado}
+    if comodo:
+        with _CONFIG_LOCK:
+            cfg = carregar_config(pasta)
+            pendente = _remover_pendencia_comodo(
+                cfg, agora_ts,
+                episodio_id=episodio_id,
+                comodo=comodo)
+            if not pendente or pendente.get(
+                    "comodo") != comodo:
+                salvar_config(cfg, pasta)
+                return ("Não tenho pergunta de "
+                        "identidade pendente agora, "
+                        "Senhor.", {
+                            "confirmou": None,
+                            "comodo": comodo,
+                            "motivo": "sem_pendencia"})
+            rotulo = {
+                "sala": "sala", "entrada": "entrada",
+                "cozinha": "cozinha",
+                "varanda": "varanda",
+                "garagem": "garagem",
+                "quintal": "quintal",
+                "corredor": "corredor",
+                "escritorio": "escritório",
+                "area": "área", "portao": "portão",
+            }.get(comodo, comodo)
+            if confirmou:
+                cfg["confirmacoes_comodo"] = int(
+                    cfg.get("confirmacoes_comodo")
+                    or 0) + 1
+                cfg["ultima_confirmacao_comodo"] = {
+                    "comodo": comodo,
+                    "nome": "Carlos",
+                    "quando": float(agora_ts),
+                    "quantidade": pendente.get(
+                        "quantidade") or 1}
+                aprendizado_comodo = {
+                    "aprendido": False}
+                try:
+                    import identidade_corpo as _id_dono
+                    aprendizado_comodo = \
+                        _id_dono.aprender_confirmado(
+                            cfg, pendente.get("assin"),
+                            andar=pendente.get("andar"),
+                            agora_ts=agora_ts,
+                            comodo=comodo)
+                except Exception:
+                    pass
+                aprendizado_parcial_comodo = \
+                    _aprender_parcial_pendente(
+                        cfg, pendente, "Carlos",
+                        "foto_confirmada", comodo,
+                        agora_ts)
+                salvar_config(cfg, pasta)
+                if aprendizado_parcial_comodo.get(
+                        "aprendido"):
+                    texto_dono = (
+                        "Entendido, Senhor. Era você "
+                        "na %s — registrei sua mão/"
+                        "tatuagem dessa câmera pra "
+                        "reconhecer só pelo parcial, "
+                        "sem perguntar de novo."
+                        % rotulo)
+                elif aprendizado_comodo.get("aprendido"):
+                    texto_dono = (
+                        "Entendido, Senhor. Era você "
+                        "na %s — guardei uma amostra "
+                        "do seu corpo nessa câmera "
+                        "pra reconhecer melhor."
+                        % rotulo)
+                else:
+                    texto_dono = (
+                        "Entendido, Senhor. Era você "
+                        "na %s — registrei a "
+                        "confirmação; sem medida boa "
+                        "do corpo, não guardei amostra "
+                        "nova dessa câmera." % rotulo)
+                return texto_dono, {
+                    "confirmou": True,
+                    "comodo": comodo,
+                    "episodio_id": episodio_id,
+                    "aprendizado": aprendizado_comodo,
+                    "aprendizado_parcial":
+                        aprendizado_parcial_comodo}
+            validade = max(5.0, float(cfg.get(
+                "confirmacao_identidade_validade_min")
+                or 30)) * 60
+            cfg["identidade_negada_pendente"] = {
+                "criado_em": float(agora_ts),
+                "expira_em": float(agora_ts + validade),
+                "origem": pendente.get("origem") or "",
+                "comodo": comodo,
+                "episodio_id": pendente.get(
+                    "episodio_id") or episodio_id,
+                "quantidade": pendente.get(
+                    "quantidade") or 1,
+                "assin": pendente.get("assin"),
+                "andar": pendente.get("andar"),
+                "parcial": pendente.get("parcial"),
+                "etapa": "tipo",
+            }
+            cfg["negacoes_identidade"] = int(
+                cfg.get("negacoes_identidade") or 0) + 1
+            salvar_config(cfg, pasta)
+        return ("Entendido, Senhor. Não é você na %s "
+                "— não vou chamar essa pessoa pelo "
+                "seu nome. " % rotulo
+                + PERGUNTA_IDENTIDADE_NEGADA), {
+                    "confirmou": False,
+                    "comodo": comodo,
+                    "aguardando_classificacao": True}
     with _CONFIG_LOCK:
         cfg = carregar_config(pasta)
         pendente = _pendencia_confirmacao(cfg, agora_ts)
@@ -897,6 +1628,16 @@ def responder_confirmacao_identidade(
         andar = pendente.get("andar")
         cfg.pop("confirmacao_identidade_pendente", None)
         aprendizado = {"aprendido": False}
+        aprendizado_parcial = {"aprendido": False}
+        if confirmou:
+            aprendizado_parcial = \
+                _aprender_parcial_pendente(
+                    cfg, pendente, "Carlos",
+                    "foto_confirmada", "quarto",
+                    agora_ts)
+        else:
+            _negar_parcial_pendente(
+                cfg, pendente, agora_ts)
         try:
             import identidade_corpo as _id_resp
             if confirmou:
@@ -925,6 +1666,7 @@ def responder_confirmacao_identidade(
                 "origem": pendente.get("origem") or "",
                 "assin": assin,
                 "andar": andar,
+                "parcial": pendente.get("parcial"),
                 "etapa": "tipo",
             }
         salvar_config(cfg, pasta)
@@ -932,7 +1674,12 @@ def responder_confirmacao_identidade(
         estado = registrar_identificacao(
             "Carlos", pasta=pasta, agora=agora,
             contexto_resposta=True)
-        if aprendizado.get("aprendido"):
+        if aprendizado_parcial.get("aprendido"):
+            texto = ("Entendido, Senhor. Era você — "
+                     "registrei sua mão/tatuagem pra "
+                     "reconhecer só pelo parcial, sem "
+                     "perguntar de novo.")
+        elif aprendizado.get("aprendido"):
             texto = ("Entendido, Senhor. Era você — "
                      "guardei esse corpo/jeito pra "
                      "reconhecer melhor de costas.")
@@ -942,6 +1689,8 @@ def responder_confirmacao_identidade(
                      "não guardei amostra nova.")
         return texto, {"confirmou": True,
                        "aprendizado": aprendizado,
+                       "aprendizado_parcial":
+                           aprendizado_parcial,
                        "identificacao": estado}
     return ("Entendido, Senhor. Não é você — não vou "
             "chamar essa pessoa pelo seu nome. "
@@ -1154,6 +1903,9 @@ class DetectorEntradaSaida(object):
             "corpo_agora": bool(self.corpo_agora),
             "identidade_corpo": dict(getattr(
                 self, "identidade_corpo_agora", {}) or {}),
+            "identidade_parcial": dict(getattr(
+                self, "identidade_parcial_agora", {})
+                or {}),
             "corpo_caixa": self.ultima_caixa_corpo,
             "quadro_tamanho":
                 self.ultimo_quadro_tamanho,
@@ -1249,6 +2001,15 @@ class DetectorEntradaSaida(object):
                         celular_presente=celular_presente)
             except Exception:
                 self.identidade_corpo_agora = {}
+            try:
+                import identidade_parcial as _ip_fusao
+                rostos, self.identidade_parcial_agora = \
+                    _ip_fusao.fundir(
+                        cfg, rostos, agora_ts,
+                        celular_presente=celular_presente,
+                        comodo="quarto")
+            except Exception:
+                self.identidade_parcial_agora = {}
             pessoas = cfg.setdefault("pessoas", {})
             eventos = []
             leitura_anterior_ts = self.ultima_leitura_ts
@@ -1779,9 +2540,10 @@ class DetectorEntradaSaida(object):
                                      % nome})
                 else:
                     pessoas[nome] = estado
-            if "Carlos" in vistos:
-                # Rosto/corpo confirmado resolve a duvida:
-                # pergunta pendente nao fica assombrando.
+            if vistos and not desconhecido:
+                # Reconheceu todo mundo no quadro:
+                # pergunta pendente morre (07:25 — so
+                # desconhecido gera foto/pergunta).
                 cfg.pop(
                     "confirmacao_identidade_pendente", None)
                 cfg.pop(
@@ -1812,12 +2574,36 @@ class DetectorEntradaSaida(object):
             # leitura fugaz nao fotografam ninguem.
             silencio_foto_vazia = agora_ts < float(
                 cfg.get("foto_vazia_silencio_ate") or 0)
+            # v7.19.4: pessoa YOLO sustentada e evidencia
+            # forte (2 leituras do detector), nao o vulto
+            # da foto vazia: silencio de 30 min e PC em
+            # uso nao calam a pergunta de confirmacao.
+            # Teste pedido por ele ("testa se sou eu de
+            # costas") rearma o episodio por 2 min.
+            yolo_no_quadro = any(
+                isinstance(_r, dict) and _r.get("yolo")
+                for _r in (rostos or []))
+            parcial_no_quadro = any(
+                isinstance(_r, dict)
+                and _r.get("parcial_desconhecido")
+                for _r in (rostos or []))
+            yolo_no_quadro = bool(
+                yolo_no_quadro or parcial_no_quadro)
+            teste_identidade = agora_ts < float(
+                cfg.get("teste_identidade_ate") or 0)
+            silencio_efetivo = bool(
+                silencio_foto_vazia and not yolo_no_quadro
+                and not teste_identidade)
+            pc_bloqueia = bool(
+                pc_em_uso and not yolo_no_quadro
+                and not teste_identidade)
             leituras_sustentada = max(2, int(cfg.get(
                 "pessoa_sustentada_leituras") or 3))
             janela_sustentada = max(1.0, float(cfg.get(
                 "pessoa_sustentada_janela_s") or 4))
-            if desconhecido and not pc_em_uso and \
-                    not silencio_foto_vazia:
+            if desconhecido and not pc_bloqueia and \
+                    not silencio_efetivo and \
+                    not teste_identidade:
                 if not self._desconhecido_leituras or \
                         agora_ts - \
                         self._desconhecido_ultima_ts > 30:
@@ -1840,7 +2626,8 @@ class DetectorEntradaSaida(object):
                 and agora_ts
                 - self._desconhecido_primeira_ts
                 >= janela_sustentada)
-            desconhecido = desconhecido and not pc_em_uso
+            desconhecido = desconhecido and \
+                not pc_bloqueia and not teste_identidade
             cooldown_desc_s = float(
                 cfg.get("cooldown_desconhecido_min")
                 or 30) * 60
@@ -1859,7 +2646,7 @@ class DetectorEntradaSaida(object):
                     "entrada_sem_nome_reconhecido"))
             if desconhecido and avisos_ligados and \
                     desconhecido_sustentado and \
-                    not silencio_foto_vazia and \
+                    not silencio_efetivo and \
                     not episodio_sem_nome_aberto and \
                     not cfg.get(
                         "desconhecido_episodio_avisado") and \
@@ -1896,16 +2683,23 @@ class DetectorEntradaSaida(object):
                         "câmera, Senhor.")
                 foto_desc = bool(cfg.get(
                     "foto_desconhecido", True)) \
-                    and not escuro and not vistos
+                    and not escuro
                 perguntar = bool(foto_desc and
                     _criar_pendencia_confirmacao(
                         cfg, rostos, agora_ts,
                         "desconhecido",
                         conta_total=conta_total,
-                        sustentada=True))
+                        sustentada=True,
+                        forcar=bool(yolo_no_quadro
+                                    or teste_identidade)))
                 if perguntar:
-                    texto_desc += " " + \
-                        PERGUNTA_CONFIRMACAO_IDENTIDADE
+                    # Senhor ja reconhecido no quadro:
+                    # nao pergunta se e ele; a duvida e
+                    # so a pessoa sem nome ao lado.
+                    texto_desc += " " + (
+                        PERGUNTA_DESCONHECIDO_AO_LADO
+                        if "Carlos" in vistos else
+                        PERGUNTA_CONFIRMACAO_IDENTIDADE)
                 eventos.append({
                     "tipo": "desconhecido", "nome": "",
                     "foto": foto_desc,
@@ -1939,11 +2733,12 @@ class DetectorEntradaSaida(object):
             # do quadro, candidato zera.
             candidato_entrada = bool(
                 sem_nome_no_quadro and not vistos
-                and ausente_confiante
+                and (ausente_confiante
+                     or teste_identidade)
                 and not conta_parcial
-                and not silencio_foto_vazia
-                and not cfg.get(
-                    "entrada_sem_nome_avisada"))
+                and not silencio_efetivo
+                and (teste_identidade or not cfg.get(
+                    "entrada_sem_nome_avisada")))
             if candidato_entrada:
                 if not self._sem_nome_leituras or \
                         agora_ts - \
@@ -1972,6 +2767,8 @@ class DetectorEntradaSaida(object):
                 cfg["entrada_sem_nome_avisada"] = True
                 cfg["entrada_sem_nome_em"] = agora_ts
                 cfg["entrada_sem_nome_reconhecido"] = ""
+                # Teste pedido dispara uma foto so.
+                cfg["teste_identidade_ate"] = 0
                 foto_sem_nome = bool(
                     cfg.get("foto_desconhecido", True)
                     and not escuro and quarto_ligado)
@@ -1980,7 +2777,9 @@ class DetectorEntradaSaida(object):
                         cfg, rostos, agora_ts,
                         "entrou_sem_nome",
                         conta_total=conta_total,
-                        sustentada=True))
+                        sustentada=True,
+                        forcar=bool(yolo_no_quadro
+                                    or teste_identidade)))
                 texto_sem_nome = (
                     "Alguém entrou no quarto, Senhor. "
                     "Tá %s, não reconheci o rosto."
@@ -2581,9 +3380,13 @@ _NOMES_CONHECIDOS_IDENT = {
 }
 _PARENTESCO_IDENT = {
     "minha filha": "Yasmin",
+    "filha": "Yasmin",
     "minha mae": "Leila",
+    "mae": "Leila",
     "meu pai": "Reinaldo",
+    "pai": "Reinaldo",
     "meu irmao": "Sandro",
+    "irmao": "Sandro",
 }
 # Palavra comum nunca vira nome de pessoa ("e o fim",
 # "e a verdade", "e o carro" sao conversa).
@@ -2733,6 +3536,11 @@ def reconhecer_identificacao(texto, pasta=None,
             t in _NOMES_CONHECIDOS_IDENT:
         return {"tipo": "identificacao",
                 "nome": _NOMES_CONHECIDOS_IDENT[t],
+                "dono": False,
+                "contexto_resposta": True}
+    if contexto_resposta and t in _PARENTESCO_IDENT:
+        return {"tipo": "identificacao",
+                "nome": _PARENTESCO_IDENT[t],
                 "dono": False,
                 "contexto_resposta": True}
     # Ele: frase exata dele + parafrases/typos leves.
@@ -4672,7 +5480,27 @@ def reconhecer(texto):
     # "tem alguem no quarto?" / "a yasmin ta ai?" — local,
     # sim/nao do estado real, nunca cerebro.
     pergunta = str(texto or "").strip().endswith("?")
-    if re.search(r"\b(de costas|sem (o )?rosto|corpo|"
+    # v7.19.9 mao/tatuagem/parcial: registrar/testar/
+    # saber, local e sem roubar conversa comum.
+    try:
+        import identidade_parcial as _ip_cmd_rec
+        pedido_parcial = \
+            _ip_cmd_rec.reconhecer_comando(texto)
+    except Exception:
+        pedido_parcial = None
+    if pedido_parcial:
+        return pedido_parcial
+    # v7.19.4 teste pedido: rearma a foto de
+    # confirmacao mesmo com episodio aberto/silencio.
+    if re.search(r"\b(testa|testar|tenta|tentar)\b", t) \
+            and re.search(
+                r"\b(de costas|de mascara|mascara|"
+                r"sou eu|me reconhecer|"
+                r"reconhecer eu|se sou eu)\b", t) and \
+            not re.search(r"\bnao\b", t):
+        return {"tipo": "teste_identidade"}
+    if re.search(r"\b(de costas|de mascara|mascara|"
+                 r"sem (o )?rosto|corpo|"
                  r"jeito de andar|andar)\b", t) and \
             re.search(r"\b(reconhece|sabe|aprendeu|"
                       r"aprendendo|identifica)\b", t):
@@ -4729,6 +5557,19 @@ def reconhecer(texto):
     return None
 
 
+def registrar_teste_identidade(pasta=None, agora=None):
+    """Janela de 2 min pra foto de confirmacao
+    sustentada, mesmo com silencio/episodio aberto."""
+    agora = agora or datetime.now()
+    agora_ts = agora.timestamp() \
+        if hasattr(agora, "timestamp") else float(agora)
+    with _CONFIG_LOCK:
+        cfg = carregar_config(pasta)
+        cfg["teste_identidade_ate"] = agora_ts + 120
+        salvar_config(cfg, pasta)
+    return {"ate": agora_ts + 120}
+
+
 def executar_comando(pedido, pasta=None, olhos=None,
                      agora=None):
     if pedido.get("tipo") == "ensino_area":
@@ -4754,11 +5595,14 @@ def executar_comando(pedido, pasta=None, olhos=None,
                 bool(pedido.get("confirmou")),
                 pasta=pasta, agora=agora,
                 classificacao=pedido.get("classificacao"),
-                nome=pedido.get("nome"))
+                nome=pedido.get("nome"),
+                comodo=pedido.get("comodo"),
+                episodio_id=pedido.get("episodio_id"))
         return texto_conf, {
             "tipo": "confirmacao_identidade",
             "confirmou": bool(pedido.get("confirmou")),
             "classificacao": pedido.get("classificacao"),
+            "comodo": pedido.get("comodo"),
             "nome": pedido.get("nome"),
             "estado_confirmacao": estado_conf}
     if pedido.get("tipo") in ("identificacao",
@@ -4807,6 +5651,57 @@ def executar_comando(pedido, pasta=None, olhos=None,
                 {"tipo": "correcao_presenca",
                  "estado_correcao": estado_corr})
     cfg = carregar_config(pasta)
+    if pedido.get("tipo") in (
+            "registrar_parcial", "teste_parcial",
+            "identidade_parcial"):
+        import identidade_parcial as _ip_exec
+        agora_ts_cmd = (
+            agora.timestamp()
+            if hasattr(agora, "timestamp")
+            else float(agora or 0)) or \
+            datetime.now().timestamp()
+        if pedido.get("tipo") == "registrar_parcial":
+            with _CONFIG_LOCK:
+                cfg = carregar_config(pasta)
+                estado_reg = _ip_exec.pedir_registro(
+                    cfg, pedido.get("alvo"),
+                    agora_ts_cmd)
+                salvar_config(cfg, pasta)
+            alvo = {"mao": "mão", "braco": "braço"}.get(
+                pedido.get("alvo"),
+                pedido.get("alvo") or "mão")
+            return (("Mostra sua %s pra câmera alguns "
+                     "segundos, Senhor — registro "
+                     "sozinho e depois reconheço só "
+                     "por ela, sem perguntar.")
+                    % alvo), {
+                "tipo": "registrar_parcial",
+                "alvo": alvo,
+                "estado_registro": estado_reg}
+        if pedido.get("tipo") == "teste_parcial":
+            with _CONFIG_LOCK:
+                cfg = carregar_config(pasta)
+                estado_teste = _ip_exec.pedir_teste(
+                    cfg, agora_ts_cmd)
+                salvar_config(cfg, pasta)
+            return (("Testando, Senhor — põe só a mão "
+                     "ou a tatuagem na frente da "
+                     "câmera alguns segundos. Se eu "
+                     "reconhecer, não pergunto nada; "
+                     "se não conhecer, mando uma foto "
+                     "pra você confirmar e registro."),
+                    {"tipo": "teste_parcial",
+                     "estado_teste": estado_teste})
+        return _ip_exec.resumo(cfg), {
+            "tipo": "identidade_parcial"}
+    if pedido.get("tipo") == "teste_identidade":
+        registrar_teste_identidade(
+            pasta=pasta, agora=agora)
+        return ("Testando, Senhor — fica de costas "
+                "ou de máscara alguns segundos; se eu "
+                "não tiver certeza, mando foto pra "
+                "você confirmar."), {
+            "tipo": "teste_identidade"}
     if pedido.get("tipo") == "identidade_corpo":
         import identidade_corpo as _id_corpo_cmd
         return _id_corpo_cmd.resumo(cfg), {

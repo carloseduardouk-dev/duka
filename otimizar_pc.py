@@ -445,13 +445,27 @@ def _inicializacao(home, runner):
                 linha = linha.strip()
                 if linha:
                     lentos.append(linha)
-    autostart = 0
-    pasta = os.path.join(home, ".config", "autostart")
+    # v7.21.4: nomear os programas, nao so contar —
+    # o Senhor perguntou "que programas?" logo depois
+    # do relato so com o numero.
+    autostart = []
     try:
-        autostart = len([n for n in os.listdir(pasta)
-                         if n.endswith(".desktop")])
+        import acordar_pc as _acordar
+        autostart = [
+            e["nome"] + (" (sou eu)" if e["sou_eu"]
+                         else "")
+            + ("" if e["ligado"] else " — desligado")
+            for e in _acordar.listar_autostart(
+                home=home, pasta_sistema=None)["meus"]]
     except Exception:
-        autostart = 0
+        pasta = os.path.join(home, ".config", "autostart")
+        try:
+            autostart = [
+                n[:-len(".desktop")]
+                for n in sorted(os.listdir(pasta))
+                if n.endswith(".desktop")]
+        except Exception:
+            autostart = []
     return lentos, autostart
 
 
@@ -620,8 +634,9 @@ def otimizar(home=None, pasta=None, tmp_dir="/tmp",
                   + "; ".join(lentos)) if lentos else ""
         if autostart:
             trecho += ("; " if trecho else "") + (
-                "%d programa(s) no seu autostart "
-                "(não desliguei nenhum)" % autostart)
+                "%d programa(s) no seu autostart: %s "
+                "(não desliguei nenhum)"
+                % (len(autostart), "; ".join(autostart)))
         linhas.append("• " + trecho + ".")
     texto = abertura + "\n" + "\n".join(linhas)
     texto_curto = (

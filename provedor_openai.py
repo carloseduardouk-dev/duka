@@ -4,7 +4,7 @@
 # Provedor generico compativel com OpenAI (POST
 # {base}/chat/completions), como reserva gratuita na rotacao
 # do Brain: NVIDIA (integrate.api.nvidia.com) e OpenRouter
-# (openrouter.ai). Chave mascarada na tela, guardada so em
+# (openrouter.ai) e Grok/xAI so com credito gratis confirmado. Chave mascarada na tela, guardada so em
 # arquivo local protegido (600), nunca em memoria/Diario/
 # correio/log nem no zip. Modelo editavel (botoes + campo).
 #
@@ -41,6 +41,18 @@ PROVEDORES = {
             ("Llama 3.3 70B", "meta/llama-3.3-70b-instruct"),
         ],
         "site": "build.nvidia.com",
+    },
+    "grok": {
+        "nome": "Grok (xAI)",
+        "base": "https://api.x.ai/v1",
+        # Mais barato atual; trava gratis abaixo recusa
+        # modelo caro e nao chama sem credito gratis
+        # confirmado pelo Senhor no console.
+        "modelo_padrao": "grok-4.3",
+        "modelos": [
+            ("Grok 4.3 (só crédito grátis)", "grok-4.3"),
+        ],
+        "site": "console.x.ai",
     },
     "openrouter": {
         "nome": "OpenRouter",
@@ -88,12 +100,25 @@ def carregar_config(pasta=None):
             or info["modelo_padrao"],
             "base": str(salvo.get("base") or "").strip()
             or info["base"],
+            # Trava do Grok: padrao DESLIGADO. So o Senhor
+            # liga depois de ver credito gratis/promocional
+            # no console e deixar fatura pos-paga em US$ 0.
+            "credito_gratis_confirmado": bool(
+                salvo.get("credito_gratis_confirmado")),
+            "limite_chamadas_mes": max(1, min(500, int(
+                salvo.get("limite_chamadas_mes") or 100))),
+            "chamadas_mes": str(
+                salvo.get("chamadas_mes") or ""),
+            "chamadas_usadas": max(0, int(
+                salvo.get("chamadas_usadas") or 0)),
         }
     return resultado
 
 
 def salvar_config(provedor, chave=None, modelo=None,
-                  base=None, pasta=None):
+                  base=None, pasta=None,
+                  credito_gratis_confirmado=None,
+                  limite_chamadas_mes=None):
     """Salva so o provedor mexido, arquivo 600. chave=None
     mantem a guardada; chave="" apaga. Nunca devolve a chave."""
     if provedor not in PROVEDORES:
@@ -104,6 +129,12 @@ def salvar_config(provedor, chave=None, modelo=None,
         item["chave"] = str(chave).strip()
     if modelo is not None and str(modelo).strip():
         item["modelo"] = str(modelo).strip()[:120]
+    if credito_gratis_confirmado is not None:
+        item["credito_gratis_confirmado"] = bool(
+            credito_gratis_confirmado)
+    if limite_chamadas_mes is not None:
+        item["limite_chamadas_mes"] = max(
+            1, min(500, int(limite_chamadas_mes)))
     if base is not None and str(base).strip():
         base_limpa = str(base).strip().rstrip("/")[:200]
         # So https: chave nunca viaja em texto puro.
@@ -134,6 +165,110 @@ def tem_chave(provedor, pasta=None):
                 .get("chave"))
 
 
+
+# Grok/xAI: API nao tem plano gratis garantido. A trava
+# e proposital: sem confirmacao explicita de credito
+# gratis/promocional + fatura pos-paga em US$ 0, zero
+# rede. Teto local mensal e saida curta limitam gasto
+# do credito gratis; 402 desliga a trava sozinho.
+MODELOS_GROK_GRATIS = ("grok-4.3",)
+MAX_TOKENS_GROK = 800
+
+def grok_liberado_gratis(pasta=None):
+    cfg = carregar_config(pasta).get("grok") or {}
+    return bool(cfg.get("chave") and
+                cfg.get("credito_gratis_confirmado"))
+
+def confirmar_credito_gratis_grok(pasta=None):
+    return salvar_config(
+        "grok", pasta=pasta,
+        credito_gratis_confirmado=True)
+
+def reconhecer_grok_gratis(texto):
+    """'confirma credito gratis do Grok' / 'trava o
+    Grok gratis' / 'como ativa o Grok gratis'.
+    Negacao nao destrava."""
+    t = _sem_acento(str(texto or "")).lower()
+    if "grok" not in t and "xai" not in t:
+        return None
+    if re.search(r"\b(nao|nunca|nem)\b.{0,30}"
+                 r"\b(confirma|confirmo|destrava|libera|ativa)\b", t):
+        return None
+    if re.search(r"\b(trava|desliga|desativa|para)\b"
+                 r".{0,30}\bgrok\b", t):
+        return "travar"
+    if re.search(r"\b(confirma|confirmo|destrava|libera)\b"
+                 r".{0,40}\b(credito|gratis|grok)\b", t) or \
+            "credito gratis do grok" in t or \
+            "credito gratis confirmado" in t:
+        return "confirmar"
+    if re.search(r"\b(como|ativa|ativar|coloca|adiciona|"
+                 r"usa|usar)\b.{0,30}\bgrok\b", t):
+        return "guia"
+    return None
+
+def texto_grok_gratis(acao, pasta=None):
+    cfg = carregar_config(pasta).get("grok") or {}
+    if acao == "travar":
+        desligar_grok_gratis(pasta)
+        return ("Travei o Grok, Senhor: trava só-grátis "
+                "ligada, zero chamada e zero gasto.")
+    if acao == "confirmar":
+        if not cfg.get("chave"):
+            return ("Ainda falta a chave do Grok, Senhor. "
+                    "Confere crédito grátis e fatura "
+                    "US$ 0 em https://console.x.ai, cria "
+                    "a key e cola aqui; depois confirma "
+                    "de novo. Não gasto pago.")
+        confirmar_credito_gratis_grok(pasta)
+        return ("Grok destravado só no grátis, Senhor: "
+                "modelo grok-4.3, teto de %d chamadas/"
+                "mês, saída curta e última reserva. "
+                "Se o crédito acabar, travo sozinho e "
+                "não gasto pago."
+                % int(cfg.get("limite_chamadas_mes") or 100))
+    estado = ("destravado só no grátis" if
+              cfg.get("credito_gratis_confirmado")
+              else "travado, sem gastar")
+    return ("Grok (xAI) tá %s, Senhor. API não tem "
+            "grátis garantido: abre https://console.x.ai, "
+            "confere em Billing se há crédito grátis/"
+            "promocional e deixa fatura pós-paga em "
+            "US$ 0. Se tiver, cria a key em API Keys, "
+            "cola aqui e diz 'confirma crédito grátis "
+            "do Grok'. Sem crédito grátis, não compro "
+            "nem gasto pago." % estado)
+
+def desligar_grok_gratis(pasta=None):
+    return salvar_config(
+        "grok", pasta=pasta,
+        credito_gratis_confirmado=False)
+
+def _registrar_chamada_grok(cfg, pasta=None):
+    import datetime as _dt
+    mes = _dt.date.today().strftime("%Y-%m")
+    usadas = int(cfg.get("chamadas_usadas") or 0)
+    if cfg.get("chamadas_mes") != mes:
+        usadas = 0
+    limite = int(cfg.get("limite_chamadas_mes") or 100)
+    if usadas >= limite:
+        return False
+    atual = carregar_config(pasta)
+    atual["grok"]["chamadas_mes"] = mes
+    atual["grok"]["chamadas_usadas"] = usadas + 1
+    caminho = _caminho(pasta); tmp = caminho + ".tmp"
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT |
+                     os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(atual, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, caminho); os.chmod(caminho, 0o600)
+        return True
+    except Exception:
+        try: os.remove(tmp)
+        except Exception: pass
+        return False
+
 # ------------------------------------------------ filtro sensivel --
 from texto_comum import sem_acento as _sem_acento
 
@@ -147,7 +282,7 @@ _SENSIVEL_RE = re.compile(
     r"segredo|credencial|chave pix)\b\s*[:=]\s*\S+"
     r"|\b(sk[-_]org[-_]|org[-_]|sk-|gsk_|AIza|"
     r"gh[pousr]_|github_pat_|xox[bap]-|nvapi-|"
-    r"glpat-|AKIA)[A-Za-z0-9_\-]{8,}"
+    r"glpat-|AKIA|xai-)[A-Za-z0-9_\-]{8,}"
     r"|\b[A-Fa-f0-9]{40,}\b"
     r"|\b[A-Za-z0-9+/]{48,}={0,2}\b"
     r"|\b(agencia|conta corrente|conta poupanca|conta|"
@@ -208,12 +343,30 @@ def chamar(provedor, prompt, chave, modelo=None, timeout=25,
     nome = info["nome"]
     chave = str(chave or "").strip()
     if not chave:
+        if provedor == "grok":
+            return ("Erro Grok (xAI): falta a chave. "
+                    "Só entra com crédito grátis "
+                    "confirmado em console.x.ai.")
         return ("Erro %s: falta a chave. Cria gratis em %s e "
                 "cola em Configuracoes > Cerebro > Reservas."
                 % (nome, info["site"]))
     cfg = carregar_config(pasta)[provedor]
     modelo = (modelo or cfg["modelo"]
               or info["modelo_padrao"]).strip()
+    if provedor == "grok":
+        if not cfg.get("credito_gratis_confirmado"):
+            return ("Erro Grok (xAI): trava só-grátis "
+                    "ligada; sem crédito grátis "
+                    "confirmado e fatura em US$ 0 eu "
+                    "não chamo nem gasto pago.")
+        if modelo not in MODELOS_GROK_GRATIS:
+            return ("Erro Grok (xAI): modelo fora da "
+                    "trava só-grátis; uso só o "
+                    "grok-4.3, o mais barato.")
+        if not _registrar_chamada_grok(cfg, pasta):
+            return ("Erro Grok (xAI): teto local do "
+                    "mês atingido; não chamei pra não "
+                    "passar do crédito grátis.")
     base = cfg["base"].rstrip("/")
     if not base.startswith("https://"):
         return "Erro %s: endereco sem https, nao mando chave." \
@@ -227,6 +380,8 @@ def chamar(provedor, prompt, chave, modelo=None, timeout=25,
     corpo = {"model": modelo,
              "messages": [{"role": "user",
                            "content": prompt_limpo}]}
+    if provedor == "grok":
+        corpo["max_tokens"] = MAX_TOKENS_GROK
     cabecalhos = {"Content-Type": "application/json",
                   "Authorization": "Bearer " + chave}
     if provedor == "openrouter":
@@ -262,6 +417,11 @@ def chamar(provedor, prompt, chave, modelo=None, timeout=25,
         except Exception:
             return ("Erro %s: rede:erro (erro nao "
                     "identificado na chamada)." % nome)
+    if status == 402 and provedor == "grok":
+        desligar_grok_gratis(pasta)
+        return ("Erro Grok (xAI): sem crédito; "
+                "desliguei a trava só-grátis e não "
+                "gasto pago.")
     if status in (401, 403):
         return ("Erro %s: chave invalida ou sem permissao. "
                 "Cria uma nova e cola de novo." % nome)

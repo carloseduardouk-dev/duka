@@ -27,13 +27,14 @@ CREDITO = ("Failover leve surrupiado com crédito do "
            "porta nova: roda dentro do Ultron.")
 
 PROVEDORES = ("ollama", "groq", "gemini", "nvidia",
-              "openrouter")
-# Todos os de nuvem aqui sao gratuitos/teste: dado
+              "openrouter", "grok")
+# Nuvem aqui e gratis/teste ou Grok travado so-gratis: dado
 # sensivel nao vai pra nenhum deles (so local).
-GRATUITOS = ("groq", "gemini", "nvidia", "openrouter")
+GRATUITOS = ("groq", "gemini", "nvidia", "openrouter", "grok")
 NOMES = {"ollama": "Llama daqui de casa",
          "groq": "Groq", "gemini": "Gemini",
-         "nvidia": "Nemotron", "openrouter": "OpenRouter"}
+         "nvidia": "Nemotron", "openrouter": "OpenRouter",
+         "grok": "Grok (só grátis)"}
 
 # Descanso base por motivo (segundos); falha seguida
 # dobra ate o teto. Retry-After do provedor manda
@@ -192,7 +193,7 @@ def registrar_info(provedor, info, pasta=None,
 
 def registrar_tentativa(provedor, ok, motivo=None,
                         info=None, pasta=None,
-                        agora=None):
+                        agora=None, duracao_s=None):
     """Contagem local do dia + cooldown/backoff.
     Sucesso limpa descanso; falha marca motivo e
     descansa (Retry-After informado manda, com
@@ -206,6 +207,24 @@ def registrar_tentativa(provedor, ok, motivo=None,
     item["chamadas_dia"] = int(
         item.get("chamadas_dia") or 0) + 1
     item["ultimo_quando"] = int(agora)
+    # v7.19.7: tempo medido (EWMA) pro roteador
+    # inteligente — so numero, sem prompt/chave.
+    if duracao_s is not None:
+        try:
+            duracao = max(0.0, float(duracao_s))
+            anterior = item.get("tempo_medio_s")
+            item["tempo_medio_s"] = round(
+                duracao if anterior is None else
+                0.65 * float(anterior) + 0.35 * duracao,
+                3)
+            item["ultima_duracao_s"] = round(duracao, 3)
+            item["medicoes"] = int(
+                item.get("medicoes") or 0) + 1
+            if ok:
+                item["sucessos"] = int(
+                    item.get("sucessos") or 0) + 1
+        except Exception:
+            pass
     if ok:
         item["falhas_seguidas"] = 0
         item["ultimo_motivo"] = ""
@@ -585,10 +604,10 @@ def aviso_troca(usado, falhas=None, pasta=None,
         return ""
     partes = ["%s %s" % (nome(f.get("provedor")),
                          motivo_curto(f.get("motivo")))
-              for f in novas[:3]]
-    return ("%s, respondeu %s, Senhor. Não repito "
-            "esse aviso hoje."
-            % ("; ".join(partes), nome(usado)))
+              for f in novas[:2]]
+    # v7.19.3: uma linha curta, sem textao de selo.
+    return ("☁ %s; respondeu %s, Senhor."
+            % ("; ".join(partes), nome(usado)))[:110]
 
 
 def confessar_todos_mortos(falhas=None, pasta=None,

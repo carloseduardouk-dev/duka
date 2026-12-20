@@ -38,6 +38,44 @@ def nome_amigavel_modelo(id_modelo):
     return nome or id_modelo
 
 
+def listar_modelos_groq_detalhe(chave, timeout=8):
+    # Como listar_modelos_groq, mas com o MOTIVO:
+    # (True, ids, "ok") / (False, [], motivo) —
+    # 401/403 = chave recusada de verdade, separa
+    # de modelo que nao serve (v7.20.8).
+    if not (chave or "").strip():
+        return False, [], "sem_chave"
+    try:
+        req = urllib.request.Request(
+            URL_MODELOS,
+            headers={"Authorization":
+                     f"Bearer {chave.strip()}"},
+            method="GET")
+        with urllib.request.urlopen(
+                req, timeout=timeout) as resp:
+            dados = json.loads(
+                resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            return False, [], "chave_invalida"
+        if e.code == 429:
+            return False, [], "limite"
+        return False, [], "http_%d" % e.code
+    except Exception:
+        return False, [], "rede"
+    ids = []
+    for item in (dados or {}).get("data", []) or []:
+        mid = (item or {}).get("id", "")
+        if not mid:
+            continue
+        if any(palavra in mid.lower()
+               for palavra in MODELOS_IGNORADOS):
+            continue
+        if mid not in ids:
+            ids.append(mid)
+    return True, ids, "ok"
+
+
 def listar_modelos_groq(chave, timeout=8):
     # Lista os modelos pela API da Groq (GET /openai/v1/models).
     # Devolve (True, [ids]) ou (False, []) quando nao ha chave, sem
@@ -82,9 +120,16 @@ def carregar_groq_config(pasta=None):
     try:
         with open(_caminho_config(pasta), "r", encoding="utf-8") as f:
             dados = json.load(f)
+        modelo = dados.get("modelo") or MODELO_PADRAO
+        try:
+            import cerebros_eficientes as _ef
+            modelo = _ef.modelo_corrigido(
+                "groq", modelo)
+        except Exception:
+            pass
         return {
             "chave": (dados.get("chave") or "").strip(),
-            "modelo": dados.get("modelo") or MODELO_PADRAO,
+            "modelo": modelo,
         }
     except Exception:
         return {"chave": "", "modelo": MODELO_PADRAO}

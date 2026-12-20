@@ -420,6 +420,9 @@ NUNCA_SOBRESCREVER = (ARQUIVO_VERSAO, ARQUIVO_MARCADOR,
                       # nunca do zip nem sobrescrito.
                       "mapa_familia.json",
                       "olhos_avisos.json",
+                      "resultados_para_muse.json",
+                      "erros_para_muse.json",
+                      "avisos_para_muse.json",
                       # v7.4.5: cofre generico da Conversa,
                       # log de reinicio pendente e configs
                       # de voz/ouvido sao estado local.
@@ -1526,6 +1529,20 @@ def verificar_automatica_correio(pasta=None,
         salvar_config(config, pasta)
         return {"acao": "avisar", "zip": caminho,
                 "versao": versao}
+    # Teste extremo rodando (v7.21.9): nao reinicia
+    # no meio da bateria (18/12 08:58 a atualizacao
+    # cortou o relay). Marcador fresco segura; velho
+    # (>10 min, queda) nao trava atualizacao.
+    try:
+        _marc = os.path.join(
+            pasta, "teste_extremo_rodando.json")
+        if os.path.isfile(_marc) and \
+                __import__("time").time() - \
+                os.path.getmtime(_marc) < 600:
+            return {"acao": "nada",
+                    "aguardando_teste_extremo": caminho}
+    except Exception:
+        pass
     if config.get("ultimo_recusado_correio") == assinatura:
         return {"acao": "nada", "recusado_antes": caminho}
     try:

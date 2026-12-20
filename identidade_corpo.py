@@ -1,4 +1,16 @@
-# identidade_corpo.py — Ultron v7.19.0
+# identidade_corpo.py — Ultron v7.19.9
+# v7.19.9 mascara de Halloween (ordem 07:34):
+# rosto coberto/sem nome com caixa do corpo do
+# YOLO entra na mesma fusao: continuidade fresca
+# OU corpo+andar fortes com celular junto nomeia
+# o Senhor sem ver o rosto; sem certeza, foto.
+# Mascara nao e detectada nem afirmada: quem
+# decide e corpo/andar/celular/continuidade.
+# v7.19.5 (print 06:39, "Mãe" na foto da sala):
+# conhecido guarda amostra do corpo POR CAMERA/
+# comodo (proporcao da sala nao envenena a do
+# quarto); nome pelo corpo so no mesmo comodo,
+# repetido e forte, como sempre.
 # Reconhecer o Senhor de costas sem inventar nome:
 # 1) corpo (proporcao/altura/ombros na caixa fixa);
 # 2) jeito de andar (ritmo, velocidade e balanco da
@@ -38,7 +50,8 @@ def assinatura(entrada):
     (ombros proxy) sao comparaveis entre leituras."""
     if not isinstance(entrada, dict):
         return None
-    caixa = entrada.get("caixa")
+    caixa = entrada.get("caixa_corpo") or \
+        entrada.get("caixa")
     tamanho = entrada.get("quadro_tamanho")
     if not caixa or not tamanho:
         return None
@@ -206,7 +219,9 @@ def fundir(cfg, entradas, agora_ts, celular_presente=None):
               "celular_presente": celular_presente,
               "amostras": 0}
     pessoas = _pessoas(entradas)
-    corpos = [e for e in pessoas if e.get("corpo")
+    corpos = [e for e in pessoas
+              if (e.get("corpo")
+                  or e.get("caixa_corpo"))
               and assinatura(e)]
     nomeados = [e for e in pessoas
                 if _rosto_certeza_alta(e, agora_ts)]
@@ -304,6 +319,11 @@ def fundir(cfg, entradas, agora_ts, celular_presente=None):
         fontes = ["corpo", "andar", "celular"]
     if not fontes:
         return entradas, estado
+    if corpo.get("rosto"):
+        # Rosto no quadro mas sem nome (coberto/
+        # mascara/perfil): nome veio do corpo.
+        corpo["rosto_coberto_possivel"] = True
+        estado["rosto_coberto_possivel"] = True
     corpo.update({
         "nome": "Carlos", "reconhecido": True,
         "identidade_corpo_certeza_alta": True,
@@ -325,14 +345,16 @@ def resumo(cfg):
     andar = int(perfil.get("amostras_andar") or 0)
     if amostras >= AMOSTRAS_MINIMAS and andar >= 3:
         return ("Já aprendi seu corpo e seu jeito de "
-                "andar, Senhor. De costas, só digo que é "
-                "você com continuidade do rosto ou corpo, "
-                "andar e celular juntos.")
+                "andar, Senhor. De costas ou de máscara, "
+                "só digo que é você com continuidade do "
+                "rosto ou corpo, andar e celular juntos; "
+                "sem certeza, mando foto e pergunto.")
     return ("Tô aprendendo seu corpo e seu jeito de "
             "andar quando vejo seu rosto confirmado, "
             "Senhor (%d amostras). Enquanto isso, de "
-            "costas só confirmo pela continuidade; sem "
-            "certeza, é pessoa sem nome." % amostras)
+            "costas ou de máscara só confirmo pela "
+            "continuidade; sem certeza, mando foto e "
+            "pergunto." % amostras)
 
 
 def _assinatura_valida(assin):
@@ -353,10 +375,32 @@ def _assinatura_valida(assin):
 
 
 def aprender_confirmado(cfg, assin, andar=None,
-                        agora_ts=None):
+                        agora_ts=None, comodo=None):
     """Dono confirmou pela foto: ensina corpo/andar sem
-    precisar do rosto. So assinatura numerica fica."""
+    precisar do rosto. So assinatura numerica fica.
+    Fora do quarto, perfil proprio daquela camera."""
     assin = _assinatura_valida(assin)
+    comodo = str(comodo or "").strip().lower()
+    if comodo and comodo != "quarto":
+        comodos = cfg.get("identidade_corpo_comodos")
+        if not isinstance(comodos, dict):
+            comodos = {}
+        atual = dict(comodos.get(comodo) or {})
+        if not assin:
+            return {"aprendido": False, "comodo": comodo,
+                    "amostras": int(
+                        atual.get("amostras") or 0)}
+        perfil = _aprender(
+            atual, assin,
+            andar if isinstance(andar, dict) else None)
+        perfil["comodo"] = comodo
+        comodos[comodo] = perfil
+        cfg["identidade_corpo_comodos"] = comodos
+        return {"aprendido": True, "comodo": comodo,
+                "amostras": int(
+                    perfil.get("amostras") or 0),
+                "amostras_andar": int(
+                    perfil.get("amostras_andar") or 0)}
     if not assin:
         return {"aprendido": False, "amostras": int(
             (cfg.get("identidade_corpo") or {}).get(
@@ -375,21 +419,85 @@ def aprender_confirmado(cfg, assin, andar=None,
                 perfil.get("amostras_andar") or 0)}
 
 
+def reconhecer_dono_comodo(cfg, assin, andar=None,
+                           comodo=None,
+                           celular_presente=None):
+    """Senhor pelo corpo numa camera fora do quarto:
+    mesmo criterio duro do conhecido (repetido e
+    forte); uma amostra so nunca nomeia."""
+    comodo = str(comodo or "").strip().lower()
+    assin = _assinatura_valida(assin)
+    if not assin or not comodo or comodo == "quarto":
+        return None
+    perfil = ((cfg or {}).get(
+        "identidade_corpo_comodos") or {}).get(comodo)
+    if not isinstance(perfil, dict):
+        return None
+    s_corpo = score_corpo(assin, perfil)
+    s_andar = score_andar(andar, perfil)
+    amostras = int(perfil.get("amostras") or 0)
+    if (amostras >= 2 and s_corpo >= 0.96
+            and s_andar >= 0.90) or \
+            (amostras >= 3 and s_corpo >= 0.985) or \
+            (celular_presente is True
+             and amostras >= 2 and s_corpo >= 0.92
+             and s_andar >= 0.85):
+        return {"nome": "Carlos", "comodo": comodo,
+                "score_corpo": s_corpo,
+                "score_andar": s_andar,
+                "amostras": amostras}
+    return None
+
+
 def registrar_conhecido(cfg, nome, assin, andar=None,
-                        agora_ts=None):
-    """Senhor negou ser ele e registrou um conhecido:
-    guarda perfil numerico de corpo/andar com o nome
-    dito. Nao ensina o perfil do dono nem guarda foto."""
+                        agora_ts=None, comodo=None):
+    """Nome dito pelo Senhor pra pessoa da foto:
+    guarda perfil numerico de corpo/andar com o nome.
+    Fora do quarto o perfil mora POR COMODO/camera:
+    a proporcao vista da sala nao mistura com a do
+    quarto nem ensina o perfil do dono. Sem foto."""
     nome = " ".join(str(nome or "").split()).strip()
     assin = _assinatura_valida(assin)
+    comodo = str(comodo or "").strip().lower()
     if not nome or nome.lower() in ("carlos", "duda", "senhor"):
         return {"registrado": False, "nome": nome,
-                "amostras": 0}
+                "amostras": 0, "comodo": comodo}
     conhecidos = cfg.get("pessoas_conhecidas_corpo")
     if not isinstance(conhecidos, dict):
         conhecidos = {}
     chave = nome.lower()
-    perfil = dict(conhecidos.get(chave) or {})
+    registro = dict(conhecidos.get(chave) or {})
+    if comodo and comodo != "quarto":
+        comodos = registro.get("comodos")
+        if not isinstance(comodos, dict):
+            comodos = {}
+        perfil = dict(comodos.get(comodo) or {})
+        if assin:
+            perfil = _aprender(
+                perfil, assin,
+                andar if isinstance(andar, dict) else None)
+        perfil["nome"] = nome
+        perfil["comodo"] = comodo
+        if agora_ts:
+            perfil.setdefault(
+                "registrado_em", float(agora_ts))
+            perfil["atualizado_em"] = float(agora_ts)
+        comodos[comodo] = perfil
+        registro["nome"] = nome
+        registro["comodos"] = comodos
+        if agora_ts:
+            registro.setdefault(
+                "registrado_em", float(agora_ts))
+            registro["atualizado_em"] = float(agora_ts)
+        conhecidos[chave] = registro
+        cfg["pessoas_conhecidas_corpo"] = conhecidos
+        return {"registrado": True, "nome": nome,
+                "comodo": comodo,
+                "amostras": int(
+                    perfil.get("amostras") or 0),
+                "amostras_andar": int(
+                    perfil.get("amostras_andar") or 0)}
+    perfil = registro
     if assin:
         perfil = _aprender(
             perfil, assin,
@@ -401,24 +509,37 @@ def registrar_conhecido(cfg, nome, assin, andar=None,
     conhecidos[chave] = perfil
     cfg["pessoas_conhecidas_corpo"] = conhecidos
     return {"registrado": True, "nome": nome,
+            "comodo": comodo,
             "amostras": int(perfil.get("amostras") or 0),
             "amostras_andar": int(
                 perfil.get("amostras_andar") or 0)}
 
 
-def reconhecer_conhecido(cfg, assin, andar=None):
+def reconhecer_conhecido(cfg, assin, andar=None,
+                         comodo=None):
     """Conhecido registrado so ganha nome com corpo
     quase igual e andar forte (ou varias amostras e
-    corpo praticamente identico), sem empate."""
+    corpo praticamente identico), sem empate. Com
+    comodo dito, so o perfil DAQUELA camera conta:
+    amostra da sala nunca nomeia no quarto, e o
+    perfil antigo do quarto nunca nomeia na sala."""
     assin = _assinatura_valida(assin)
+    comodo = str(comodo or "").strip().lower()
     conhecidos = (cfg or {}).get(
         "pessoas_conhecidas_corpo") or {}
     if not assin or not isinstance(conhecidos, dict):
         return None
     candidatos = []
-    for perfil in conhecidos.values():
-        if not isinstance(perfil, dict):
+    for registro in conhecidos.values():
+        if not isinstance(registro, dict):
             continue
+        if comodo and comodo != "quarto":
+            perfil = (registro.get("comodos") or {}).get(
+                comodo)
+            if not isinstance(perfil, dict):
+                continue
+        else:
+            perfil = registro
         nome = str(perfil.get("nome") or "").strip()
         if not nome:
             continue
@@ -433,6 +554,7 @@ def reconhecer_conhecido(cfg, assin, andar=None):
         if forte or repetido:
             candidatos.append({
                 "nome": nome,
+                "comodo": comodo,
                 "score_corpo": s_corpo,
                 "score_andar": s_andar,
                 "amostras": amostras})

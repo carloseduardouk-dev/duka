@@ -402,6 +402,16 @@ class OlhosUltron(object):
         self._yolo_em = 0.0
         self._yolo_erro = ""
         self._yolo_pessoa_seguida = 0
+        # v7.19.4: pessoa YOLO confirmada em 2 leituras
+        # fica no quadro entre consultas (~4 s); sem
+        # isto ela piscava a cada 2 s e o contador de
+        # pessoa sustentada zerava pra sempre.
+        self._yolo_pessoa_entrada = None
+        self._yolo_pessoa_em = 0.0
+        # Animal piscando (gato/cachorro some e
+        # volta): so lista apos 2 leituras seguidas
+        # ou confianca alta (teste completo 18/12).
+        self._yolo_animal_seguido = {}
 
     def _espera_sem_camera(self):
         """Backoff curto progressivo, teto 30 s."""
@@ -672,6 +682,8 @@ class OlhosUltron(object):
             self._ultima_evidencia_fraca = {}
             self._yolo_deteccoes = None
             self._yolo_pessoa_seguida = 0
+            self._yolo_pessoa_entrada = None
+            self._yolo_pessoa_em = 0.0
         except Exception:
             pass
         try:
@@ -967,9 +979,20 @@ class OlhosUltron(object):
         corpo nao viram ninguem; animal/objeto so
         estado consultavel, sem aviso inventado."""
         agora = time.time()
-        if agora - self._yolo_em < 4.0:
-            return rostos
-        if self._ultima_analise_ms >= 900:
+        tem_pessoa = any(
+            isinstance(r, dict) and (
+                r.get("reconhecido") or r.get("pessoa")
+                or r.get("rosto") or r.get("corpo"))
+            for r in (rostos or []))
+        if agora - self._yolo_em < 4.0 or \
+                self._ultima_analise_ms >= 900:
+            # Entre consultas YOLO a pessoa confirmada
+            # continua no quadro por ate 6 s (olhos leem
+            # a cada ~2 s); a proxima consulta decide.
+            if not tem_pessoa and \
+                    self._yolo_pessoa_entrada and \
+                    agora - self._yolo_pessoa_em < 6.0:
+                return [dict(self._yolo_pessoa_entrada)]
             return rostos
         self._yolo_em = agora
         try:
@@ -979,19 +1002,27 @@ class OlhosUltron(object):
             deteccoes = self._yolo.detectar(quadro)
             self._yolo_erro = self._yolo.erro
             if deteccoes is None:
+                self._yolo_pessoa_entrada = None
                 return rostos
+            _animais = {}
+            for _d in deteccoes:
+                if _d.get("categoria") == "animal":
+                    _animais[_d.get("nome")] = \
+                        self._yolo_animal_seguido.get(
+                            _d.get("nome"), 0) + 1
+            self._yolo_animal_seguido = _animais
+            deteccoes = [
+                _d for _d in deteccoes
+                if _d.get("categoria") != "animal"
+                or _animais.get(_d.get("nome"), 0) >= 2
+                or (_d.get("confianca") or 0) >= 0.65]
             self._yolo_deteccoes = deteccoes
             pessoas = [d for d in deteccoes
                        if d.get("categoria") == "pessoa"]
             self._yolo_pessoa_seguida = (
                 self._yolo_pessoa_seguida + 1
                 if pessoas else 0)
-            tem_pessoa = any(
-                isinstance(r, dict) and (
-                    r.get("reconhecido") or r.get("pessoa")
-                    or r.get("rosto") or r.get("corpo"))
-                for r in (rostos or []))
-            if pessoas and not tem_pessoa and \
+            if pessoas and \
                     self._yolo_pessoa_seguida >= 2:
                 maior = max(pessoas, key=lambda d:
                             d.get("confianca") or 0)
@@ -1001,16 +1032,147 @@ class OlhosUltron(object):
                                int(quadro.shape[0]))
                 except Exception:
                     pass
-                return [{"nome": "", "reconhecido": False,
-                         "rosto": False, "corpo": True,
-                         "pessoa": True, "confirmado": True,
-                         "yolo": True,
-                         "caixa": maior.get("caixa"),
-                         "quadro_tamanho": tamanho,
-                         "area": self._area_da_caixa(
-                             maior.get("caixa"), quadro)}]
+                self._yolo_pessoa_entrada = {
+                    "nome": "", "reconhecido": False,
+                    "rosto": False, "corpo": True,
+                    "pessoa": True, "confirmado": True,
+                    "yolo": True,
+                    "caixa": maior.get("caixa"),
+                    "quadro_tamanho": tamanho,
+                    "area": self._area_da_caixa(
+                        maior.get("caixa"), quadro)}
+                self._yolo_pessoa_em = agora
+                if not tem_pessoa:
+                    return [dict(
+                        self._yolo_pessoa_entrada)]
+                # v7.19.9 mascara: rosto sem nome no
+                # quadro nao pode esconder o corpo.
+                # Cola a caixa do corpo YOLO na unica
+                # pessoa (ou na que contem o rosto),
+                # pra fusao corpo/andar/celular/
+                # continuidade decidir sem ver rosto.
+                try:
+                    caixa_y = maior.get("caixa")
+                    alvos = [r for r in (rostos or [])
+                             if isinstance(r, dict)
+                             and not r.get("caixa_corpo")
+                             and (r.get("rosto")
+                                  or r.get("pessoa")
+                                  or r.get("reconhecido"))]
+                    escolhido = None
+                    if len(alvos) == 1:
+                        escolhido = alvos[0]
+                    elif caixa_y:
+                        x, y, w, h = [float(v) for v in
+                                      caixa_y[:4]]
+                        dentro = []
+                        for r in alvos:
+                            cx_r = r.get("caixa")
+                            if not cx_r:
+                                continue
+                            rx, ry, rw, rh = [
+                                float(v) for v in
+                                cx_r[:4]]
+                            if x <= rx + rw / 2.0 <= x + w \
+                                    and y <= ry + rh / 2.0 \
+                                    <= y + h:
+                                dentro.append(r)
+                        if len(dentro) == 1:
+                            escolhido = dentro[0]
+                    if escolhido is not None and caixa_y:
+                        escolhido["caixa_corpo"] = caixa_y
+                        escolhido["quadro_tamanho"] = \
+                            tamanho
+                        escolhido["yolo_corpo"] = True
+                except Exception:
+                    pass
+            else:
+                self._yolo_pessoa_entrada = None
+                self._yolo_pessoa_em = 0.0
         except Exception:
             self._yolo_erro = "YOLO indisponivel"
+            self._yolo_pessoa_entrada = None
+        return rostos
+
+    def _observar_parcial(self, quadro, rostos):
+        """Mao/tatuagem/pedaco do corpo (v7.19.9):
+        descritor numerico local anexado a pessoa do
+        quadro, ou candidato parcial quando so isso
+        aparece. Quem nomeia/aprende e a fusao em
+        presenca_casa; aqui so percebe, sem foto."""
+        if quadro is None or \
+                self._ultima_analise_ms >= 900:
+            return rostos
+        try:
+            import identidade_parcial as _ip
+            desc = _ip.extrair(quadro)
+        except Exception:
+            return rostos
+        if not desc:
+            return rostos
+        rostos = [dict(r) if isinstance(r, dict) else r
+                  for r in (rostos or [])]
+        # Rosto de perto nao vira "mao": se o pedaco
+        # de pele e praticamente a caixa do rosto e
+        # nao tem tatuagem, nao anexa.
+        try:
+            largura = int(quadro.shape[1])
+            altura = int(quadro.shape[0])
+        except Exception:
+            largura = altura = 0
+        caixa_desc = desc.get("caixa_rel") or []
+        for rosto in rostos:
+            if not isinstance(rosto, dict) or \
+                    not rosto.get("rosto") or \
+                    not rosto.get("caixa") or \
+                    not largura or desc.get("tatuagem"):
+                continue
+            try:
+                rx, ry, rw, rh = [
+                    float(v) for v in rosto["caixa"][:4]]
+                dx, dy, dw, dh = [
+                    float(v) for v in caixa_desc[:4]]
+                ix = max(0.0, min(dx + dw,
+                                  (rx + rw) / largura)
+                         - max(dx, rx / largura))
+                iy = max(0.0, min(dy + dh,
+                                  (ry + rh) / altura)
+                         - max(dy, ry / altura))
+                if dw * dh > 0 and \
+                        (ix * iy) / (dw * dh) > 0.55:
+                    return rostos
+            except Exception:
+                pass
+        pessoas = [r for r in rostos
+                   if isinstance(r, dict)
+                   and (r.get("pessoa")
+                        or r.get("corpo")
+                        or r.get("rosto")
+                        or r.get("reconhecido"))]
+        if len(pessoas) == 1:
+            pessoas[0]["descritor_parcial"] = desc
+            return rostos
+        if not pessoas:
+            tamanho = None
+            caixa = None
+            if largura and caixa_desc:
+                tamanho = (largura, altura)
+                caixa = tuple(int(round(v * lado))
+                              for v, lado in zip(
+                                  caixa_desc,
+                                  (largura, altura,
+                                   largura, altura)))
+            return [{
+                "nome": "", "reconhecido": False,
+                "rosto": False, "corpo": True,
+                "pessoa": True, "confirmado": False,
+                "parcial_candidato": True,
+                "descritor_parcial": desc,
+                "caixa": caixa,
+                "quadro_tamanho": tamanho,
+                "area": self._area_da_caixa(
+                    caixa, quadro),
+            }]
         return rostos
 
     def estado_movimento(self):
@@ -1369,6 +1531,8 @@ class OlhosUltron(object):
             return None
         if quadro is not None:
             rostos = self._observar_yolo(quadro, rostos)
+            rostos = self._observar_parcial(
+                quadro, rostos)
         self.ultimo_nome = nome
         if quadro is not None:
             self._guardar_ultimo_quadro(quadro, rostos)
@@ -1406,6 +1570,7 @@ class OlhosUltron(object):
         except Exception:
             return None
         rostos = self._observar_yolo(quadro, rostos)
+        rostos = self._observar_parcial(quadro, rostos)
         self.ultimo_nome = nome
         self._guardar_ultimo_quadro(
             quadro, rostos, fonte="video_telegram")

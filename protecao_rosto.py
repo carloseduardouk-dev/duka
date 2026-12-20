@@ -811,9 +811,9 @@ class TelaProtecaoRosto(QWidget):
             self.vigia.adicionar_ouvinte_quadro(
                 self._emitir_quadro_vigia)
         self._atualizar_tudo()
-        # v7.4.6: previa que ele deixou ligada religa
-        # sozinha ao entrar (e no reinicio, pelo
-        # retrato) — so "dorme"/desligar na mao fecha.
+        # v7.22.6: previa LIGADA por padrao ao entrar
+        # (instalacao nova incluida) — so "dorme" ou
+        # ele ter desligado na mao um dia fecha.
         if not self.preview_ligada \
                 and not self._vigia_ativo() \
                 and self._previa_deve_religar():
@@ -822,8 +822,7 @@ class TelaProtecaoRosto(QWidget):
     def _previa_deve_religar(self):
         try:
             import estado_reinicio
-            if estado_reinicio.previa_preferencia() \
-                    is not True:
+            if not estado_reinicio.previa_deve_ligar():
                 return False
         except Exception:
             return False

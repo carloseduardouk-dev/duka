@@ -1,4 +1,459 @@
-# Ultron v7.19.2
+# Ultron v7.22.9
+
+## O que muda
+- **Humor com timing na conversa** (aula da Muse): ele já tinha ironia seca de mordomo; agora aprende **quando** usar. Provocação brincando ("preguiçoso", "tá dormindo?", "só um robô", "vai dominar o mundo? 😂", risada sozinha) recebe **uma tirada curta de volta, local e na hora**, sem xingar e sem humilhar — e volta ao assunto. **Comando direto não vira palco** ("liga a luz kkk" liga a luz, não responde piada no lugar) e **assunto sério continua sem ironia**. Nos cérebros (nuvem, local, paralelo) a regra de timing entra no prompt: erro com humor seco de si mesmo, nunca dele; piada não se anuncia nem se explica; callback da vida deles (casa, café, moto, PC) vale mais que piada pronta. E o Senhor ajusta falando: **"mais humor"**, **"menos piada"**, **"sem piada hoje"** (guardado local, vale pra todos os cérebros) e **"pode zoar"** pra liberar de novo. Aula nova no currículo dele: "Humor com timing, igual gente".
+
+## Teste no PC de verdade
+1. Diz **"preguiçoso 😂"** e **"vai dominar o mundo?"**: tirada seca de volta, curta, sem xingar.
+2. Diz **"liga a luz da sala kkk"**: ele liga a luz direto, sem piada no lugar do comando. Conta algo sério (dor, preocupação): resposta calma, zero ironia.
+3. Diz **"sem piada hoje"** e depois **"conta uma piada"**: ele segura a tirada e lembra do pedido; diz **"pode zoar"** e **"conta uma piada"**: volta a zoar.
+
+---
+
+# Antes (v7.22.8)
+
+## O que muda
+- **DeepSeek Harness vira cérebro ajudante do Ultron** (Senhor 18/12): além de instalar/abrir isolado (v7.22.7), agora dá pra delegar pelo nome — **"pede pro DeepSeek Harness: <tarefa>"** (também "pede ajuda pro…", "pergunta pro…", "usa o DeepSeek Harness pra…", "DeepSeek Harness ajuda: …"). Ele roda **headless, uma tarefa por vez, só leitura** (`DSH_PERMISSION_MODE=read-only`), no **workspace de teste isolado e vazio**, telemetria desligada, segredos do ambiente fora, e a resposta volta na Conversa com selo "cérebro ajudante, só leitura, workspace isolado". **Não substitui a escada de cérebros** (local/Groq/Gemini/Nemotron/OpenRouter/Grok) — é ajudante chamado pelo nome, pra pensar/código/revisão. Tarefa com senha/token/chave é **recusada antes de sair do PC**; negação não executa; conversa comum sobre ele não é roubada. Sem instalar ou sem chave/modelo, confessa e aponta Settings > Models dele — chave nunca passa pelo Ultron nem pelo chat. Item fechado do relay da Muse ("o Senhor pediu: pede pro DeepSeek Harness: …").
+
+## Teste no PC de verdade
+1. Confere a versão **v7.22.8** na Início; se ele ainda não estiver instalado, diz **"instala o DeepSeek Harness"** e cola a chave em **Settings > Models** dele.
+2. Diz **"pede pro DeepSeek Harness: me dá 3 ideias de nome pra moto"**: resposta volta na Conversa com o selo de cérebro ajudante, sem ele enxergar home/projeto.
+3. Diz **"não pede pro DeepSeek Harness: nada"** e **"pede pro DeepSeek Harness: guarda minha senha"**: negação e segredo não executam, nada sai do PC.
+
+---
+
+# Antes (v7.22.7)
+
+## O que muda
+- **DeepSeek Harness instalado pelo Ultron, do jeito seguro** (Senhor 18/12, via Muse): "instala o DeepSeek Harness" baixa só da fonte oficial — pacote npm `@deepseek-ai/dsh` **pinado na 0.3.0-rc.4** (latest em 18/12/2026) e Node oficial do nodejs.org com **SHA-256 conferido** — e instala **isolado** em `~/.local/share/ultron/apps/deepseek-harness`, **sem sudo, sem mexer no sistema, sem autostart**, com Node próprio (não troca o Node do PC). `DSH_HOME` próprio e **workspace de teste vazio**: na primeira abertura ele não enxerga a home nem projeto nenhum. Confere de verdade (`dsh --version` == pinado) e confessa falha sem fingir. "Abre o DeepSeek Harness" liga só em `127.0.0.1:3080` e abre no navegador; "status do DeepSeek Harness" conta o estado; "remove o DeepSeek Harness" manda pra quarentena reversível. **Chave de API nunca passa pelo Ultron nem pelo chat**: quem cola é o Senhor, em Settings > Models do dsh. Aviso honesto no texto dele: é **preview de desenvolvedor, sem auditoria de segurança** (SAFETY.md oficial) — aprovações no modo estrito e backup antes de apontar pra pasta real. Item fechado do relay da Muse ("o Senhor pediu: instala o DeepSeek Harness"); negação não executa.
+
+## Teste no PC de verdade
+1. Diz **"instala o DeepSeek Harness"** (ou a Muse relaya): instala isolado e confirma a versão 0.3.0-rc.4 conferida, sem pedir senha de administrador.
+2. Diz **"abre o DeepSeek Harness"**: abre `127.0.0.1:3080` no navegador, workspace de teste vazio; cola a chave em **Settings > Models**.
+3. Diz **"status do DeepSeek Harness"** e **"não instala o DeepSeek Harness"**: status honesto e negação sem mexer em nada.
+
+---
+
+# Ultron v7.22.6
+
+## O que muda
+- **Prévia ao vivo ligada por padrão** (notebook 18/12 09:50: instalação nova abriu a Proteção com "Prévia ao vivo desligada nesta tela" e ele teve que tocar em **Ligar prévia ao vivo**): entrar na Proteção agora liga a prévia sozinha, inclusive na primeira vez. Só não liga se ele desligou na mão um dia (a escolha persiste) ou se estiver dormindo ("dorme" manda). Sair da tela continua liberando a câmera pros olhos.
+
+## Teste no PC de verdade
+1. Instalação nova (ou sem preferência salva) → abre a **Proteção**: a prévia liga sozinha, sem tocar em botão.
+2. Toca **Desligar prévia**, sai e volta pra Proteção: continua desligada (escolha dele manda).
+3. Toca **Ligar prévia ao vivo**, sai e volta: liga sozinha de novo.
+
+---
+
+# Antes (v7.22.5)
+
+## O que muda
+- **"Sim" do essencial (primeiro uso) funciona** (notebook 18/12 09:45: oferta "configuro o essencial com um 'sim' seu?" mostrada, ele disse **sim** e ouviu "Sim pra quê, Senhor? Não tenho nada pendente" — a pendência em memória se perdeu por outro caminho, igual ao bug do Instalar completo da v7.22.3): a oferta agora fica registrada em disco como **aguardando, com hora**, e uma rede de segurança recupera a pendência pro "sim"/"não" se ela se perder. Oferta **ignorada** (outra mensagem depois) expira marcada e nunca ressuscita um "sim" solto; oferta **velha** (mais de 30 min) também não. "Sim" configura correio/olhos/briefing, "não" deixa como está sem perguntar de novo.
+
+## Teste no PC de verdade
+1. Instalação nova: oferta do essencial na Conversa → diz **sim**: "Pronto, Carlos: essencial configurado — ..." (sem "Sim pra quê?").
+2. Noutra instalação nova: oferta → diz **não**: deixa como está e não pergunta de novo.
+3. Oferta → manda outra mensagem qualquer → diz **sim**: volta o "Sim pra quê?" honesto, porque a oferta expirou ignorada.
+
+---
+
+# Antes (v7.22.4)
+
+## O que muda
+- **Porcentagem da instalação andando de verdade** (notebook 18/12 09:43, "seria bom ele mostrar a porcentagem da instalação"): a % existia, mas ficava em **0%** durante a etapa grande — o apt rodava capturado sem emitir nada e a % só pulava quando uma etapa inteira acabava; e o texto longo do botão atropelava o rótulo do lado ("0%Instalando Câmera e rosto"). Agora: a saída do apt/pip é lida **em fluxo** (`APT::Status-Fd` no apt, `--progress-bar on` no pip), a % de dentro da etapa é aproveitada, o total é **pesado pelo tamanho estimado** de cada etapa (câmera 120 MB vale mais que avisos 2 MB), a % nunca anda pra trás e 100% só conferindo. Botão curto **"Instalando… 37%"**, etapa do lado ("Câmera e rosto · 1/6"), detalhe no tooltip.
+
+## Teste no PC de verdade
+1. PC/notebook no leve → **Instalar completo** → **sim**: a % sobe durante a etapa da câmera (não fica em 0%), botão sem atropelar o texto do lado.
+2. No fim: 100% conferindo e a frase do que entrou (ou do que faltou, sem fingir).
+
+---
+
+# Antes (v7.22.3)
+
+## O que muda
+- **"Sim" do Instalar completo funciona** (notebook 18/12 09:40: clicou em **Instalar completo**, leu o plano, disse "sim" e ele respondeu "Sim pra quê, Senhor? Não tenho nada pendente"): o clique no botão armava o plano mas não registrava a pendência que o "sim" confirma — só o comando falado registrava. Agora o clique registra a mesma pendência: "sim" instala, "não" desarma o botão e fica no leve, outra mensagem expira o plano desarmando junto, e botão armado sem pendência (perdida por outro caminho) ainda aceita o "sim"/"não" pro plano mostrado. Começou a instalar, pendência e armado morrem — "sim" depois não reinstala.
+
+## Teste no PC de verdade
+1. Início → **Instalar completo** → plano na Conversa → diz **sim**: instala o completo em segundo plano, progresso no botão.
+2. De novo com falta (ou noutro PC): **Instalar completo** → diz **não**: "Beleza, Senhor, não instalo o completo. Fico no leve." e o botão volta a "Instalar completo".
+3. **Instalar completo** → manda outra mensagem qualquer → diz **sim**: volta o "Sim pra quê?" honesto, porque o plano expirou e o botão desarmou junto.
+
+---
+
+# Antes (v7.22.2)
+
+
+## O que muda
+- **Pílula do notebook sem gritar atualização ao nascer** (print 18/12 09:37: instalou no notebook e a pílula já nasceu esticada com "Vi 33 atualizações pendentes ali..."): primeiro uso ainda não feito = carência de 30 min antes da primeira vigia automática de atualização do PC (antes eram 2 min). Pedido explícito "atualiza o pc" continua na hora. E o comentário curto da pílula caiu de 34 pra 26 caracteres, pra ela não esticar nem cortar no meio da frase.
+
+## Teste no PC de verdade
+1. Instalação nova: pílula nasce quieta (relógio/humor), sem aviso de atualização do sistema nos primeiros 30 min.
+2. Depois do primeiro uso, a vigia volta ao ritmo normal (2 min da abertura, depois a cada 15 min).
+
+---
+
+# Antes (v7.22.1)
+
+## O que muda
+- **Instalador leve de verdade** (notebook 18/12: parecia instalar completo): o estágio 1 agora usa `apt-get install -y --no-install-recommends python3 python3-venv python3-pyqt5` — sem os recomendados do Qt (designer/help/sql etc. que o print mostrou baixando). Só o básico pra pílula/Início abrir; o resto continua pelo botão **Instalar completo** dentro do Ultron. Template em `instalador_portatil.py` corrigido junto pra não regredir.
+
+## Teste no PC de verdade
+1. PC/notebook sem PyQt5: `bash instalar-ultron.sh` baixa só o essencial, abre a Início/pílula.
+2. Dentro dele, **Instalar completo** traz câmera/voz/Google com um sim.
+
+---
+
+# Antes (v7.22.0)
+
+## O que muda
+- **Print do Google destravado** (bateria ao vivo 18/12 09:03: **5/6** — planta baixada, aberta e no correio; só o Brave headless travou e foi pro log da Muse): o print agora tenta variantes headless (`--headless=new` com timeout do próprio navegador e `--headless` clássico, `--no-sandbox`/sem extensões), mata o grupo inteiro se travar (nada órfão), libera só a pasta do teste pro Flatpak e, se o headless não gerar PNG válido, abre o Google em **janela visível separada maximizada** com perfil temporário, captura a tela pelo caminho de print de sempre e fecha só aquela janela. Abas do Senhor continuam intocadas.
+
+## Teste no PC de verdade
+1. Muse manda o relay "o Senhor pediu: teste extremo": print do Google chega no correio e o placar fecha 6/6.
+2. Se o headless travar de novo, a janela do Google abre maximizada por alguns segundos e fecha sozinha.
+
+---
+
+# Antes (v7.21.9)
+
+## O que muda
+- **Teste extremo não é mais cortado por atualização no meio** (ao vivo 18/12 08:58: a bateria estava no print do Google quando a v7.21.8 entrou e reiniciou ele, cortando o relay): enquanto o teste extremo roda, ele deixa marcador fresco e a vigia do correio **segura** a auto-atualização até a bateria fechar (marcador velho, de queda, não trava nada). Print do Google também ficou enxuto: um candidato por navegador, no máximo 3, timeout de 40 s por tentativa e flags leves de headless — navegador que trava não segura a bateria por minutos.
+
+## Teste no PC de verdade
+1. Muse manda o relay "o Senhor pediu: teste extremo": bateria fecha com placar, print do Google e planta no correio.
+2. Zip novo chegando durante a bateria só instala depois que ela termina.
+
+---
+
+# Antes (v7.21.8)
+
+## O que muda
+- **Espelhar o papel de parede** (teste do Senhor 18/12 08:57, "o ultron do papel de parede esta do lado direito quero ver ele do lado esquerdo sera que consegue?"): "espelha o papel de parede" / "põe o Ultron do lado esquerdo no papel de parede" lê o papel vigente, gera cópia espelhada na horizontal validada na cache (original intacto), aplica pelo caminho seguro de sempre (anterior guardado, zoom, conferência lendo de volta) e confessa se não der. "Volta o papel de parede" desfaz. Negação não mexe. Também pelo relay fechado da Muse ("o Senhor pediu: espelha o papel de parede pra o Ultron ficar do lado esquerdo").
+
+## Teste no PC de verdade
+1. Muse manda o relay do espelho: o Ultron do papel vai pra esquerda na tela.
+2. "volta o papel de parede": volta pra direita, como estava.
+3. "não espelha o papel de parede": nada muda.
+
+---
+
+# Antes (v7.21.7)
+
+## O que muda
+- **Todos os erros e acertos ocultos só pra Muse** (Senhor 18/12 08:56, "faça ele te enviar tudo oculto so pra vcs dois verem"): novo `resultados_muse.py`, fila local sanitizada `resultados_para_muse.json` que **só a Muse lê** pela porta direta autorizada (`GET /resultados`, confirma `POST /resultados/visto`; `/saude` mostra pendentes/acertos). Nada disso aparece na Conversa, Telegram ou tela. Entram: todo erro enfileirado pra Muse (cérebro, queda, exceção, teste), cada desfecho do Diário (acerto, ou erro quando o registro diz falha/recusa), autonomia, IA básica (sucesso/falha por caminho), cada etapa do teste extremo e atualização instalada. Sanitizado igual à fila de erros (sem segredo/link/token/IP), repetição igual conta `vezes` em vez de inundar, teto de 300 registros, fila sobrevive à atualização e nunca vai no zip.
+
+- **Autorreflexão mesclada** (frente v7.21.6 que a colisão de versões tinha atropelado; Senhor 18/12 08:53): novo `autorreflexao.py` — **"faz uma autorreflexão" / "reflete sobre tudo" / "reflete com a Muse"** revê Diário de hoje, erros na fila da Muse, aulas dela e o mapa do PC, conclui honesto em 4 partes (foi bem / falhei / aprendi / próximo passo) sem inventar fato, manda resumo **só contagens** pra fila de avisos da Muse aprender junto e guarda a lição que ela ensina de volta (sem duplicar); recusa repetida vira regra guardada. **"explora o pc" / "mapa do pc"**: pastas visíveis com itens, programas, autostart, disco e RAM, só leitura — pasta oculta/segredo nem abre, conteúdo nunca é lido. **"última autorreflexão"** e **"o que vocês aprenderam juntos"** contam. Pela porta, a Muse pede e recebe a conclusão síncrona. Negação não executa.
+
+## Teste no PC de verdade
+1. Muse lê `/resultados` na porta: acertos e erros recentes aparecem só pra ela; marca vistos e a fila zera.
+2. Na tela do Senhor nada muda: nenhum aviso novo por causa do canal oculto.
+3. "faz uma autorreflexão": conclusão em 4 partes e aviso na fila da Muse; "explora o pc": mapa sem mexer em nada.
+
+---
+
+# Antes (v7.21.6)
+
+## O que muda
+- **Teste extremo corrigido pelos bugs que ele mesmo achou ao vivo** (primeira bateria 18/12 08:55: **4/6** — programa, pasta, lixeira e relatório passaram; print e planta falharam e foram pro log da Muse): (1) **navegador fora do PATH**: a descoberta agora procura também caminhos conhecidos (`/opt/brave.com/...`, snap), atalhos `.desktop` de navegador conhecido e Flatpak (exports/bin e `flatpak run` de app instalado) — o Brave do Senhor não estava no PATH do processo; (2) **planta do Commons**: a miniatura oficial vem de `thumb.wikimedia.org`, não só de `upload.wikimedia.org` — os dois hosts oficiais aceitos, tipo/tamanho continuam conferidos; (3) etapa que falha sem exceção (ex.: nenhum navegador) também enfileira o erro sanitizado pra Muse, não só falha com exceção. Resto da bateria igual à v7.21.5.
+
+## Teste no PC de verdade
+1. Muse manda o relay "o Senhor pediu: teste extremo" de novo: print do Google e planta chegam no correio, placar sobe.
+2. Erro simulado da lixeira continua marcado simulado na fila da Muse.
+
+---
+
+# Antes (v7.21.5)
+
+## O que muda
+- **Teste extremo de ações** (Senhor 18/12 08:51, "testa ele ao extremo de fazer coisas e te responder e vc melhorar ele"): novo `teste_extremo.py`, bateria **fechada e segura** que roda pelo relay da Muse ("o Senhor pediu: teste extremo") ou direto na Conversa ("teste extremo"), em thread, com placar honesto no fim. Etapas, cada uma conferindo o efeito de verdade: (1) abre um editor com o leia-me do teste e fecha **só a janela/processo que ele abriu**; (2) cria `~/Ultron-Teste-Extremo-data-hora`, abre a pasta no gerenciador de arquivos e fecha só ela; (3) **lixeira**: cria um arquivo-marcador dele, joga na lixeira, **erra de propósito** na primeira tentativa (nome errado) mandando o log **marcado como simulado** pra fila da Muse, corrige pelo nome exato, apaga **só o marcador** de vez e confere que sumiu — a lixeira real do Senhor **não** é esvaziada num teste; (4) **print do Google** em navegador separado (headless, perfil temporário apagado depois; abas do Senhor intocadas), conferido como PNG válido e postado no correio pra Muse (`teste-extremo-google-...png` + legenda); (5) **baixa imagem de planta** do Wikimedia Commons pela API oficial (licença livre, tipo/tamanho conferidos), abre e fecha a imagem e manda pra Muse no correio (`teste-extremo-planta-...` + legenda); (6) relatório na pasta do teste + Diário + lição guardada. Falha de verdade em qualquer etapa também enfileira erro sanitizado pra Muse ajudar e ensinar. Negação ("não roda o teste extremo") não executa; dois testes ao mesmo tempo não atropelam janela. Relay continua fechado: fora do catálogo, recusa sem mexer.
+
+## Teste no PC de verdade
+1. Muse manda o relay "o Senhor pediu: teste extremo": editor e pasta abrem e fecham sozinhos na tela, placar volta pra Muse.
+2. No correio chegam `teste-extremo-google-...png` e `teste-extremo-planta-...jpg/png`, cada um com legenda `.md`.
+3. Fila de erros da Muse ganha o erro **simulado** da lixeira; marcador some da lixeira e o resto dela fica intacto.
+4. Na Conversa, "teste extremo" roda a mesma bateria; "não roda o teste extremo" não mexe em nada.
+
+---
+
+# Antes (v7.21.4)
+
+## O que muda
+- **"Que programas estão no autostart?" lista todos** (print 18/12 08:47): ele tinha contado "3 programa(s) no seu autostart" no relato de otimização, o Senhor perguntou quais eram e ele respondeu só da própria entrada. Agora pedido de lista é reconhecido à parte da pergunta "você acorda sozinho?": lê `~/.config/autostart/*.desktop` do disco e nomeia cada programa — Ultron marcado "(sou eu)" com o atraso, desligado marcado como desligado — e conta à parte as entradas próprias do sistema. Só leitura, não desliga nenhum. Variações: "quais programas tem no autostart", "lista os programas do autostart", "o que tem no autostart", "que aplicativos iniciam com o pc". Negação não lista.
+- **Relato de otimização nomeia o autostart**: em vez de só o número, vem "3 programa(s) no seu autostart: Ultron (sou eu); ..." com os nomes reais.
+
+## Teste no PC de verdade
+1. "que programas estão no autostart ?": lista os 3 pelo nome, ele marcado "(sou eu)".
+2. "você acorda sozinho quando o pc liga?": continua respondendo do estado dele.
+3. Otimizar PC: o trecho da inicialização nomeia os programas do autostart.
+
+---
+
+# Antes (v7.21.3)
+
+## O que muda
+- **Grok (xAI) como cérebro, só na versão grátis** (Senhor 18/12 08:44, "vamos colocar ele tbm pra ajudar o ultron mas so na versão gratis"): entrou como **última reserva** da escada (depois do local e de toda a nuvem grátis), modelo **grok-4.3** (o mais barato), saída curta (800 tokens), teto local de **100 chamadas/mês** e fora do paralelo (não queima crédito junto com os outros). **Trava só-grátis ligada por padrão:** a API do Grok não tem plano grátis garantido, então sem o Senhor confirmar crédito grátis/promocional no console e fatura pós-paga em **US$ 0**, ele não chama nada — zero rede, zero gasto pago. Guia honesto em https://console.x.ai (Billing → conferir crédito grátis e fatura US$ 0 → API Keys → criar key → colar na Conversa/Telegram privado, guarda mascarada, testa via GET de modelos sem gerar texto). Depois: **"confirma crédito grátis do Grok"** destrava; **"trava o Grok"** trava de novo; negação não destrava. Se o crédito acabar (402), ele desliga a trava sozinho e confessa. Chave `xai-...` reconhecida e mascarada, sem confundir Grok com Groq. Saúde/inventário/diagnóstico/conserto de tokens mostram o Grok com o estado real (sem chave / trava só-grátis / vivo), sem fingir grátis.
+
+## Teste no PC de verdade
+1. "como ativa o Grok grátis": guia com console.x.ai, crédito grátis + fatura US$ 0, sem prometer grátis garantido.
+2. Sem confirmar crédito: saúde dos cérebros mostra Grok travado e nenhuma chamada sai.
+3. Com crédito grátis confirmado e key colada: "confirma crédito grátis do Grok" destrava; pergunta difícil com os outros cérebros fora responde pelo Grok com selo "usei o Grok (só grátis)".
+4. "trava o Grok": volta a zero chamada.
+
+---
+
+# Antes (v7.21.2)
+
+## O que muda
+- **Link da key sem preguiça, ele manda sozinho** (Senhor 18/12 08:41, "ele estava de preguiça e nem mandou o link"): chave recusada/faltando (Groq e demais) agora dispara **proativo** o link oficial completo (ex.: https://console.groq.com/keys) + passo a passo (entra na conta → Create API Key → copia → cola no Telegram privado ou na Conversa; apaga, guarda mascarado e testa) na Conversa e **no Telegram, 1x por dia por provedor** — sem o Senhor precisar pedir "procura uma key nova". Vale no failover, no diagnóstico e no "corrige os tokens" (textos com link completo, não só o domínio). Quem gera continua sendo o Senhor, na conta dele; nenhuma conta/key é criada pelo Ultron.
+- **Loop de queda pós-atualização corrigido** (print 18/12 08:37: "Caí sozinho e voltei (tentativa 1 de 8 (quebrou por dentro))" e tentativa 2 logo depois): a troca de processo quebrava por dentro ao parar câmera/threads na saída do reinício, e a instância nova podia apagar o marcador "reiniciando" da antiga ainda viva — o vigia lia queda e reabria outra cópia brigando com a nova. Agora a saída do reinício é leve (só timers; gravação/vídeo já param com prazo no preparo, o resto morre com o processo e o supervisor só sobe a nova depois), o marcador de saída confere o PID (instância nova não apaga marcador de outra viva, vigia não consome marcador alheio) e o `faulthandler` grava a pilha de todas as threads no log da janela se quebrar de novo — a fila da Muse manda o rabo sanitizado, sem esperar print.
+
+## Teste no PC de verdade
+1. Atualizar/reiniciar: volta uma vez só, sem "Caí sozinho" nem tentativa 2.
+2. Se cair de verdade, o erro chega na fila da Muse com a pilha sanitizada.
+3. Groq com chave morta: sem pedir nada, chega no Telegram o link https://console.groq.com/keys com o passo a passo (1x no dia); "corrige os tokens" também vem com link completo + guia.
+
+---
+
+# Antes (v7.21.1)
+
+## O que muda
+- **Leitor de som em português** (causa achada no diagnóstico 18/12 08:38): o Mint responde `pactl`/`aplay` em português ("Destino #", "placa 0") e o Ultron não achava saída nenhuma, mesmo com a caixa analógica presente. Agora os comandos de som rodam com idioma C e o leitor entende português e inglês. Preparar a saída (caixa certa, sem mudo, volume) volta a funcionar.
+
+## Teste no PC de verdade
+1. Muse manda o relay "testa a voz"; ele prepara a saída analógica e fala o teste — Senhor confirma se ouviu.
+
+---
+
+# Antes (v7.21.0)
+
+## O que muda
+- **Responde como o Jarvis do filme** (Senhor 18/12 08:34): mordomo britânico em português em **todos os cérebros** (prompt completo, curto/local e paralelo) — calma absoluta, compostura, precisão, frases curtas e elegantes, ironia seca e discreta, antecipa o próximo passo útil, confirma breve ("Pronto, Senhor."), alerta risco com elegância ("Se me permite, Senhor..."), confessa erro sem drama já com alternativa. Assunto sério sem ironia. Continua sendo o Ultron do Senhor: não finge ser o Jarvis nem copia falas do filme.
+- Saudações, respostas locais de presença/provocação e a primeira aula da Muse reforçam o mesmo jeito.
+
+## Teste no PC de verdade
+1. Conversa comum: resposta curta, calma e elegante, chamando de Senhor.
+2. Provoca "preguiçoso": devolve ironia seca, sem xingar.
+3. Pede algo arriscado: avisa com compostura e, se insistir, executa.
+
+---
+
+# Antes (v7.20.9)
+
+## O que muda
+- **Ele corrige os tokens/modelos sozinho** (Senhor 18/12 08:30, "faz ele corrigir os tokens se necessario"): novo `conserto_tokens.py`. Chave colada torta (aspas, "Bearer", espaços/quebras dentro) ele limpa, salva no cofre e testa; modelo aposentado troca pelo do catálogo; modelo que não serve ele lista os modelos **reais da conta** com a própria chave (Groq/Gemini), escolhe um que existe, salva e só fica o que respondeu vivo no teste. Chave recusada de verdade ele confessa sem apagar a antiga e aponta o passo exato — token novo quem gera é o Senhor na conta dele, cola na Conversa e ele guarda mascarado e testa na hora. Reservas (NVIDIA/OpenRouter) também passam por limpeza + teste.
+- Comando direto **"corrige os tokens"** (ou "conserta as chaves dos cérebros") e relay fechado da Muse com o mesmo pedido. Negação não executa.
+- Gemini: erro agora distingue chave recusada (status/details reais do Google) de modelo que não existe — antes caía tudo como "modelo inválido" mesmo já no gemini-2.5-flash.
+- Fila de erros pra Muse: impressão insensível à ordem das partes — o mesmo erro de cérebros não duplica mais só por variar a ordem dos provedores.
+- **Fala sem picotar: buffer maior + Kokoro leve + fallback automático** (Senhor 18/12 08:31, "picotadas/cortadas na fala", ensina os três): (1) todo tocador com **buffer de 600 ms** (paplay/pw-play/aplay/mpv) e a fala é **sintetizada inteira antes de tocar**, frases juntadas num wav só com a pausa de mordomo dentro do arquivo — acabou o buraco de sintetizar a próxima frase no meio da fala; (2) **Kokoro leve**: baixa o modelo **fp16 de 164 MB** da release oficial no lugar do fp32 de 326 MB (total ~390 MB, síntese mais rápida no CPU); quem já tem o fp32 não baixa de novo; (3) **fallback sozinho**: Piper cortando 2x seguidas troca pro Kokoro **se já instalado** e avisa escrito (nunca baixa sozinho, nunca nuvem sem sim; sem Kokoro, avisa 1x onde baixar); Kokoro/Edge falhando 2x volta pro Piper sozinho.
+
+## Teste no PC de verdade
+1. Diz **"corrige os tokens"**: ele testa um por um e confessa o que só o Senhor gera.
+2. Groq com chave morta: ele pede chave nova em console.groq.com, sem apagar a antiga.
+3. Gemini com modelo que não serve: troca pela lista real da conta e testa vivo.
+
+- **Som sem saída diagnosticado** (junto nesta versão) (teste da v7.20.7: servidor de som sem nenhuma saída listada): completa o ambiente da sessão (`XDG_RUNTIME_DIR`) pros tocadores acharem o servidor de som, toca direto na placa analógica (ALSA `plughw`) se o servidor não tiver saída, confere que o tocador tocou a frase inteira (não só abriu) e, se ainda falhar, responde o diagnóstico detalhado (servidor, placas, ambiente).
+
+4. Muse manda o relay "testa a voz"; ele fala o teste e responde a saída usada — ou o diagnóstico detalhado se não houver saída.
+5. Conversa com 2-3 frases: sai inteira, sem picotar entre frases.
+6. Em **Voz → Controlador de voz**, Kokoro aparece ~390 MB (leve fp16); baixando, ele fala com pm_alex sem cortar.
+
+---
+
+# Antes (v7.20.8/v7.20.7)
+
+## O que muda
+- **Saída de áudio corrigida** (Senhor 18/12 08:27 ativou a Cadu e não ouviu): o teste dizia "testei falando" sem conferir o tocador, e o som podia ir pra saída errada (HDMI do monitor), muda ou baixíssima. Agora ele lê as saídas reais (`pactl`), troca o padrão pra caixa/fone quando o padrão é tela/mudo/baixo, tira o mudo, sobe o volume pra pelo menos 70% e só conta como falou se o tocador tocar de verdade — falhou um, tenta o próximo (paplay → pw-play → aplay → mpv) e confessa se nenhum tocar.
+- Relay fechado ganhou **"testa a voz / conserta o som / não ouvi"**: prepara a saída e fala "Teste de voz, Senhor. Agora o Senhor me ouve?", respondendo qual saída/volume ficou. Negação continua recusando.
+
+## Teste no PC de verdade
+1. Muse manda o relay "testa a voz"; ele prepara a saída e fala o teste — Senhor confirma se ouviu.
+2. Se a saída padrão estiver no HDMI, ela troca pra caixa/fone sozinha.
+
+---
+
+# Antes (v7.20.6)
+
+## O que muda
+- **Checksum da voz corrigido** (bug achado ao ativar a Cadu 18/12 08:23): o etag da resposta final do CDN do Hugging Face é o hash Xet, não o sha256 do arquivo; o sha256 oficial vem no `x-linked-etag` do redirect. Agora ele prefere o `x-linked-etag` de qualquer resposta e ignora etag igual ao hash Xet. Download real da Cadu conferido: 62.950.044 bytes, sha256 batendo com a fonte.
+
+## Teste no PC de verdade
+1. Muse manda o relay da Cadu; ele baixa, ativa Piper + Cadu grave/calmo e fala o teste.
+
+---
+
+# Antes (v7.20.5)
+
+## O que muda
+- **Voz Cadu ativada pelo relay do Senhor** (18/12 08:20, "consegue ativar pra mim?"): a Muse pede "o Senhor pediu: ativa a voz Cadu" pela porta e ele baixa a `pt_BR-cadu-medium` (~63 MB) da fonte oficial se faltar, confere o par, marca **Piper + Cadu**, tom **grave**, pausa/velocidade **mordomo** (fala calma), liga a voz, confere o estado salvo e testa falando "Voz Cadu ativada, Senhor. Estou à disposição." Já instalada não baixa de novo. Relay continua fechado: só app conhecido na TV ou ativar a Cadu; negação e resto recusam sem mexer.
+- A tela relê tom/pausa/velocidade salvos a cada fala, então a Cadu grave vale sem reiniciar.
+
+## Teste no PC de verdade
+1. Muse manda o relay; ele baixa se faltar e fala o teste com a Cadu.
+2. Em **Ultron → Voz → Voz**, Cadu aparece instalada/ativa; controlador em **Piper**.
+3. Conversa seguinte já sai com Cadu grave e calma.
+
+---
+
+# Antes (v7.20.4)
+
+## O que muda
+- **Só duas abas de voz** (ordem do Senhor 18/12 08:14): apaguei as abas **Mordomo, Modelos, Motores, Ouvido e Catálogo**. Ficou só **Controlador de voz** — ligar/desligar, testar, volume, velocidade, escolher/baixar/desinstalar o controlador (Piper/Edge/Kokoro/XTTS), ouvido local e palmas — e **Voz** — adicionar voz manualmente, baixar as 3 oficiais, filtrar masculinas/femininas, escolher na lista completa com **Baixar/Desinstalar/Testar/Usar**, mostrar/esconder indisponíveis e ajustar tom/pausa/velocidade. Nenhum controle foi apagado; só juntou nas duas abas.
+- Comando antigo de mostrar/esconder vozes indisponíveis abre direto a aba **Voz**; guia de voz manual também.
+
+## Teste no PC de verdade
+1. Abre **Ultron → Voz**: só aparecem **Controlador de voz** e **Voz**, nenhuma outra aba de voz.
+2. Em **Controlador de voz**: liga/desliga, volume, velocidade, Testar voz, lista de controladores, ouvido e palmas aparecem sem rolagem.
+3. Em **Voz**: manual, 3 oficiais, filtro, lista com Baixar/Desinstalar/Testar/Usar, indisponíveis e ajustes aparecem sem rolagem; rodapé Testar/Salvar continua visível.
+
+---
+
+# Antes (v7.20.3)
+
+## O que muda
+- **Ferramentas leves + catálogo seguro + limpeza automática** (ordem do Senhor 18/12 08:12, os três): novo `ferramentas_leves.py`. Catálogo fechado leve de **voz** (eSpeak NG, Speech Dispatcher, Ollama), **visão** (Tesseract OCR, ImageMagick, scrot, ffmpeg) e **automação** (xdotool, wmctrl, playerctl, inotify-tools, jq, ripgrep, fd, ncdu, htop, mpv, curl, unzip, git) — só fonte oficial (apt do Mint ou GitHub do projeto, pelo instalador seguro de sempre), um a um, conferindo depois; senha só na janela do sistema ou na guardada. Ele mesmo escolhe o que falta e instala; fora do catálogo não entra sozinho.
+- **Limpeza automática sem pesar**: temporário/cache regenerável **dele** velho some; app próprio sem uso há 60+ dias vai pra **quarentena reversível de 30 dias** (volta se pedir). Pacote do sistema e arquivo do Senhor **nunca** são tocados; uso real é registrado pra não tirar o que ele usa.
+- Comandos: **"catálogo de ferramentas"**, **"instala as ferramentas que faltam"** (ou "de voz/visão/automação"), **"limpa as ferramentas"**, **"status das ferramentas"**. Negação não executa; conversa comum não é roubada.
+
+## Teste no PC de verdade
+1. Diz **"catálogo de ferramentas"**: lista por voz/visão/automação com ✓ no que já tem.
+2. Diz **"instala as ferramentas que faltam"**: instala uma a uma da fonte oficial e confere; cancelou a senha, ele aceita e não insiste.
+3. Diz **"limpa as ferramentas"**: só cache/temporário dele e quarentena reversível; nada do Senhor some.
+
+---
+
+# Antes (v7.20.2)
+
+## O que muda
+- **Correções do teste completo (18/12 07:53, nota 9,5)**: "saúde dos cérebros" agora roda **local pela porta** com nota/passo por gargalo (antes caía no cérebro e demorava); "tem movimento aí?", "como tá sua ia básica" e "quais são seus freios" são **leitura**, sem recusa de ação; "quais câmeras você reconhece?" sempre lista **quarto (olhos do PC)** e nunca vaza endereço oculto; "cadê o relatório?" **roda o autodiagnóstico na hora** e entrega; aprendizado sem "(interface )" nem IP; catálogo Kali fala **22 ferramentas**, igual ao currículo de defesa; avisos de atualização velhos são substituídos e erro transitório expira — fila não acumula; animal do YOLO só entra na lista após 2 leituras seguidas ou confiança alta (gato/cachorro não pisca).
+
+## Teste no PC de verdade
+1. Muse pergunta "saúde dos cérebros" pela porta: nota de cada um e próximo passo, sem esperar cérebro.
+2. "Tem movimento aí?", "como tá sua ia básica", "quais são seus freios": leitura direta.
+3. "Quais câmeras você reconhece?": quarto + sala, sem endereço oculto.
+4. "Cadê o relatório?": autodiagnóstico entregue na hora.
+
+---
+
+# Antes (v7.20.1)
+
+## O que muda
+- **Relay autorizado do Senhor pela Muse — app na TV** (ordem 18/12 07:54: "É pra vc pedir a ele"): quando a Muse relaya pela porta direta com a marca explícita **"o Senhor pediu: ..."**, ele executa somente o catálogo fechado de **abrir app conhecido na TV do quarto/sala**, pelo caminho oficial do assistente da casa com reserva já provada e efeito conferido. Sem a marca, ação pela porta continua recusada; relay de qualquer outra ação também recusa sem mexer em nada; negação não executa.
+- Exemplo: Muse diz **"MUSE: o Senhor pediu: abre a Crunchyroll na TV do quarto"** e ele abre e responde se confirmou na tela ou se só mandou sem confirmar.
+
+- **Mobília não é tatuagem** (print 18/12 07:48, sala vazia): parcial sozinho, sem rosto e sem pessoa do YOLO, só conta se **mexeu** entre leituras, se já é conhecido ou se o Senhor pediu teste/registro. Estante parada desconhecida não gera aviso, foto nem pergunta — no quarto, na sala e nas câmeras futuras. Tatuagem/mão desconhecida mexendo continua fotografando e perguntando; conhecida nomeia sem foto mesmo parada.
+
+## Teste no PC de verdade
+1. Sala vazia com a estante: nenhum aviso de tatuagem. Tatuagem desconhecida mexendo na sala: uma foto perguntando.
+2. Muse relaya o pedido do Senhor pra abrir a Crunchyroll na TV do quarto: app abre ou ele confessa que não confirmou.
+2. Muse pede a mesma ação sem dizer que o Senhor pediu: ele recusa pela porta.
+3. Relay pra apagar/instalar/reiniciar: recusa, sem executar.
+
+---
+
+# Antes (v7.20.0)
+
+## O que muda
+- **Iniciativa surpresa — algo útil sem ninguém pedir** (desafio do Senhor 18/12 07:38): novo `iniciativa_surpresa.py`, catálogo **fechado** de 3 iniciativas úteis/seguras/reversíveis — cartão com a saúde do PC, treino da própria memória conferindo fatos e arte do dia. A calculadora foi só exemplo ("não vai copiar a ideia", 07:38) e **não entra no catálogo**. Nada de sistema, segredo, gasto, mensagem pra outra pessoa ou apagar coisa do Senhor; fora do catálogo não executa.
+- **Hoje começa às 10h e fica aberto na tela** (ordens 07:39–07:40): em 18/12/2026 a surpresa não começa antes das 10h; a partir das 10h, hora que o Senhor sai pra confraternização, ela começa sem esperar o PC ficar ocioso e o resultado **fica aberto na tela** pra ele ver quando voltar. Manual antes das 10h não consome a agendada; depois de feita, não repete. Nos outros dias: 1x por dia, 8h–21h, fora do silêncio, PC ocioso 10 min ou dono fora. Anuncia na Conversa e registra no Diário. **Aprende**: "gostei da surpresa" faz aquele tipo voltar mais; "não gostei da surpresa" e falha tiram da frente; as 2 últimas não repetem.
+- Comandos: **"me surpreende"**, **"gostei/não gostei da surpresa"**, **"o que você fez sozinho hoje?"**, **"surpresas ligadas/desligadas"**. Negação não executa; conversa comum não é roubada.
+
+## Teste no PC de verdade
+1. Hoje, antes das 10h: nenhuma surpresa sozinha. Às 10h ele começa e deixa o resultado aberto na tela.
+2. Diz **"me surpreende"**: ele escolhe algo do catálogo (sem calculadora) e deixa aberto na tela.
+3. Diz **"gostei da surpresa"** ou **"não gostei da surpresa"**: ele anota e varia nas próximas.
+4. Diz **"o que você fez sozinho hoje?"**: ele conta a última iniciativa.
+
+---
+
+# Antes (v7.19.9)
+
+## O que muda
+- **Reconhecer só pela mão, tatuagem ou pedaço do corpo** (ordem do Senhor 18/12 07:34): novo `identidade_parcial.py`, ligado nos olhos do quarto, na sala e nas câmeras futuras. Ele extrai só **descritor numérico local** (forma, tom de pele, grade da pele e grade da tinta escura fechada pela pele) — nenhuma foto nova guardada aqui, nada sai do PC.
+- **Tatuagem nova junto do rosto dele confirmado registra sozinha** como dele, sem perguntar. Tatuagem nova **sozinha e sem contexto** na primeira vez não tem como saber de quem é: vira desconhecido sustentado, manda **uma foto** perguntando "É você, Senhor?" e o **"sou eu" registra** a mão/tatuagem. Depois disso, só o parcial sustentado reconhece com nome, **sem foto e sem pergunta** (regra das 07:25). Negado parecido não vira ele; conhecido nomeado na foto também guarda o parcial dele/dela.
+- Comandos: **"registra minha mão"**, **"registra minha tatuagem"**, **"testa se sou eu só pela mão"**, **"você me reconhece só pela tatuagem?"**. Negação não registra; conversa comum ("minha mão tá doendo") não é roubada. Rosto de perto não vira "mão".
+- **Máscara/rosto coberto** na mesma versão: caixa do corpo do YOLO entra na fusão corpo/andar/continuidade/celular — nome só com certeza alta, sem afirmar que detectou máscara.
+
+## Teste no PC de verdade
+1. Diz **"registra minha mão"** e põe só a mão na frente da câmera alguns segundos: ele registra sozinho.
+2. Tira a mão, volta só com ela (ou só a tatuagem) alguns segundos: reconhece você **sem foto e sem pergunta**.
+3. Mostra uma tatuagem nova junto do rosto: ele registra sozinho. Sozinha e nunca vista: uma foto perguntando; responde **"sou eu"** e ela entra no registro.
+4. Na sala, só a mão/tatuagem conhecida: aviso com nome, sem foto. Desconhecida sustentada: uma foto com a legenda da tatuagem/mão.
+
+---
+
+# Antes (v7.19.8)
+
+## O que muda
+- **Rede neural eficiente — saúde, roteador, memória/ferramentas** (ordem do Senhor 18/12 07:27): "saúde dos cérebros" / "deixa os cérebros 100%" testa os 5 e dá **nota 0–100** de cada um e geral, com **um passo exato por gargalo** (chave nova onde foi recusada — quem gera é o Senhor; modelo aposentado conhecido corrigido sozinho; local lento pro leve já instalado). **Roteador inteligente**: simples/privado local; difícil/código/resumo/pressa no **rápido confiável medido** primeiro (acerto+tempo real por tarefa), forte revisando, Nemotron reserva de código, sensível só local e segredo nenhum. **Memória com orçamento por tarefa** e ferramentas reais só do assunto no prompt — quem executa é o roteador local de lista fechada, verificando e confessando falha.
+- **IA básica local** (ordem do Senhor 18/12 07:27, os três): novo `ia_basica.py`. (1) **Local leve eficiente**: classifica intenção/complexidade sem internet — ação vai pra ferramenta local, simples/médio pro modelo leve já instalado, difícil pro cérebro forte/nuvem, sensível nunca sai do PC; nada baixa sem o sim. (2) **Aprende com o uso**: sucesso/falha por assinatura do pedido (sem guardar segredo) — caminho que funcionou vira primeira escolha, caminho que falhou não repete primeiro. (3) **Pensa antes de agir**: plano → ação pelo roteador real → verificar → corrigir com alternativa → guardar lição, com Diário e freio só sistema/segredos.
+- Comandos: **"vira uma ia básica"**, **"como tá sua ia básica"**, **"pensa antes de agir: ..."**. Negação não ativa; conversa comum não é roubada.
+
+## Teste no PC de verdade
+1. Diz **"vira uma ia básica"** e **"como tá sua ia básica"**: status curto com lições e modelo leve.
+2. Diz **"pensa antes de agir: confere a casa"**: ele age, confere e guarda a lição; repetir o mesmo pedido começa pelo caminho que funcionou.
+4. Diz **"saúde dos cérebros"**: nota de cada um e próximo passo; pergunta difícil usa o rápido medido primeiro, simples fica local.
+3. Pergunta simples responde rápido no leve; pedido com senha continua local, sem nuvem.
+
+---
+
+# Antes (v7.19.6)
+
+## O que muda
+- **Reconhecido não pergunta mais — só desconhecido** (ordem do Senhor 18/12 07:25: "Quando ele conseguir reconhecer não pergunte mais so desconhecidos"): pessoa reconhecida (rosto ou corpo forte) **não gera foto nem pergunta** em nenhum cômodo; se uma pergunta estava pendente e ele reconhece todo mundo no quadro, a pendência **cancela sozinha**. Foto/pergunta só pra **desconhecido sustentado**.
+- **Desconhecido ao lado de conhecido**: a pergunta é só sobre a pessoa sem nome. Com o Senhor já reconhecido no quadro, ele **não pergunta "é você?"** — pergunta "Quem é a pessoa sem nome, Senhor?" (responde o nome, "estranho" ou "tem ninguém na foto"), na sala/câmeras futuras e no quarto.
+
+## Teste no PC de verdade
+1. Pessoa conhecida na sala/quarto: aviso com nome, **sem foto e sem pergunta**.
+2. Desconhecido sustentado: uma foto com pergunta, 1x por episódio.
+3. Senhor reconhecido + desconhecido ao lado: foto só da dúvida, perguntando quem é a pessoa sem nome — nunca "é você?".
+
+---
+
+# Antes (v7.19.5)
+
+## O que muda
+- **"Mãe" na foto da sala registra a Leila com amostra do corpo** (print do Senhor 18/12 06:39: respondeu **"Mãe"** citando a foto da sala e ele caiu no cérebro — "Leila está cadastrada na webcam..."). Agora nome/parentesco direto na foto (**"Mãe"**, **"é minha mãe"**, **"Leila"**, **"Maria"**) é comando local: registra a pessoa **daquela foto** como conhecida e guarda **amostra do corpo/jeito de andar daquela câmera**, sem precisar negar antes. Resposta curta: "Entendido, Senhor — é Leila na sala. Guardei uma amostra do corpo dela nessa câmera..."
+- **Foto da sala guarda a assinatura do corpo**: pessoa sem nome sustentada (YOLO, leituras seguidas) deixa assinatura numérica + andar na pendência; perfil de conhecido/dono é **por câmera** (proporção da sala não mistura com a do quarto). Uma amostra só **não nomeia ninguém**; repetido e forte na mesma câmera, reconhece sem foto (Leila na sala, Senhor de costas na sala).
+- **Duas fotos seguidas não se misturam**: fila de pendências por cômodo amarrada ao **message_id do Telegram** — responder "sou eu" numa foto e "Mãe" citando a outra fecha cada uma certa, fora de ordem. Sem amarra e com várias fotos esperando, ele confessa a dúvida e pede "a anterior é a Mãe" / "a última sou eu" em vez de guardar corpo errado. "Tem ninguém na foto" cancela só a foto citada.
+- Legenda da foto agora convida: **"Responde 'sou eu', 'não sou eu', 'tem ninguém na foto' ou me diz quem é (ex.: 'Mãe')."** "Sou eu" na sala também guarda amostra do corpo do Senhor naquela câmera.
+
+## Teste no PC de verdade
+1. Pessoa sem nome na sala: chega a foto; responde citando ela **"Mãe"** (ou o nome certo): ele registra e diz que guardou a amostra do corpo naquela câmera, sem textão de cérebro.
+2. Duas fotos seguidas na sala: responde fora de ordem citando cada uma ("sou eu" numa, "Mãe" na outra): cada resposta fecha a foto certa.
+3. Depois de algumas confirmações da mesma pessoa na sala, ela aparece e ele avisa com nome, sem foto. Com uma amostra só, continua perguntando.
+4. Foto vazia: "tem ninguém na foto" cancela só aquela foto.
+
+---
+
+# Antes (v7.19.4)
+
+## O que muda
+- **Foto de costas não chegava — corrigido** (Senhor de costas 18/12 06:34, YOLO vendo "pessoa" e nada de foto/pergunta): três travas somadas. (1) YOLO consulta a cada ~4 s e os olhos leem a cada ~2 s — entre consultas a pessoa sumia do quadro e o contador de **pessoa sustentada** (3 leituras em ≥4 s) zerava pra sempre; agora pessoa YOLO confirmada em 2 leituras **continua no quadro entre consultas** (até 6 s, próxima consulta decide). (2) O **silêncio de 30 min da foto vazia** (06:13) calava até pessoa de verdade; pessoa **YOLO sustentada** é evidência forte e fura o silêncio e o bloqueio de PC em uso — vulto sem YOLO continua calado. (3) Episódio já avisado não rearmava sem quadro vazio confiante; comando novo **"testa se sou eu de costas"** rearma por 2 min e dispara **uma** foto com a pergunta, mesmo com silêncio/episódio aberto.
+
+## Teste no PC de verdade
+1. Diz **"testa se sou eu de costas"** e fica de costas alguns segundos: chega **uma foto** no Telegram perguntando "É você, Senhor?"; responde "sou eu" e ele aprende.
+2. Sem comando: pessoa de costas sustentada (YOLO) também gera a foto-pergunta, mesmo logo depois de uma foto vazia corrigida.
+3. Quarto vazio/vulto sem pessoa YOLO: continua sem foto vazia.
+
+---
+
+# Antes (v7.19.3)
+
+## O que muda
+- **Foto da pessoa da sala pra confirmar** (print do Senhor 18/12 06:28: "cadê a foto da pessoa ou pessoas da sala pra eu ver e confirmar?"): pessoa sem nome sustentada na **sala ou em qualquer câmera futura** agora manda **a foto no Telegram pareado** (1x por episódio, urgente, local 600) com a legenda **"Tem uma pessoa na sala, Senhor — sem certeza do nome. É você, Senhor? Responde 'sou eu', 'não sou eu' ou 'tem ninguém na foto'."** Várias pessoas: "É você entre elas?". Nome confirmado continua só texto; conhecido + pessoa sem nome manda foto da dúvida. Se não conseguir anexar, confessa no aviso.
+- **Resposta fecha a foto certa**: **"sou eu"** registra a confirmação naquele cômodo sem marcar presença/saída do quarto nem colher amostra da webcam errada; **"não sou eu"** pergunta estranho ou conhecido pra registrar com nome; **"tem ninguém na foto"** cancela aquele cômodo e cala o falso episódio por 30 min.
+- **Falso alarme sem textão de cérebro** (mesmo print): **"tem ninguém na foto"** é correção **local sempre**, mesmo se a pergunta já expirou/foi limpa — desculpa curta chamando de Senhor, sem cair no cérebro e sem selo longo. Troca de cérebro vira **uma linha só** ("☁ Groq fixado não respondeu; respondeu Nemotron, Senhor."), sem empilhar dois avisos contando a mesma troca.
+
+## Teste no PC de verdade
+1. Fica na sala sem ele reconhecer o rosto: chega **uma foto** no Telegram perguntando se é você; responde **"sou eu"** e ele confirma curto.
+2. Outra pessoa sem nome na sala: foto chega; responde **"não sou eu"** e ele pergunta estranho ou conhecido.
+3. Se a foto vier vazia, responde **"tem ninguém na foto"**: desculpa curta, sem textão de cérebro, e ele não repete o falso aviso.
+4. Pessoa conhecida na sala: aviso com nome, sem foto de confirmação.
+
+---
+
+# Antes (v7.19.2)
 
 ## O que muda
 - **Correções da Prova Real (9,6/10)**: WhatsApp pra Yasmin prepara rascunho e pergunta "posso mandar?" com pronome certo; lista de ligados sem item de endereço oculto; relatório de aprendizado sem IP/interface nem regra velha; erro transitório de cérebro expira em 2h sem repetir.

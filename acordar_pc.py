@@ -472,6 +472,26 @@ _RE_LIGAR = re.compile(
     r"\b(liga\w*|ativ\w*|quero que|pode acordar|"
     r"acorda com|inicia com|abre com|coloca pra|"
     r"poe pra|faz voce|faz vc)\b")
+# v7.21.4 (print 18/12 08:47): "que programas estao
+# no autostart?" NAO e pergunta sobre ele acordar —
+# e pedido da LISTA. Antes caia em "pergunta" e ele
+# respondia so da propria entrada, sem nomear os
+# outros programas que ele mesmo contou (3).
+_RE_LISTA_AUTOSTART = re.compile(
+    r"\b(que|quais|lista\w*|mostra\w*|quem|o que)\b.*"
+    r"\b(programas?|apps?|aplicativos?|coisas?)\b.*"
+    r"\b(autostart|inicializacao)\b|"
+    r"\b(programas?|apps?|aplicativos?)\b.*"
+    r"\b(do|no|da|na)\b.*"
+    r"\b(autostart|inicializacao)\b|"
+    r"\b(lista\w*|mostra\w*)\b.*\bautostart\b|"
+    r"\bo que (tem|ha|esta)\b.*\bautostart\b|"
+    r"\bquem (esta|ta|acorda|inicia)\b.*"
+    r"\b(autostart|inicializacao|com o pc)\b|"
+    r"\b(que|quais)\b.*"
+    r"\b(programas?|apps?|aplicativos?)\b.*"
+    r"\b(inici\w*|acord\w*|abr\w*|lig\w*)\b.*"
+    r"\b(com o pc|quando o pc|no boot|sozinhos?)\b")
 
 
 def reconhecer_comando_acordar(texto):
@@ -496,6 +516,13 @@ def reconhecer_comando_acordar(texto):
         return None
     if not _RE_CONTEXTO.search(t):
         return None
+    # Lista ganha de pergunta de estado: nomear TODOS
+    # os programas, nao so ele. Negacao nao lista.
+    if _RE_LISTA_AUTOSTART.search(t):
+        if re.search(r"\b(nao|nunca|nem)\b.*"
+                     r"\b(lista|mostra|fala|diz)\b", t):
+            return None
+        return "lista"
     # Pergunta de estado ganha de ligar/desligar soltos:
     # "voce acorda sozinho quando o pc liga?" e pergunta.
     if re.search(r"^(voce|vc|tu)\b", t) or \
@@ -510,6 +537,85 @@ def reconhecer_comando_acordar(texto):
     if _RE_LIGAR.search(t):
         return "ligar"
     return "pergunta"
+
+
+def _entradas_autostart(pasta):
+    """Entradas .desktop de uma pasta, lidas do disco."""
+    entradas = []
+    try:
+        nomes = sorted(os.listdir(pasta))
+    except Exception:
+        return entradas
+    for nome_arquivo in nomes:
+        if not nome_arquivo.endswith(".desktop"):
+            continue
+        dados = _ler_desktop(
+            os.path.join(pasta, nome_arquivo)) or {}
+        nome = (dados.get("Name") or "").strip() or \
+            nome_arquivo[:-len(".desktop")]
+        ligado = not (
+            str(dados.get("Hidden", "")).lower() == "true"
+            or str(dados.get(
+                "X-GNOME-Autostart-enabled", "")
+            ).lower() == "false")
+        try:
+            atraso = int(float(dados.get(
+                "X-GNOME-Autostart-Delay") or 0))
+        except Exception:
+            atraso = 0
+        entradas.append({
+            "arquivo": nome_arquivo,
+            "nome": nome,
+            "ligado": ligado,
+            "atraso": atraso,
+            "sou_eu": nome_arquivo == NOME_DESKTOP,
+        })
+    entradas.sort(key=lambda e: (
+        not e["sou_eu"], e["nome"].lower()))
+    return entradas
+
+
+def listar_autostart(home=None, env=None,
+                     pasta_sistema="/etc/xdg/autostart"):
+    """Lista REAL do autostart do Senhor + contagem do
+    sistema (so leitura; nao desliga nada)."""
+    return {
+        "meus": _entradas_autostart(
+            pasta_autostart(home, env)),
+        "sistema": _entradas_autostart(pasta_sistema)
+        if pasta_sistema else [],
+    }
+
+
+def texto_lista_autostart(home=None, env=None,
+                          pasta_sistema="/etc/xdg/autostart"):
+    lista = listar_autostart(home, env, pasta_sistema)
+    meus = lista["meus"]
+    if not meus:
+        texto = (
+            "Nenhum programa no seu autostart, Senhor — "
+            "conferi agora na pasta. Nem eu estou lá.")
+    else:
+        partes = []
+        for e in meus:
+            detalhe = e["nome"]
+            if e["sou_eu"]:
+                detalhe += " (sou eu)"
+            if not e["ligado"]:
+                detalhe += " — desligado"
+            elif e["atraso"]:
+                detalhe += " — atraso de %ds" % e["atraso"]
+            partes.append(detalhe)
+        texto = (
+            "No seu autostart são %d, Senhor: %s. "
+            "Não desliguei nenhum."
+            % (len(meus), "; ".join(partes)))
+    if lista["sistema"]:
+        texto += (
+            " Fora esses, o sistema tem mais %d "
+            "entradas próprias na inicialização."
+            % len(lista["sistema"]))
+    return texto
 
 
 def texto_estado(estado=None, home=None, env=None,
@@ -546,6 +652,8 @@ def texto_estado(estado=None, home=None, env=None,
 def executar_comando_acordar(pedido, home=None, env=None,
                              pasta=None):
     """Executa e responde do efeito conferido relendo."""
+    if pedido == "lista":
+        return texto_lista_autostart(home=home, env=env)
     if pedido == "pergunta":
         return texto_estado(home=home, env=env, pasta=pasta)
     if pedido in ("ligar", "desligar"):

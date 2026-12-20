@@ -34,12 +34,61 @@ def carregar_gemini_config(pasta=None):
     try:
         with open(_caminho_config(pasta), "r", encoding="utf-8") as f:
             dados = json.load(f)
+        modelo = dados.get("modelo") or MODELO_PADRAO
+        try:
+            import cerebros_eficientes as _ef
+            modelo = _ef.modelo_corrigido(
+                "gemini", modelo)
+        except Exception:
+            pass
         return {
             "chave": (dados.get("chave") or "").strip(),
-            "modelo": dados.get("modelo") or MODELO_PADRAO,
+            "modelo": modelo,
         }
     except Exception:
         return {"chave": "", "modelo": MODELO_PADRAO}
+
+
+def listar_modelos_gemini(chave, timeout=10,
+                          url_base=None):
+    # Lista os modelos REAIS da conta (GET oficial
+    # /v1beta/models) com a propria chave. Devolve
+    # (True, [ids], "ok") ou (False, [], motivo):
+    # chave recusada separa de modelo que nao serve
+    # (v7.20.8, conserto de tokens). Chave nunca sai.
+    chave = str(chave or "").strip()
+    if not chave:
+        return False, [], "sem_chave"
+    url = url_base or (
+        "https://generativelanguage.googleapis.com"
+        "/v1beta/models?pageSize=200")
+    try:
+        req = urllib.request.Request(
+            url, headers={"x-goog-api-key": chave},
+            method="GET")
+        with urllib.request.urlopen(
+                req, timeout=timeout) as resp:
+            dados = json.loads(
+                resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code in (400, 401, 403):
+            return False, [], "chave_invalida"
+        if e.code == 429:
+            return False, [], "limite"
+        return False, [], "http_%d" % e.code
+    except Exception:
+        return False, [], "rede"
+    ids = []
+    for item in (dados or {}).get("models") or []:
+        nome = str((item or {}).get("name") or "")
+        metodos = (item or {}).get(
+            "supportedGenerationMethods") or []
+        if metodos and "generateContent" not in metodos:
+            continue
+        mid = nome.split("/")[-1].strip()
+        if mid and mid not in ids:
+            ids.append(mid)
+    return True, ids, "ok"
 
 
 def salvar_gemini_config(chave, modelo, pasta=None):
@@ -126,10 +175,17 @@ def chamar_gemini(prompt, chave, modelo="gemini-2.5-flash", timeout=30, url_base
                 _erro_g.get("status") or "")[:40]
             if _status_g:
                 _detalhe = " (%s)" % _status_g
+            _msg_g = str(
+                _erro_g.get("message") or "").lower()
+            _razoes = " ".join(
+                str((d or {}).get("reason") or "")
+                for d in (_erro_g.get("details")
+                          or [])).upper()
             if _status_g == "API_KEY_INVALID" or \
-                    "api key" in str(
-                        _erro_g.get("message")
-                        or "").lower():
+                    "API_KEY_INVALID" in _razoes or \
+                    "api key" in _msg_g or \
+                    "key expired" in _msg_g or \
+                    "permission" in _msg_g:
                 return ("Erro Gemini: chave invalida "
                         "ou sem permissao%s. Crie uma "
                         "chave nova no Google AI "
@@ -137,10 +193,13 @@ def chamar_gemini(prompt, chave, modelo="gemini-2.5-flash", timeout=30, url_base
                         % _detalhe)
         except Exception:
             pass
+        if e.code == 404:
+            return ("Erro Gemini: modelo invalido%s. "
+                    "O modelo escolhido nao existe "
+                    "pra essa chave." % _detalhe)
         if e.code == 400:
-            return ("Erro Gemini: chave ou modelo "
-                    "invalido%s. Confira a chave "
-                    "colada na aba Cerebro e o "
+            return ("Erro Gemini: modelo invalido%s. "
+                    "Pedido recusado; confere o "
                     "modelo escolhido." % _detalhe)
         if e.code in (401, 403):
             return "Erro Gemini: chave invalida ou sem permissao. Crie uma chave nova no Google AI Studio e cole de novo."

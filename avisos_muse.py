@@ -42,6 +42,12 @@ def enfileirar(tipo,mensagem,versao="",erros=0,pasta=None,agora=None):
     imp=hashlib.sha256((tipo+"|"+versao+("" if tipo=="atualizacao" else "|"+mensagem)).encode()).hexdigest()[:16]
     with _LOCK:
         d=_ler(pasta)
+        if tipo=="atualizacao":
+            # Aviso de versao velha nao acumula:
+            # o novo substitui os anteriores.
+            for r in d["avisos"]:
+                if r.get("tipo")=="atualizacao" and not r.get("visto") and r.get("versao")!=versao:
+                    r["visto"]=True; r["resolvido"]="substituido"
         for r in d["avisos"]:
             if r.get("id")==imp and not r.get("visto"):
                 r["vezes"]=int(r.get("vezes") or 1)+1
@@ -54,13 +60,34 @@ def enfileirar(tipo,mensagem,versao="",erros=0,pasta=None,agora=None):
         d["avisos"].append(r); d["avisos"]=d["avisos"][-MAX_FILA:]
         return dict(r) if _gravar(d,pasta) else None
 def avisar_atualizacao(versao,erros=0,pasta=None):
+    try:
+        import resultados_muse as _rm
+        _rm.acerto("atualizacao",versao or "versao nova",
+                   versao=versao,pasta=pasta)
+    except Exception: pass
     msg="Atualizei pra %s, MUSE — %s."%(versao or "versão nova",
         "sem erros na abertura" if not erros else "%d erro(s) na abertura, olha a fila"%erros)
     return enfileirar("atualizacao",msg,versao,erros,pasta)
 def avisar_erro(tarefa,versao="",pasta=None):
     return enfileirar("erro","Tropecei em %s, MUSE — erro na fila pra você olhar."%(_limpo(tarefa,120) or "uma tarefa"),versao,1,pasta)
-def pendentes(pasta=None):
-    with _LOCK: return [dict(r) for r in _ler(pasta)["avisos"] if not r.get("visto")]
+def pendentes(pasta=None,agora=None):
+    # Erro transitorio expira em 2h e atualizacao
+    # em 24h sem leitura: fila nao acumula (teste
+    # completo 18/12: 11 avisos pendentes).
+    from datetime import timedelta as _td
+    agora=agora or datetime.now()
+    if isinstance(agora,(int,float)): agora=datetime.fromtimestamp(agora)
+    with _LOCK:
+        d=_ler(pasta); mudou=False
+        for r in d["avisos"]:
+            if r.get("visto"): continue
+            limite=_td(hours=2) if r.get("tipo")=="erro" else _td(hours=24)
+            try: ultimo=datetime.strptime(str(r.get("ultimo") or ""),"%Y-%m-%d %H:%M")
+            except Exception: continue
+            if agora-ultimo>limite:
+                r["visto"]=True; r["resolvido"]="expirou"; mudou=True
+        if mudou: _gravar(d,pasta)
+        return [dict(r) for r in d["avisos"] if not r.get("visto")]
 def marcar_visto(ids,pasta=None):
     ids={str(i) for i in (ids or [])}; n=0
     if not ids: return 0

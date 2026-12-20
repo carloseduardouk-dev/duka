@@ -116,6 +116,17 @@ def registrar_diario(objetivo, desfecho, pasta_dados=None,
             "desfeito": False}
         diario.append(entrada)
         diario = diario[-MAX_DIARIO:]
+        try:
+            import resultados_muse as _rm
+            _d=str(desfecho or "").lower()
+            _ok=not any(k in _d for k in (
+                "falha","falhou","erro","recus",
+                "nao consegui","não consegui"))
+            _rm.registrar("acerto" if _ok else "erro",
+                          objetivo, desfecho,
+                          pasta=pasta_dados)
+        except Exception:
+            pass
         caminho = _caminho_diario(pasta_dados)
         try:
             os.makedirs(os.path.dirname(caminho) or ".",

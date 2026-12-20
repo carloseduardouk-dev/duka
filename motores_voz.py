@@ -1,4 +1,11 @@
-# motores_voz.py — Ultron v7.7.8 (base v7.7.5)
+# motores_voz.py — Ultron v7.20.9 (base v7.7.8)
+# v7.20.9 (Senhor 18/12 08:31, fala picotada):
+# Kokoro LEVE fp16 (164 MB, sintese mais rapida)
+# no lugar do fp32 de 326 MB; quem ja tem o fp32
+# nao baixa de novo. Fallback automatico: Piper
+# cortando 2x troca pro Kokoro SE ja instalado
+# (nunca baixa sozinho, nunca nuvem sem sim);
+# Kokoro/Edge falhando volta pro Piper.
 # v7.7.8 (Senhor: "Duas vozes falando — uma
 # so"): Edge/Kokoro falam SO pela fila unica
 # (fila_voz.py), serializados com o Piper e
@@ -74,7 +81,7 @@ _SPEED_KOKORO = {"mordomo": 0.92, "devagar": 0.85,
 # disco, mostrados ANTES de baixar.
 CATALOGO = (
     {"id": "piper", "rotulo": "Piper", "idioma": "pt-BR",
-     "voz": "modelos pt-BR na aba Modelos",
+     "voz": "vozes pt-BR na aba Voz",
      "tamanho_mb": 90, "local": True,
      "impacto": "leve; padrão e reserva",
      "fonte": "https://github.com/rhasspy/piper + "
@@ -91,9 +98,10 @@ CATALOGO = (
                  "oficial"},
     {"id": "kokoro", "rotulo": "Kokoro", "idioma": "pt-BR",
      "voz": "pm_alex (masculina pt-BR)",
-     "tamanho_mb": 550, "local": True,
-     "impacto": "pesado; modelos 354 MB + ambiente; "
-                "pode demorar no A10/8 GB",
+     "tamanho_mb": 390, "local": True,
+     "impacto": "leve (v7.20.9); modelo fp16 164 MB "
+                "+ vozes 28 MB + ambiente; mais "
+                "rápido no CPU que o fp32",
      "fonte": "https://github.com/thewh1teagle/"
               "kokoro-onnx/releases",
      "checksum": "tamanho e sha256 publicado "
@@ -266,9 +274,30 @@ def catalogo_github():
     return [dict(m) for m in CATALOGO_GITHUB]
 
 
+# v7.20.9 Kokoro leve: fp16 (164 MB) no lugar do
+# fp32 (326 MB) — mesma release oficial, qualidade
+# praticamente igual e sintese mais rapida no CPU,
+# que e o que evita picotar neste PC. Quem ja tem
+# o fp32 baixado continua usando ele, sem baixar
+# de novo.
 URL_KOKORO_MODELO = (
     "https://github.com/thewh1teagle/kokoro-onnx/releases/"
-    "download/model-files-v1.1/kokoro-v1.0.onnx")
+    "download/model-files-v1.1/kokoro-v1.0.fp16.onnx")
+ARQUIVO_KOKORO_LEVE = "kokoro-v1.0.fp16.onnx"
+ARQUIVO_KOKORO_CLASSICO = "kokoro-v1.0.onnx"
+
+
+def modelo_kokoro(pasta_motores=None):
+    """Caminho do modelo Kokoro instalado: leve
+    (fp16) primeiro, classico (fp32) se ja tiver.
+    None se nenhum. Nao baixa nada."""
+    pasta = _pasta_motor("kokoro", pasta_motores)
+    for nome in (ARQUIVO_KOKORO_LEVE,
+                 ARQUIVO_KOKORO_CLASSICO):
+        caminho = os.path.join(pasta, nome)
+        if os.path.isfile(caminho):
+            return caminho
+    return None
 URL_KOKORO_VOZES = (
     "https://github.com/thewh1teagle/kokoro-onnx/releases/"
     "download/model-files-v1.1/voices-v1.0.bin")
@@ -312,6 +341,23 @@ def definir_motor_ativo(motor, pasta_motores=None):
         return True
     except Exception:
         return False
+
+
+def proximo_fallback(motor_atual, pasta_motores=None,
+                     which=None, home=None):
+    """Pra quem trocar sozinho quando a fala corta
+    (v7.20.9): Piper cortando -> Kokoro leve, mas
+    SO se ja estiver instalado (baixar 390 MB sem
+    sim, nunca; Edge e nuvem, texto sairia do PC
+    sem sim, nunca). Kokoro/Edge falhando ->
+    Piper, o padrao local. Sem troca possivel:
+    None, e quem chama confessa em vez de fingir."""
+    if motor_atual in ("kokoro", "edge"):
+        return "piper"
+    if instalado("kokoro", pasta_motores,
+                 which=which, home=home):
+        return "kokoro"
+    return None
 
 
 def _executavel(caminho):
@@ -382,8 +428,7 @@ def instalado(motor, pasta_motores=None, which=None,
         return bool(descobrir_edge(
             pasta_motores, which=which, home=home))
     if motor == "kokoro":
-        return os.path.isfile(os.path.join(
-            pasta, "kokoro-v1.0.onnx")) and \
+        return modelo_kokoro(pasta_motores) is not None and \
             os.path.isfile(os.path.join(
                 pasta, "voices-v1.0.bin")) and (
             os.path.isdir(os.path.join(pasta, "venv"))
@@ -502,30 +547,42 @@ def instalar(motor, pasta_motores=None, progresso=None,
             return False, "Instalação falhou, Senhor."
         if motor == "kokoro":
             import voz_piper
-            # Modelo oficial: 326 MB; vozes: 28 MB
-            # (release model-files-v1.1). Arquivo
-            # menor que o minimo e resto incompleto:
-            # baixa de novo, conferindo tamanho e
-            # sha256 publicado; parcial nunca vira
-            # "instalado".
+            # Modelo leve oficial fp16: 164 MB; vozes:
+            # 28 MB (release model-files-v1.1). Quem
+            # ja tem o classico fp32 nao baixa o leve.
+            # Arquivo menor que o minimo e resto
+            # incompleto: baixa de novo, conferindo
+            # tamanho e sha256 publicado; parcial
+            # nunca vira "instalado".
             minimos = tamanhos_minimos or (
-                300 * 1024 * 1024, 20 * 1024 * 1024)
-            for url, nome, faixa, minimo in (
-                    (URL_KOKORO_MODELO, "kokoro-v1.0.onnx",
-                     (40, 90), minimos[0]),
-                    (URL_KOKORO_VOZES, "voices-v1.0.bin",
-                     (90, 100), minimos[1])):
+                140 * 1024 * 1024, 20 * 1024 * 1024)
+            classico = os.path.join(
+                pasta, ARQUIVO_KOKORO_CLASSICO)
+            ja_tem_classico = os.path.isfile(
+                classico) and os.path.getsize(
+                    classico) >= 300 * 1024 * 1024
+            itens = []
+            if not ja_tem_classico:
+                itens.append(
+                    (URL_KOKORO_MODELO,
+                     ARQUIVO_KOKORO_LEVE,
+                     (40, 90), minimos[0]))
+            itens.append(
+                (URL_KOKORO_VOZES, "voices-v1.0.bin",
+                 (90, 100), minimos[1]))
+            for url, nome, faixa, minimo in itens:
                 destino = os.path.join(pasta, nome)
                 if not os.path.isfile(destino) or \
                         os.path.getsize(destino) < minimo:
                     voz_piper._baixar_arquivo(
                         url, destino, progresso=progresso,
                         faixa=faixa,
-                        rotulo="Baixando Kokoro...",
+                        rotulo="Baixando Kokoro leve...",
                         cancelado=cancelado,
                         abridor=abridor)
-            if os.path.getsize(os.path.join(
-                    pasta, "kokoro-v1.0.onnx")) < minimos[0]:
+            modelo = modelo_kokoro(pasta_motores)
+            if modelo is None or os.path.getsize(
+                    modelo) < minimos[0]:
                 return False, ("Kokoro incompleto, "
                                "Senhor. Nada fingi "
                                "instalado.")
@@ -599,7 +656,8 @@ def desinstalar(motor, pasta_motores=None):
 _TOCADORES_MP3 = (
     ("ffplay", ["-nodisp", "-autoexit",
                 "-loglevel", "error"]),
-    ("mpv", ["--no-video", "--really-quiet"]),
+    ("mpv", ["--no-video", "--really-quiet",
+             "--audio-buffer=2"]),
     ("mpg123", ["-q"]),
     ("mpg321", ["-q"]),
     ("cvlc", ["--play-and-exit", "-q"]),
@@ -836,7 +894,9 @@ def falar_detalhado(motor, texto, pasta_motores=None,
             try:
                 rc, _o, _e = _rodar(
                     [python_venv, "-c", script,
-                     os.path.join(pasta, "kokoro-v1.0.onnx"),
+                     modelo_kokoro(pasta_motores) or
+                     os.path.join(
+                         pasta, ARQUIVO_KOKORO_LEVE),
                      os.path.join(pasta, "voices-v1.0.bin"),
                      frase, tmp,
                      "%.2f" % (_SPEED_KOKORO.get(

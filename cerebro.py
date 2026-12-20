@@ -235,6 +235,7 @@ NOMES_PROVEDOR = {
     "gemini": "Gemini",
     "nvidia": "NVIDIA (reserva)",
     "openrouter": "OpenRouter (reserva)",
+    "grok": "Grok (xAI, só grátis)",
     "ollama": "Ollama (no seu PC)",
 }
 # Ordem fixa completa: principais, reservas gratuitas e o
@@ -250,8 +251,8 @@ NOMES_PROVEDOR = {
 # dificil NAO pula degrau por padrao — so pula se ele
 # forcar um cerebro na tela Cerebros (modo escolha).
 ORDEM_FIXA = ["ollama", "groq", "gemini", "nvidia",
-              "openrouter"]
-RESERVAS = ("nvidia", "openrouter")
+              "openrouter", "grok"]
+RESERVAS = ("nvidia", "openrouter", "grok")
 
 
 def _cfg_reserva(provedor):
@@ -357,10 +358,11 @@ def selo_cerebro(provedor):
     if provedor == "local":
         return ("⬢ resolvi aqui no PC", True)
     if provedor in ("groq", "gemini", "nvidia",
-                    "openrouter"):
+                    "openrouter", "grok"):
         nome = {"groq": "Groq", "gemini": "Gemini",
                 "nvidia": "Nemotron (reserva)",
-                "openrouter": "OpenRouter (reserva)"}[provedor]
+                "openrouter": "OpenRouter (reserva)",
+                "grok": "Grok (só grátis)"}[provedor]
         return ("☁ usei o %s" % nome, False)
     return ("⬢ pensei com o Llama daqui de casa", True)
 
@@ -687,22 +689,62 @@ def aplicar_roteamento(ordem, decisao, cooldowns=None,
         # reserva acima, mesmo fixada.
         return sorted(ordem, key=lambda item: 0
                       if item[0] == fixado else 1)
-    # Escada: local primeiro sempre (destino "nuvem" so
-    # acontece com local fora do ar, entao ele nem esta
-    # na ordem). Cooldown reordena so entre a nuvem,
-    # nunca derruba o degrau local.
-    local = [item for item in ordem if item[0] == "ollama"]
-    nuvem = [item for item in ordem if item[0] != "ollama"]
-    if cooldowns is None and cooldowns_ativos is not None:
-        try:
-            cooldowns = cooldowns_ativos()
-        except Exception:
-            cooldowns = {}
-    descansando = set((cooldowns or {}).keys())
-    if descansando and len(nuvem) > 1:
-        nuvem = sorted(nuvem, key=lambda item: 1
-                       if item[0] in descansando else 0)
-    return local + nuvem
+    # v7.19.7 roteador inteligente: simples/privado
+    # local; dificil/codigo/resumo/pressa no rapido
+    # confiavel medido primeiro (sem queimar a
+    # coleira do local lento); forte revisa no
+    # paralelo; sensivel ja ficou so local acima.
+    if cooldowns is None:
+        cooldowns = {}
+        if cooldowns_ativos is not None:
+            try:
+                cooldowns = cooldowns_ativos() or {}
+            except Exception:
+                cooldowns = {}
+        if _failover is not None:
+            try:
+                for _prov, _cd in (
+                        _failover.cooldowns()
+                        or {}).items():
+                    cooldowns.setdefault(_prov, _cd)
+            except Exception:
+                pass
+    try:
+        import cerebros_eficientes as _ef
+        stats = _ef.stats_da_tarefa(
+            decisao.get("tarefa"))
+        # Tempo EWMA do failover complementa o
+        # aprendizado quando ainda ha pouca amostra.
+        if _failover is not None:
+            estado = _failover.carregar_estado()
+            for _prov, _item in (
+                    estado.get("provedores")
+                    or {}).items():
+                if isinstance(_item, dict) and \
+                        _item.get("tempo_medio_s") \
+                        is not None:
+                    alvo = stats.setdefault(_prov, {})
+                    alvo.setdefault(
+                        "tempo_medio",
+                        _item["tempo_medio_s"])
+                    alvo.setdefault(
+                        "total",
+                        int(_item.get("medicoes")
+                            or 0))
+                    if alvo.get("taxa_acerto") is None \
+                            and _item.get("medicoes"):
+                        alvo["taxa_acerto"] = (
+                            int(_item.get("sucessos")
+                                or 0)
+                            / max(1, int(
+                                _item["medicoes"])))
+        return _ef.ordenar(
+            ordem, decisao, stats=stats,
+            cooldowns=cooldowns)
+    except Exception:
+        local = [i for i in ordem if i[0] == "ollama"]
+        nuvem = [i for i in ordem if i[0] != "ollama"]
+        return local + nuvem
 
 
 def preparar_resumo_nuvem(texto, autorizado=False,
@@ -1680,7 +1722,8 @@ def chamar_com_failover_detalhado(prompt, ordem, chamadores,
             try:
                 _failover.registrar_tentativa(
                     provedor, ok, motivo=motivo,
-                    pasta=estado_pasta)
+                    pasta=estado_pasta,
+                    duracao_s=duracao)
             except Exception:
                 pass
         if ok:
@@ -1876,7 +1919,8 @@ def chamar_cerebros_paralelos(prompt, ordem, chamadores,
             try:
                 _failover.registrar_tentativa(
                     provedor, ok, motivo=motivo,
-                    pasta=estado_pasta)
+                    pasta=estado_pasta,
+                    duracao_s=duracao)
             except Exception:
                 pass
         if ok:
@@ -2137,22 +2181,41 @@ def diagnosticar_cerebros(janela, testar=False,
     sites = {"groq": "console.groq.com",
              "gemini": "aistudio.google.com",
              "nvidia": "build.nvidia.com",
-             "openrouter": "openrouter.ai/keys"}
+             "openrouter": "openrouter.ai/keys",
+             "grok": "console.x.ai"}
     for provedor in ("groq", "gemini", "nvidia",
-                     "openrouter"):
+                     "openrouter", "grok"):
         chave, modelo = _chave_e_modelo(janela, provedor)
         nome = NOMES_PROVEDOR[provedor]
         item = {"provedor": provedor, "nome": nome,
                 "modelo": modelo, "tempo_teste": None,
                 "ultima_texto": _texto_ultima(provedor)}
-        if not chave:
+        if provedor == "grok" and chave and not (
+                _cfg_reserva("grok").get(
+                    "credito_gratis_confirmado")):
+            item.update(
+                estado="trava_gratis", utilizavel=False,
+                saudavel=False, saude="trava_gratis",
+                texto=("Grok (xAI, só grátis): chave "
+                       "salva, mas trava só-grátis "
+                       "ligada — só uso se o Senhor "
+                       "confirmar crédito grátis/"
+                       "promocional e fatura em US$ 0 "
+                       "em console.x.ai."))
+        elif not chave:
             item.update(
                 estado="sem_chave", utilizavel=False,
                 saudavel=False, saude="sem_chave",
-                texto=("%s: sem chave — cria grátis em %s e "
-                       "cola aqui na Conversa que eu "
-                       "guardo mascarada e testo na hora."
-                       % (nome, sites[provedor])))
+                texto=(("Grok (xAI, só grátis): sem "
+                        "chave — API não tem grátis "
+                        "garantido; só entra se houver "
+                        "crédito grátis/promocional em "
+                        "console.x.ai e fatura em US$ 0.")
+                       if provedor == "grok" else
+                       ("%s: sem chave — cria grátis em %s e "
+                        "cola aqui na Conversa que eu "
+                        "guardo mascarada e testo na hora."
+                        % (nome, sites[provedor]))))
         elif not testar:
             item.update(
                 estado="chave_salva", utilizavel=True,
@@ -2490,7 +2553,8 @@ def _buscar_lembrancas_simples(pergunta, limite=5):
         return []
 
 
-def contexto_grafo_para_pergunta(pergunta):
+def contexto_grafo_para_pergunta(pergunta,
+                                orcamento=None):
     """Contexto de memoria pra pergunta do chat (v6.7.6).
 
     Duas camadas, com orcamento: o bloco core curto (fixadas/
@@ -2509,7 +2573,8 @@ def contexto_grafo_para_pergunta(pergunta):
             partes.append(core)
         if (pergunta or "").strip():
             relacionadas = buscar_contexto(
-                pergunta, limite=8, orcamento=1100)
+                pergunta, limite=8,
+                orcamento=int(orcamento or 1100))
             linhas = []
             for item in relacionadas or []:
                 titulo = str(item.get("titulo", "") or "").strip()
@@ -3081,6 +3146,7 @@ class TelaCerebro(QWidget):
                 ("Automático", "auto"), ("Groq", "groq"),
                 ("Gemini", "gemini"), ("NVIDIA", "nvidia"),
                 ("OpenRouter", "openrouter"),
+                ("Grok só grátis", "grok"),
                 ("Local", "ollama")]):
             btn = self._criar_botao(rotulo)
             btn.clicked.connect(

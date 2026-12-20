@@ -1246,6 +1246,19 @@ if __name__ == "__main__":
         pass
 import time as _tempo_processo
 _INICIO_APP = _tempo_processo.perf_counter()
+# v7.21.2: queda nativa (segfault) deixa rastro —
+# faulthandler escreve a pilha de todas as threads
+# no stderr, que o vigia ja manda pro
+# ultron-janela.log; a fila da Muse manda o rabo
+# sanitizado. Sem isto, "quebrou por dentro" nao
+# dizia onde (loop pos-update 18/12 08:37).
+try:
+    import faulthandler as _faulthandler
+    import sys as _sys_fault
+    _faulthandler.enable(file=_sys_fault.stderr,
+                         all_threads=True)
+except Exception:
+    pass
 import os as _os_ambiente
 # v6.7.8: sanear o ambiente Qt ANTES de importar o PyQt e de
 # criar o QApplication. O cv2 do pip aponta os plugins do Qt
@@ -5086,6 +5099,22 @@ class EntalhoAssistente(QWidget):
 
     # ---------- voz leve com Piper (v6.9.7) ----------
     def _obter_servico_voz(self):
+        # v7.20.5: relay da Cadu grava tom/pausa/
+        # velocidade fora da tela; reler aqui faz a
+        # troca valer sem reiniciar o Ultron.
+        try:
+            import voz_piper as _voz_ajustes
+            _ajustes = _voz_ajustes.ajustes_voz()
+            self.voz_tom = _ajustes["tom"]
+            self.voz_pausa = _ajustes["pausa"]
+            _dados = carregar_memoria()
+            self.voz_velocidade = \
+                _voz_ajustes.normalizar_velocidade(
+                    _dados.get("voz_velocidade"))
+            self.voz_ligada = bool(
+                _dados.get("voz_ligada", True))
+        except Exception:
+            pass
         servico = getattr(self, "_servico_voz", None)
         if servico is None:
             import voz_piper as _voz
@@ -5094,12 +5123,14 @@ class EntalhoAssistente(QWidget):
                     self.worker.voz_evento.emit({
                         "tipo": "erro",
                         "mensagem": mensagem}),
+                ao_cortar=self._voz_cortou,
                 volume=getattr(self, "voz_volume", 90),
                 velocidade=getattr(
                     self, "voz_velocidade", "normal"),
                 tom=getattr(self, "voz_tom", "normal"),
                 pausa=getattr(self, "voz_pausa", "curta"))
             self._servico_voz = servico
+        servico.ao_cortar = self._voz_cortou
         servico.volume = getattr(self, "voz_volume", 90)
         servico.velocidade = getattr(
             self, "voz_velocidade", "normal")
@@ -5107,6 +5138,44 @@ class EntalhoAssistente(QWidget):
         servico.pausa = getattr(self, "voz_pausa",
                                 "curta")
         return servico
+
+    def _voz_cortou(self):
+        """v7.20.9 fallback automatico: Piper cortou
+        2x seguidas -> troca pro Kokoro leve sozinho
+        SE ja instalado (nunca baixa, nunca nuvem
+        sem sim). Sem Kokoro, avisa 1x onde baixar
+        e segue no Piper com buffer maior. Roda na
+        thread da voz: tela so pelo sinal."""
+        try:
+            import motores_voz as _motores
+            if _motores.motor_ativo() != "piper":
+                return
+            proximo = _motores.proximo_fallback("piper")
+            if proximo == "kokoro" and \
+                    _motores.definir_motor_ativo(
+                        "kokoro"):
+                self.worker.voz_evento.emit({
+                    "tipo": "fallback_voz",
+                    "mensagem": (
+                        "A fala cortou duas vezes, "
+                        "Senhor. Troquei pro Kokoro "
+                        "leve sozinho pra parar de "
+                        "picotar.")})
+            elif not getattr(self,
+                             "_aviso_kokoro_leve",
+                             False):
+                self._aviso_kokoro_leve = True
+                self.worker.voz_evento.emit({
+                    "tipo": "fallback_voz",
+                    "mensagem": (
+                        "A fala cortou, Senhor. Já "
+                        "aumentei o buffer; se seguir "
+                        "picotando, o Kokoro leve "
+                        "(~390 MB) está em Voz → "
+                        "Controlador de voz pra "
+                        "baixar.")})
+        except Exception:
+            pass
 
     def _parar_voz(self):
         # Uma voz so (v7.7.8): cala atual e
@@ -6061,6 +6130,13 @@ class EntalhoAssistente(QWidget):
                         self._voz_falhou = False
                         self._voz_aviso_falta = False
                     self.adicionar_mensagem_ultron(mensagem)
+            elif tipo == "fallback_voz":
+                # Troca de controlador por corte: so
+                # recado escrito, voz NAO trava.
+                mensagem = evento.get("mensagem") or ""
+                if mensagem:
+                    self.adicionar_mensagem_ultron(
+                        mensagem, falar=False)
             elif tipo == "erro":
                 mensagem = evento.get("mensagem") or ""
                 if mensagem and not getattr(
@@ -6147,6 +6223,29 @@ class EntalhoAssistente(QWidget):
                         ok = False
                       if not ok:
                         break
+                    if ok:
+                        self._falhas_motor = 0
+                    else:
+                        self._falhas_motor = getattr(
+                            self, "_falhas_motor", 0) + 1
+                        if self._falhas_motor >= 2:
+                            self._falhas_motor = 0
+                            try:
+                                if _motores.\
+                                        definir_motor_ativo(
+                                            "piper"):
+                                    self.worker.\
+                                        voz_evento.emit({
+                                            "tipo":
+                                            "fallback_voz",
+                                            "mensagem": (
+                                                "O controlador "
+                                                "cortou duas "
+                                                "vezes, Senhor. "
+                                                "Voltei pro "
+                                                "Piper sozinho.")})
+                            except Exception:
+                                pass
                     if not ok:
                         try:
                             if _voz.estado()["pronto"]:
@@ -6338,7 +6437,7 @@ class EntalhoAssistente(QWidget):
             self.enviar_resposta_sistema(
                 "Abri a aba Voz, Senhor. Clica em "
                 "Adicionar voz manualmente (botão "
-                "verde no topo) que eu peço os dois "
+                "na aba Voz) que eu peço os dois "
                 "arquivos.", falar=False,
                 manter_tela=True)
             return
@@ -6346,7 +6445,7 @@ class EntalhoAssistente(QWidget):
                        "esconder_indisponiveis"):
             # v7.8.5: interruptor do Catalogo por
             # comando local. Persiste em voz/ (fora
-            # do zip); no PC abre Voz > Catalogo pra
+            # do zip); no PC abre a aba Voz pra
             # ele ver o efeito, no Telegram do dono
             # so confirma curto sem roubar a tela.
             # Aprovado barrado antes no bot privado.
@@ -6378,7 +6477,7 @@ class EntalhoAssistente(QWidget):
                         if callable(definir):
                             definir(mostrar,
                                     persistir=False)
-                        aba._mostrar_subpagina(5)
+                        aba._mostrar_subpagina(1)
                 except Exception:
                     pass
             else:
@@ -6402,12 +6501,12 @@ class EntalhoAssistente(QWidget):
                 return
             self.enviar_resposta_sistema(
                 ("Mostrando as indisponíveis no "
-                 "fim do Catálogo, Senhor, com o "
+                 "fim da lista de vozes, Senhor, com o "
                  "motivo e sem Baixar fingindo. "
                  if mostrar else
                  "Indisponíveis escondidas, "
                  "Senhor. Só pronta/baixável no "
-                 "Catálogo. ")
+                 "aba Voz. ")
                 + _texto_cont + ".",
                 falar=False, manter_tela=True)
             return
@@ -8366,6 +8465,7 @@ class EntalhoAssistente(QWidget):
         linha_rapidos.addWidget(
             self.btn_instalar_completo)
         self.lbl_estado_completo = QLabel("")
+        self.lbl_estado_completo.setMaximumWidth(230)
         self.lbl_estado_completo.setStyleSheet(
             "color: #a1a1aa; font-size: 11px; "
             "font-style: italic; background: "
@@ -10089,18 +10189,22 @@ class EntalhoAssistente(QWidget):
                 "reiniciando")
         except Exception:
             pass
-        # Limpa threads/servicos/camera e fecha. A saida
-        # forcada garante a morte deste processo mesmo
-        # se alguma thread travar — sem duplicar
-        # instancia, sem pai escondido segurando
-        # camera/rede.
+        # v7.21.2: saida LEVE no reinicio — parar
+        # camera/vigia/modo vivo/Telegram na mao aqui
+        # e onde a troca de processo quebrava por
+        # dentro (segfault 18/12 08:37, tentativa 1 e
+        # 2 seguidas): o vigia lia queda, reabria outra
+        # copia e brigava com a nova. Gravacao/video ja
+        # foram parados com prazo no preparo; o resto
+        # morre com o processo e o supervisor so sobe
+        # a nova depois que este sair. So timers param.
         try:
-            self._limpar_para_fechar()
+            self._limpar_leve_para_sair()
         except Exception:
             pass
         try:
             modulo_reiniciar.armar_saida_forcada(
-                1.5, codigo=74)
+                0.5, codigo=74)
         except Exception:
             pass
         try:
@@ -10172,6 +10276,21 @@ class EntalhoAssistente(QWidget):
         except Exception:
             pass
         return True
+
+    def _limpar_leve_para_sair(self):
+        # v7.21.2: so timers — nada de parar camera/
+        # thread nativa na saida do reinicio (segfault
+        # na troca de processo virava loop de queda).
+        # Servicos morrem com o processo; gravacao e
+        # video ja pararam com prazo no preparo.
+        for nome_timer in ("timer_pilula", "timer_recolher",
+                           "timer_aurora", "_timer_servicos"):
+            try:
+                timer = getattr(self, nome_timer, None)
+                if timer is not None:
+                    timer.stop()
+            except Exception:
+                pass
 
     def _limpar_para_fechar(self):
         # Para o que segura camera/rede/thread antes de sair.
@@ -13255,7 +13374,9 @@ class EntalhoAssistente(QWidget):
                 if foto:
                     self._avisar_telegram_foto(
                         foto, mensagem,
-                        urgente=bool(evento.get("urgente")))
+                        urgente=bool(evento.get("urgente")),
+                        episodio_id=evento.get(
+                            "episodio_id"))
                 else:
                     self._avisar_telegram(
                         mensagem,
@@ -13270,8 +13391,11 @@ class EntalhoAssistente(QWidget):
                 # Comentario curto na pilula por 2 minutos.
                 import time as _t
                 curto = mensagem.split(".")[0]
-                if len(curto) > 34:
-                    curto = curto[:33] + "…"
+                # v7.22.2: pilula curta de verdade
+                # (notebook: texto longo esticava a
+                # pilula e cortava no meio).
+                if len(curto) > 26:
+                    curto = curto[:25] + "…"
                 self._pilula_vivo_texto = "● " + curto
                 self._pilula_vivo_ate = _t.time() + 120
                 self._atualizar_pilula()
@@ -13328,10 +13452,35 @@ class EntalhoAssistente(QWidget):
                 pass
         threading.Thread(target=_rodar, daemon=True).start()
 
+    def _avisar_guia_key_proativo(self, servico,
+                                  motivo="invalida"):
+        """Chave recusada/faltando: manda SOZINHO o
+        link oficial + passo a passo pro Telegram do
+        Senhor, 1x por dia por provedor (18/12 08:41:
+        "ele estava de preguiça e nem mandou o
+        link"). Sem spam, sem segredo no texto."""
+        try:
+            import chave_telegram as _ct_guia
+            if not _ct_guia.deve_avisar_guia_key(
+                    servico):
+                return False
+            guia = _ct_guia.guia_proativo_key(
+                servico, motivo)
+            if not guia:
+                return False
+            self._avisar_telegram(guia)
+            _ct_guia.marcar_guia_key_avisado(servico)
+            return True
+        except Exception:
+            return False
+
     def _avisar_telegram_foto(self, caminho_foto, legenda,
-                              urgente=False):
+                              urgente=False,
+                              episodio_id=None):
         """Foto de aviso (desconhecido) so pro Telegram
-        pareado, em thread."""
+        pareado, em thread. Com episodio de confirmacao,
+        amarra o message_id enviado a pendencia: reply
+        do dono ('Mãe', 'sou eu') fecha a foto certa."""
         servico = getattr(self, "servico_telegram", None)
         if servico is None or not caminho_foto:
             if legenda:
@@ -13340,8 +13489,21 @@ class EntalhoAssistente(QWidget):
             return
         def _rodar_foto():
             try:
-                servico.enviar_foto_aviso(
-                    caminho_foto, legenda, urgente=urgente)
+                if episodio_id and hasattr(
+                        servico, "enviar_foto_aviso_id"):
+                    _estado, mensagem_id = servico.\
+                        enviar_foto_aviso_id(
+                            caminho_foto, legenda,
+                            urgente=urgente)
+                    if isinstance(mensagem_id, int):
+                        import presenca_casa as _pc_vinc
+                        _pc_vinc.\
+                            vincular_mensagem_confirmacao(
+                                episodio_id, mensagem_id)
+                else:
+                    servico.enviar_foto_aviso(
+                        caminho_foto, legenda,
+                        urgente=urgente)
             except Exception:
                 pass
         threading.Thread(target=_rodar_foto,
@@ -14870,10 +15032,26 @@ class EntalhoAssistente(QWidget):
         except Exception:
             return False
         eh_erros = _diag.reconhecer_erros_hoje(texto)
-        eh_diag = (not eh_erros
+        # v7.20.8: "corrige os tokens" conserta de
+        # verdade (limpa chave, troca modelo pela
+        # lista real, testa) — nao so diagnostica.
+        try:
+            import conserto_tokens as _ctok
+            eh_conserto = _ctok.reconhecer(texto)
+        except Exception:
+            eh_conserto = False
+        try:
+            import provedor_openai as _po_grok
+            eh_grok = _po_grok.reconhecer_grok_gratis(
+                texto)
+        except Exception:
+            eh_grok = None
+        eh_diag = (not eh_erros and not eh_conserto
+                   and not eh_grok
                    and _diag.reconhecer_diagnostico(
                        texto))
-        if not (eh_erros or eh_diag):
+        if not (eh_erros or eh_diag or eh_conserto
+                or eh_grok):
             return False
         ctx = contexto if isinstance(contexto, dict) \
             else {}
@@ -14914,6 +15092,21 @@ class EntalhoAssistente(QWidget):
             pass
         destino = (ctx.get("chat_id")
                    if origem == "telegram" else None)
+        if eh_grok:
+            try:
+                import provedor_openai as _po_grok2
+                frase = _po_grok2.texto_grok_gratis(
+                    eh_grok)
+            except Exception:
+                frase = ("Tropecei na trava do Grok, "
+                         "Senhor — continua travado, "
+                         "sem gasto.")
+            self.enviar_resposta_sistema(
+                frase, falar=False)
+            if destino is not None:
+                self._enviar_telegram_chave(
+                    destino, frase)
+            return True
         if eh_erros:
             try:
                 import modo_vivo as _mv
@@ -14947,12 +15140,20 @@ class EntalhoAssistente(QWidget):
         self._destino_diag_telegram = destino
         self._destino_diag_muse = _muse
         self.enviar_resposta_sistema(
-            "Diagnosticando os cérebros aqui, "
-            "Senhor — um instante.", falar=False)
+            ("Corrigindo os tokens e modelos aqui, "
+             "Senhor — testo um por um e confesso "
+             "o que só o Senhor gera."
+             if eh_conserto else
+             "Diagnosticando os cérebros aqui, "
+             "Senhor — um instante."), falar=False)
 
         def _rodar():
             try:
-                frase = self._montar_diagnostico_cerebros()
+                if eh_conserto:
+                    import conserto_tokens as _ctok2
+                    frase = _ctok2.consertar()
+                else:
+                    frase = self._montar_diagnostico_cerebros()
             except Exception:
                 frase = ("Tropecei no diagnóstico, "
                          "Senhor — nada confirmado.")
@@ -15003,7 +15204,7 @@ class EntalhoAssistente(QWidget):
             tamanho_gb=tamanho))
         testes_rede = 0
         for provedor in ("groq", "gemini", "nvidia",
-                         "openrouter"):
+                         "openrouter", "grok"):
             item = diag.get(provedor) or {}
             if not item:
                 continue
@@ -15012,12 +15213,18 @@ class EntalhoAssistente(QWidget):
             motivo = item.get("motivo") or ""
             if provedor == "groq" and motivo == \
                     "chave_invalida":
-                linhas.append(
-                    "  Diz 'procura uma key nova do "
-                    "groq' que eu abro a página "
-                    "oficial; quem gera é o senhor, "
-                    "na sua conta, e cola no "
-                    "Telegram privado ou aqui.")
+                # Link pronto, sem preguica (08:41):
+                # guia completo ja no diagnostico e
+                # pro Telegram pelo resultado.
+                try:
+                    import chave_telegram as _ct_d
+                    _guia = _ct_d.guia_proativo_key(
+                        "groq", "invalida")
+                except Exception:
+                    _guia = ""
+                if _guia:
+                    linhas.append("  " + _guia.replace(
+                        "\n", "\n  "))
             if motivo in ("dns", "sem_rota",
                           "recusado", "ssl",
                           "sem_internet", "lento",
@@ -15036,6 +15243,12 @@ class EntalhoAssistente(QWidget):
             for linha in _fo.linhas_limites():
                 if "descansando" in linha:
                     linhas.append("- " + linha)
+        except Exception:
+            pass
+        try:
+            import cerebros_eficientes as _ef
+            linhas.append(_ef.texto_saude(
+                diag, stats=_ef.stats_da_tarefa()))
         except Exception:
             pass
         try:
@@ -15066,6 +15279,25 @@ class EntalhoAssistente(QWidget):
             if destino is not None:
                 self._enviar_telegram_chave(
                     destino, frase)
+            # Conserto/diagnostico achou chave morta:
+            # link + guia pro Telegram sozinho (1x/dia),
+            # mesmo se o pedido veio da Conversa/relay.
+            try:
+                import chave_telegram as _ct_diag
+                for _prov, (_rot, _url) in \
+                        _ct_diag.PAGINAS_OFICIAIS.items():
+                    if _url in frase:
+                        if destino is not None:
+                            _ct_diag.\
+                                marcar_guia_key_avisado(
+                                    _prov)
+                        else:
+                            self.\
+                                _avisar_guia_key_proativo(
+                                    _prov, "invalida")
+                        break
+            except Exception:
+                pass
         try:
             import modo_vivo as _mv
             _mv.obter_modo_vivo(janela=self).motor.\
@@ -16728,6 +16960,13 @@ class EntalhoAssistente(QWidget):
             except Exception:
                 _copiado_vence = False
             if _copiado_vence:
+                if _pendente_suave.get(
+                        "tipo") == "primeiro_uso":
+                    try:
+                        import primeiro_uso as _pu_exp
+                        _pu_exp.expirar()
+                    except Exception:
+                        pass
                 self.acao_pendente = None
         _pend_exp = getattr(
             self, "acao_pendente", None)
@@ -16785,6 +17024,56 @@ class EntalhoAssistente(QWidget):
                 return
             # cancelado: limpa e a mensagem segue
             self.acao_pendente = None
+        if not getattr(self, "acao_pendente", None) \
+                and getattr(self, "_completo_armado",
+                            False) \
+                and not getattr(
+                    self, "_completo_rodando", False):
+            # v7.22.3 rede de seguranca: botao do
+            # completo armado (plano ja mostrado) e
+            # pendencia perdida por outro caminho —
+            # o "sim"/"nao" dele vale pro plano, nao
+            # cai no "Sim pra quê?".
+            try:
+                import instalador as _inst_arm
+                _conf_arm = _inst_arm.eh_confirmacao(
+                    texto)
+                _rec_arm = _inst_arm.eh_recusa(texto)
+            except Exception:
+                _conf_arm = texto.strip().lower() in (
+                    "sim", "s", "pode", "confirma",
+                    "confirmo")
+                _rec_arm = texto.strip().lower() in (
+                    "nao", "não", "n")
+            if _conf_arm or _rec_arm:
+                self.acao_pendente = {
+                    "tipo": "instalar_completo",
+                    "precisa_confirmar": True,
+                    "suave": True}
+        if not getattr(self, "acao_pendente", None):
+            # v7.22.5 rede de seguranca do essencial
+            # (notebook 18/12 09:45: oferta "configuro
+            # o essencial com um sim?" mostrada, ele
+            # disse "sim" e ouviu "Sim pra quê?" — a
+            # pendencia em memoria se perdeu): oferta
+            # recente ainda aguardando no estado em
+            # disco recupera a pendencia pro sim/nao.
+            # Oferta ignorada (outra mensagem) expira
+            # marcada e nunca ressuscita; oferta velha
+            # (>30 min) tambem nao.
+            try:
+                import primeiro_uso as _pu_rede
+                import instalador as _inst_rede
+                if (_inst_rede.eh_confirmacao(texto)
+                        or _inst_rede.eh_recusa(texto)) \
+                        and _pu_rede.\
+                        aguardando_resposta():
+                    self.acao_pendente = {
+                        "tipo": "primeiro_uso",
+                        "precisa_confirmar": True,
+                        "suave": True}
+            except Exception:
+                pass
         if getattr(self, "acao_pendente", None):
             acao = self.acao_pendente
             try:
@@ -16981,6 +17270,22 @@ class EntalhoAssistente(QWidget):
                 return
             # Proposta suave + outra mensagem: a proposta
             # expira em silencio e a mensagem segue normal.
+            # v7.22.3: se era o completo, o botao desarma
+            # junto — armado sem pendencia fazia o "sim"
+            # seguinte cair no "Sim pra quê?".
+            if acao.get("tipo") == "instalar_completo":
+                self._completo_armado = False
+                self._sincronizar_instalar_completo()
+            elif acao.get("tipo") == "primeiro_uso":
+                # v7.22.5: ignorou a oferta do essencial
+                # falando outra coisa — expira marcada,
+                # pra rede de seguranca nao transformar
+                # um "sim" solto depois em configuracao.
+                try:
+                    import primeiro_uso as _pu_ign
+                    _pu_ign.expirar()
+                except Exception:
+                    pass
             self.acao_pendente = None
 
         # Multi-pedido: dois comandos conhecidos separados por " e ".
@@ -17732,15 +18037,23 @@ class EntalhoAssistente(QWidget):
         if botao is None:
             return
         if getattr(self, "_completo_rodando", False):
-            pct = int(getattr(
-                self, "_completo_pct", 0) or 0)
-            botao.setText(
-                "Instalando completo… %d%%" % pct)
+            pct = max(0, min(100, int(getattr(
+                self, "_completo_pct", 0) or 0)))
+            # v7.22.4 (print 09:43): texto longo
+            # estourava o botao e atropelava o rotulo
+            # do lado ("0%Instalando Câmera...").
+            # Botao curto com a %; etapa no rotulo.
+            botao.setText("Instalando… %d%%" % pct)
             botao.setEnabled(False)
+            etapa = str(getattr(
+                self, "_completo_rotulo", "")
+                or "instalando…")
+            botao.setToolTip(
+                "Instalando o completo: %d%% — %s"
+                % (pct, etapa))
             if rotulo is not None:
-                rotulo.setText(str(getattr(
-                    self, "_completo_rotulo", "")
-                    or "instalando…"))
+                rotulo.setText(etapa)
+                rotulo.setToolTip(etapa)
             return
         estado = self._estado_completo()
         if estado.get("completo"):
@@ -17786,6 +18099,16 @@ class EntalhoAssistente(QWidget):
         if not getattr(self, "_completo_armado",
                        False):
             self._completo_armado = True
+            # v7.22.3 (notebook 18/12: clicou em
+            # Instalar completo, leu o plano, disse
+            # "sim" e ele respondeu "Sim pra quê?"):
+            # o plano pede um sim, entao o clique
+            # registra a MESMA pendencia do comando
+            # local. Sem isso o sim caia no vazio.
+            self.acao_pendente = {
+                "tipo": "instalar_completo",
+                "precisa_confirmar": True,
+                "suave": True}
             self._sincronizar_instalar_completo()
             try:
                 import instalacao_completa as _ic
@@ -17811,6 +18134,14 @@ class EntalhoAssistente(QWidget):
                 "Já tô instalando o completo, Senhor "
                 "— o progresso tá no botão da Início.")
             return False
+        # v7.22.3: comecou (sim ou 2o clique), a
+        # pendencia e o armado morrem aqui — um
+        # "sim" depois nao reinstala nem confunde.
+        _pend = getattr(self, "acao_pendente", None)
+        if _pend and _pend.get(
+                "tipo") == "instalar_completo":
+            self.acao_pendente = None
+        self._completo_armado = False
         self._completo_rodando = True
         self._completo_pct = 0
         self._completo_rotulo = "começando…"
@@ -17868,8 +18199,12 @@ class EntalhoAssistente(QWidget):
     def _ao_evento_instalacao_completa(self, evento):
         evento = evento or {}
         if evento.get("tipo") == "progresso":
-            self._completo_pct = int(
-                evento.get("pct") or 0)
+            # % nunca anda pra tras na tela.
+            self._completo_pct = max(
+                int(getattr(self, "_completo_pct", 0)
+                    or 0),
+                max(0, min(100, int(
+                    evento.get("pct") or 0))))
             self._completo_rotulo = str(
                 evento.get("rotulo") or "")
             self._sincronizar_instalar_completo()
@@ -21620,6 +21955,180 @@ class EntalhoAssistente(QWidget):
             threading.Thread(
                 target=_rodar_defesa_roteador,
                 daemon=True).start()
+        elif tipo == "surpresa_agora":
+            # Iniciativa surpresa (v7.20.0): catalogo
+            # fechado, Diario registrado, aprende do gosto.
+            self._fila_autoconserto_turnos.append(
+                getattr(self, "_turno_atual", None))
+            def _rodar_surpresa():
+                try:
+                    import modo_vivo as _mv_sur
+                    texto = _mv_sur.obter_modo_vivo(
+                        janela=self).surpreender_agora(
+                        origem="manual").get("texto", "")
+                except Exception:
+                    texto = ("Tropecei na surpresa, Senhor "
+                             "— registrei e não forcei "
+                             "nada.")
+                try:
+                    self.worker.autoconserto_pronto.emit(
+                        texto)
+                except Exception:
+                    pass
+            threading.Thread(target=_rodar_surpresa,
+                             daemon=True).start()
+        elif tipo == "teste_extremo":
+            # Teste extremo (v7.21.5): bateria fechada
+            # em thread, placar na Conversa no fim.
+            self._fila_autoconserto_turnos.append(
+                getattr(self, "_turno_atual", None))
+            def _rodar_teste_extremo():
+                try:
+                    import teste_extremo as _te
+                    texto = _te.executar()["texto"]
+                except Exception:
+                    texto = ("Tropecei no teste "
+                             "extremo, Senhor — erro "
+                             "na fila da Muse, ela "
+                             "me ajuda a corrigir.")
+                try:
+                    self.worker.autoconserto_pronto.emit(
+                        texto)
+                except Exception:
+                    pass
+            threading.Thread(
+                target=_rodar_teste_extremo,
+                daemon=True).start()
+        elif tipo in ("deepseek_instalar",
+                      "deepseek_abrir",
+                      "deepseek_remover",
+                      "deepseek_ajuda"):
+            # DeepSeek Harness (v7.22.7): thread,
+            # resultado honesto na Conversa.
+            self._fila_autoconserto_turnos.append(
+                getattr(self, "_turno_atual", None))
+            def _rodar_dsh(tipo=tipo, acao=acao):
+                try:
+                    import deepseek_harness as _dsh
+                    texto = _dsh.executar(
+                        tipo,
+                        tarefa=(acao or {}).get(
+                            "tarefa", ""))["texto"]
+                except Exception:
+                    texto = ("Tropecei no DeepSeek "
+                             "Harness, Senhor — erro "
+                             "na fila da Muse, ela "
+                             "me ajuda a corrigir.")
+                try:
+                    self.worker.autoconserto_pronto.emit(
+                        texto)
+                except Exception:
+                    pass
+            threading.Thread(target=_rodar_dsh,
+                             daemon=True).start()
+        elif tipo == "autorreflexao":
+            # Autorreflexao (v7.21.7): conclusao na
+            # Conversa, resumo so-contagens na fila
+            # da Muse pra aprenderem juntos.
+            self._fila_autoconserto_turnos.append(
+                getattr(self, "_turno_atual", None))
+            def _rodar_autorreflexao():
+                try:
+                    import autorreflexao as _ar
+                    texto = _ar.refletir_tudo()["texto"]
+                except Exception:
+                    texto = ("Tropecei na "
+                             "autorreflexão, Senhor "
+                             "— erro na fila da "
+                             "Muse, ela me ajuda.")
+                try:
+                    self.worker.autoconserto_pronto.emit(
+                        texto)
+                except Exception:
+                    pass
+            threading.Thread(
+                target=_rodar_autorreflexao,
+                daemon=True).start()
+        elif tipo == "mapa_pc":
+            # Mapa ja respondido sincrono nos comandos.
+            pass
+        elif tipo in ("ferramentas_instalar",
+                      "ferramentas_limpeza"):
+            # Ferramentas leves (v7.20.3): instala o que
+            # falta do catalogo / limpeza segura, em
+            # thread, resultado na Conversa.
+            self._fila_autoconserto_turnos.append(
+                getattr(self, "_turno_atual", None))
+            def _rodar_ferramentas(acao=acao, tipo=tipo):
+                try:
+                    import ferramentas_leves as _fl
+                    if tipo == "ferramentas_limpeza":
+                        texto = _fl.limpeza()["texto"]
+                    else:
+                        texto = _fl.instalar_faltantes(
+                            categoria=(acao or {}).get(
+                                "categoria", ""))["texto"]
+                except Exception:
+                    texto = ("Tropecei nas ferramentas, "
+                             "Senhor — não forcei nada e "
+                             "registrei.")
+                try:
+                    self.worker.autoconserto_pronto.emit(texto)
+                except Exception:
+                    pass
+            threading.Thread(target=_rodar_ferramentas,
+                             daemon=True).start()
+        elif tipo == "ia_basica_resolver":
+            # IA basica (v7.19.8): mesmo executor real da
+            # autonomia, com rota/aprendizado/verificacao.
+            self._fila_autoconserto_turnos.append(
+                getattr(self, "_turno_atual", None))
+            def _rodar_ia_basica(acao=acao):
+                try:
+                    import ia_basica as _ia
+                    import comandos as _cmd_ia
+                    objetivo = (acao or {}).get(
+                        "objetivo", "")
+                    def _executar_ia(caminho, texto):
+                        tratado, resposta, sub = \
+                            _cmd_ia.processar_comando(texto)
+                        if not tratado:
+                            return {"ok": False,
+                                    "texto": resposta or ""}
+                        if sub and sub.get("tipo") in (
+                                "autocuidado",
+                                "se_consertar"):
+                            import autocuidado as _ac_ia
+                            if sub["tipo"] == \
+                                    "se_consertar":
+                                return _ac_ia.se_consertar()
+                            return {"ok": True, "texto":
+                                    _ac_ia.executar_ciclo(
+                                        forcar=True)["texto"]}
+                        if sub and sub.get("tipo") == \
+                                "ia_basica_resolver":
+                            return {"ok": False, "texto":
+                                    "não entro em loop"}
+                        return {"ok": True,
+                                "texto": resposta or ""}
+                    alternativas = []
+                    if "consert" in objetivo or \
+                            "arruma" in objetivo:
+                        alternativas.append("se conserta")
+                    resultado = _ia.pensar_agir_verificar(
+                        objetivo, _executar_ia,
+                        alternativas=alternativas)
+                    texto = resultado["texto"]
+                except Exception:
+                    texto = ("Caí tentando, Senhor — "
+                             "guardei a lição e não "
+                             "forcei nada perigoso.")
+                try:
+                    self.worker.autoconserto_pronto.emit(texto)
+                except Exception:
+                    pass
+            threading.Thread(target=_rodar_ia_basica,
+                             daemon=True).start()
         elif tipo == "autonomia_resolver":
             # Sem rodinha (v7.18.7): planeja, executa pelo
             # roteador real, verifica e corrige sozinho.
@@ -22617,10 +23126,31 @@ class EntalhoAssistente(QWidget):
         # o JSON inteiro da memoria) pra responder em tempo
         # util no AMD A10 com modelo leve.
         self.dados_memoria = carregar_memoria()
+        # v7.19.7: memoria com orcamento por tarefa
+        # + ferramentas reais so do assunto.
+        contexto_ferramentas = ""
+        _orcamento = 1100
+        try:
+            import cerebros_eficientes as _ef
+            from cerebro import classificar_tarefa
+            _tarefa = classificar_tarefa(prompt)
+            _orcamento = _ef.orcamento_memoria(_tarefa)
+            contexto_ferramentas = \
+                _ef.contexto_ferramentas(prompt)
+        except Exception:
+            pass
         contexto_grafo = ""
         try:
             if contexto_grafo_para_pergunta is not None:
-                contexto_grafo = contexto_grafo_para_pergunta(prompt) or ""
+                try:
+                    contexto_grafo = \
+                        contexto_grafo_para_pergunta(
+                            prompt,
+                            orcamento=_orcamento) or ""
+                except TypeError:
+                    contexto_grafo = \
+                        contexto_grafo_para_pergunta(
+                            prompt) or ""
         except Exception:
             contexto_grafo = ""
         # v6.7.6: a nuvem nao recebe mais o JSON inteiro da
@@ -22644,7 +23174,9 @@ class EntalhoAssistente(QWidget):
                 prompt_nuvem = montar_prompt_chat(
                     prompt, memoria_texto=memoria_texto,
                     contexto_grafo=contexto_grafo,
-                    contexto_skills=contexto_skills)
+                    contexto_skills=contexto_skills,
+                    contexto_ferramentas=
+                    contexto_ferramentas)
             except TypeError:
                 try:
                     prompt_nuvem = montar_prompt_chat(
@@ -22665,7 +23197,9 @@ class EntalhoAssistente(QWidget):
             try:
                 prompt_local = montar_prompt_chat_curto(
                     prompt, contexto_grafo=contexto_grafo,
-                    contexto_skills=contexto_skills)
+                    contexto_skills=contexto_skills,
+                    contexto_ferramentas=
+                    contexto_ferramentas)
             except TypeError:
                 try:
                     prompt_local = montar_prompt_chat_curto(
@@ -22954,6 +23488,11 @@ class EntalhoAssistente(QWidget):
                         usado=usado))
             except Exception:
                 confissao = ""
+            # v7.19.3 (print 06:28): fixado morto ja
+            # nomeia a troca numa linha; nao empilha o
+            # aviso de troca contando tudo de novo.
+            if "fixado não respondeu" in confissao:
+                aviso = ""
             # v7.9.2: chave recusada marca o provedor
             # (cooldown) e pede nova UMA por vez pelo
             # fluxo existente, mesmo se outro assumiu.
@@ -22964,7 +23503,7 @@ class EntalhoAssistente(QWidget):
                 and f.get("provedor")
                 and not f.get("descansando")]
             pedido_chave = ""
-            if invalidas_ok and aviso:
+            if invalidas_ok and (aviso or confissao):
                 self._pedidos_chave_detectados = [
                     (prov, "invalida")
                     for prov in invalidas_ok]
@@ -22974,6 +23513,10 @@ class EntalhoAssistente(QWidget):
                         invalidas_ok[0], "invalida")
                 except Exception:
                     pedido_chave = ""
+                # Link + guia pro Telegram sozinho,
+                # sem o Senhor pedir (08:41).
+                self._avisar_guia_key_proativo(
+                    invalidas_ok[0], "invalida")
             partes = [p for p in (confissao, aviso,
                                   pedido_chave)
                       if p]

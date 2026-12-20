@@ -73,6 +73,11 @@ def planejar(pergunta, decisao, provedores):
     ja sem morto/descansando/sensivel barrado."""
     decisao = decisao or {}
     provedores = list(dict.fromkeys(provedores or []))
+    # Grok so-gratis nao queima credito em paralelo;
+    # so entra se o Senhor citar o Grok na pergunta.
+    if "grok" not in _sem_acento(pergunta):
+        provedores = [p for p in provedores
+                      if p != "grok"]
     if decisao.get("destino") == "nenhum" or \
             decisao.get("sensivel") or \
             decisao.get("privado"):

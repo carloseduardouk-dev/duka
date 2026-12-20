@@ -7,13 +7,14 @@ import re
 import unicodedata
 
 ESCADA = ("ollama", "groq", "gemini", "nvidia",
-          "openrouter")
+          "openrouter", "grok")
 PAPEIS = {
     "ollama": "local primeiro: simples, privado e sensível",
     "groq": "nuvem rápida pro difícil",
     "gemini": "nuvem pro difícil e revisão",
     "nvidia": "Nemotron: reserva e código",
     "openrouter": "reserva da nuvem",
+    "grok": "última reserva, só crédito grátis confirmado",
 }
 NOMES = {
     "ollama": "Llama/Ollama (local)",
@@ -21,6 +22,7 @@ NOMES = {
     "gemini": "Gemini",
     "nvidia": "Nemotron/NVIDIA",
     "openrouter": "OpenRouter",
+    "grok": "Grok (xAI, só grátis)",
 }
 
 
@@ -61,6 +63,8 @@ def _estado(item):
         return "descansando", False
     if saude == "vivo" or estado == "ok":
         return "vivo", True
+    if estado == "trava_gratis" or saude == "trava_gratis":
+        return "trava só-grátis", False
     if estado == "sem_chave" or saude == "sem_chave":
         return "sem chave", False
     if saude == "morto" or estado in (

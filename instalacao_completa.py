@@ -1,4 +1,12 @@
-# instalacao_completa.py — Ultron v7.10.5 (base v7.10.4)
+# instalacao_completa.py — Ultron v7.22.4
+# v7.22.4 (notebook 18/12 09:43, "seria bom ele
+# mostrar a porcentagem da instalação"): a % existia
+# mas ficava em 0 durante a etapa grande (apt rodava
+# capturado, sem emitir nada, e a % era por etapa).
+# Agora a saída do apt/pip é lida em fluxo, a % de
+# dentro da etapa é aproveitada e o total é pesado
+# pelo tamanho estimado de cada etapa — a % anda
+# durante a câmera (120 MB), não só quando ela acaba.
 # v7.10.4 (bug real): 'lista completa de tudo que
 # ta instalado na tv' virava instalar-completo do
 # PC (completa+tudo casavam). Frase com tv/apps/
@@ -21,20 +29,25 @@
 #   avisando antes), pip no venv do Ultron, Piper/voz
 #   pelo caminho oficial que ja existia (voz_piper).
 # - Sem Qt aqui: roda em thread no entalho, tela e
-#   olhos nao travam. Progresso por etapa (porcentagem
-#   das etapas que faltam, rotulada como etapa — nao
-#   finjo byte a byte do apt/pip).
+#   olhos nao travam. Progresso pesado pelo tamanho
+#   estimado das etapas + % real que apt/pip emitem
+#   em fluxo (sem inventar byte a byte: etapa sem %
+#   propria anda so no fim dela).
 # - Falha numa etapa nao esconde as outras: no fim diz
 #   o que entrou, o que faltou e que da pra tentar de
 #   novo (o que ja entrou nao baixa de novo).
 # - Diario so metadado (quem chama registra).
+import codecs
 import importlib.util
 import os
 import re
+import selectors
 import shutil
 import subprocess
 import sys
+import time
 import unicodedata
+from collections import deque
 
 PASTA = os.path.dirname(os.path.abspath(__file__))
 
@@ -212,30 +225,170 @@ def python_do_venv(pasta=None, sistema=None):
     return sys.executable or "python3"
 
 
-def _rodar(comando, executor=None):
+def _pct_da_linha(linha):
+    """% emitida pelo apt/pip numa linha, ou None.
+
+    Cobre APT::Status-Fd (pmstatus/dlstatus), a barra
+    "Progress: [ 42%]" do apt e a barra do pip
+    ("... | 42%"). Sem % na linha, None — nao invento.
+    """
+    texto = str(linha or "")
+    m = re.search(
+        r"\b(?:pmstatus|dlstatus):.*?:"
+        r"(\d{1,3}(?:[.,]\d+)?):", texto)
+    if not m:
+        m = re.search(
+            r"(\d{1,3}(?:[.,]\d+)?)\s*%", texto)
+    if not m:
+        return None
+    try:
+        pct = float(m.group(1).replace(",", "."))
+    except ValueError:
+        return None
+    return max(0.0, min(100.0, pct))
+
+
+def _progresso_duas_fases(progresso_etapa):
+    """Tradutor de % pra apt update+install num comando
+    so: a primeira subida (update/baixar listas) vale
+    0–20% da etapa; quando a % despenca (comecou a
+    fase de instalar) ou o dpkg aparece, a segunda
+    subida vale 20–100%. Nunca anda pra tras."""
+    estado = {"fase2": False, "ultimo": 0.0,
+              "pico": 0.0}
+
+    def _linha(linha):
+        if not progresso_etapa:
+            return
+        texto = str(linha or "").lower()
+        if any(marca in texto for marca in (
+                "unpacking", "desempacotando",
+                "setting up", "configurando",
+                "processing triggers",
+                "processando gatilhos")):
+            estado["fase2"] = True
+        pct = _pct_da_linha(linha)
+        if pct is None:
+            return
+        if not estado["fase2"] and \
+                estado["pico"] >= 50 and \
+                pct < estado["pico"] - 20:
+            estado["fase2"] = True
+        estado["pico"] = max(estado["pico"], pct)
+        if estado["fase2"]:
+            valor = 20.0 + 0.8 * pct
+        else:
+            valor = 0.2 * pct
+        if valor > estado["ultimo"]:
+            estado["ultimo"] = valor
+            progresso_etapa(valor)
+
+    return _linha
+
+
+def _rodar(comando, executor=None,
+           progresso_linha=None):
     """(ok, detalhe curto). Executor injetavel pros
-    testes (fake); o de verdade e subprocess."""
+    testes (fake); o de verdade e subprocess lido em
+    fluxo (v7.22.4): cada pedaco de saida (linha ou
+    barra com \\r) vai pro progresso_linha na hora,
+    pra % andar durante a etapa, nao so no fim."""
     if executor is not None:
         return executor(list(comando))
+    if os.name == "nt":
+        # selectors nao le cano no Windows: caminho
+        # antigo, % so por etapa (pip la e rapido).
+        try:
+            proc = subprocess.run(
+                list(comando), stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True,
+                errors="replace", timeout=1800)
+        except Exception as exc:
+            return False, type(exc).__name__
+        if proc.returncode == 0:
+            return True, ""
+        linhas = [l.strip() for l in
+                  (proc.stdout or "").splitlines()
+                  if l.strip()]
+        return False, (linhas[-1][:160] if linhas
+                       else "código %s"
+                       % proc.returncode)
     try:
-        proc = subprocess.run(
+        proc = subprocess.Popen(
             list(comando), stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, text=True,
-            errors="replace", timeout=1800)
+            stderr=subprocess.STDOUT)
     except Exception as exc:
         return False, type(exc).__name__
+    ultimas = deque(maxlen=20)
+    resto = ""
+    decodificador = codecs.getincrementaldecoder(
+        "utf-8")("replace")
+    prazo = time.time() + 1800
+    seletor = selectors.DefaultSelector()
+    try:
+        seletor.register(proc.stdout,
+                         selectors.EVENT_READ)
+        while True:
+            if proc.poll() is not None:
+                # Drena o que sobrou no cano.
+                try:
+                    sobra = proc.stdout.read()
+                except Exception:
+                    sobra = b""
+                if sobra:
+                    resto += decodificador.decode(sobra)
+                break
+            if time.time() > prazo:
+                proc.kill()
+                return False, "demorou demais (30 min)"
+            eventos = seletor.select(timeout=1.0)
+            if not eventos:
+                continue
+            pedaco = os.read(proc.stdout.fileno(),
+                             65536)
+            if not pedaco:
+                break
+            resto += decodificador.decode(pedaco)
+            partes = re.split(r"[\r\n]+", resto)
+            resto = partes.pop()
+            for linha in partes:
+                if linha.strip():
+                    ultimas.append(linha.strip())
+                if progresso_linha:
+                    try:
+                        progresso_linha(linha)
+                    except Exception:
+                        pass
+    except Exception as exc:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        return False, type(exc).__name__
+    finally:
+        seletor.close()
+    resto += decodificador.decode(b"", final=True)
+    for linha in re.split(r"[\r\n]+", resto):
+        if linha.strip():
+            ultimas.append(linha.strip())
+        if progresso_linha and linha:
+            try:
+                progresso_linha(linha)
+            except Exception:
+                pass
+    proc.wait()
     if proc.returncode == 0:
         return True, ""
-    linhas = [l.strip() for l in
-              (proc.stdout or "").splitlines()
-              if l.strip()]
-    return False, (linhas[-1][:160] if linhas
+    return False, (ultimas[-1][:160] if ultimas
                    else "código %s" % proc.returncode)
 
 
 def _instalar_item(item, pasta, sistema, executor,
-                   progresso_piper=None):
-    """Uma etapa. (ok, detalhe)."""
+                   progresso_piper=None,
+                   progresso_etapa=None):
+    """Uma etapa. (ok, detalhe). progresso_etapa(pct)
+    recebe a % de dentro da etapa (0–100) quando o
+    apt/pip emite a dele em fluxo."""
     if item["tipo"] == "apt":
         apt = shutil.which("apt-get") or "apt-get"
         pacotes = [p for p in item["pacotes"]
@@ -243,11 +396,17 @@ def _instalar_item(item, pasta, sistema, executor,
                                    p)]
         if len(pacotes) != len(item["pacotes"]):
             return False, "pacote fora do catalogo"
+        # v7.22.4: Status-Fd=1 faz o apt emitir a %
+        # dele (pmstatus/dlstatus) na saida que ja
+        # lemos em fluxo — e o que faz a % andar.
+        opcoes = ["-o", "APT::Status-Fd=1",
+                  "-o", "Dpkg::Progress-Fancy=1"]
+        linha = _progresso_duas_fases(progresso_etapa)
         if hasattr(os, "geteuid") and os.geteuid() == 0:
-            prefixo = []
             return _rodar(
-                [apt, "install", "-y"] + pacotes,
-                executor)
+                [apt] + opcoes + ["install", "-y"]
+                + pacotes, executor,
+                progresso_linha=linha)
         pkexec = shutil.which("pkexec")
         if pkexec:
             # Da janela do Ultron nao ha terminal pro
@@ -255,20 +414,31 @@ def _instalar_item(item, pasta, sistema, executor,
             # sistema, UM pedido de senha por etapa
             # (update + install juntos). Pacotes sao
             # so do catalogo fixo, conferidos acima.
+            opcoes_txt = " ".join(opcoes)
             return _rodar(
                 [pkexec, "bash", "-c",
-                 "%s update && %s install -y %s"
-                 % (apt, apt, " ".join(pacotes))],
-                executor)
+                 "%s %s update && %s %s install -y %s"
+                 % (apt, opcoes_txt, apt, opcoes_txt,
+                    " ".join(pacotes))],
+                executor, progresso_linha=linha)
         # Sem pkexec (terminal): sudo normal.
         return _rodar(
-            ["sudo", apt, "install", "-y"] + pacotes,
-            executor)
+            ["sudo", apt] + opcoes
+            + ["install", "-y"] + pacotes,
+            executor, progresso_linha=linha)
     if item["tipo"] == "pip":
         py = python_do_venv(pasta, sistema)
+
+        def _linha_pip(texto):
+            pct = _pct_da_linha(texto)
+            if pct is not None and progresso_etapa:
+                progresso_etapa(pct)
+
         return _rodar(
-            [py, "-m", "pip", "install"]
-            + list(item["pacotes"]), executor)
+            [py, "-m", "pip", "install",
+             "--progress-bar", "on"]
+            + list(item["pacotes"]), executor,
+            progresso_linha=_linha_pip)
     if item["tipo"] == "piper":
         if sistema == "windows":
             # Tar do Piper e so Linux; no Windows o
@@ -316,9 +486,12 @@ def instalar(progresso=None, sistema=None, pasta=None,
              executor=None, detectar_fn=None):
     """Instala so o que falta, etapa por etapa.
 
-    progresso(pct, rotulo) a cada etapa (pct das
-    etapas). Devolve dict honesto: ok (tudo entrou),
-    entraram, faltaram [(rotulo, detalhe)], texto.
+    progresso(pct, rotulo): pct pesado pelo tamanho
+    estimado (MB) de cada etapa e, dentro da etapa,
+    pela % que apt/pip/Piper emitem — anda durante a
+    etapa grande, nunca pra tras, 100 so conferindo.
+    Devolve dict honesto: ok (tudo entrou), entraram,
+    faltaram [(rotulo, detalhe)], texto.
     """
     sistema = sistema or sistema_atual()
     pasta = pasta or PASTA
@@ -331,22 +504,47 @@ def instalar(progresso=None, sistema=None, pasta=None,
                 "texto": texto_estado(estado)}
     entraram, faltaram = [], []
     total = len(faltam)
-    for indice, item in enumerate(faltam):
-        if progresso:
-            progresso(int(indice * 100 / total),
-                      "Instalando %s (%d de %d)…"
-                      % (item["rotulo"], indice + 1,
-                         total))
+    total_mb = sum(max(1, int(i.get("mb") or 1))
+                   for i in faltam)
+    feito_mb = 0
+    ultimo_pct = -1
 
-        def _prog_piper(pct, rotulo="", _i=indice):
-            if progresso:
-                base = _i * 100 / total
-                progresso(int(base + pct / total),
-                          rotulo or item["rotulo"])
+    def _emitir(pct, rotulo):
+        nonlocal ultimo_pct
+        if not progresso:
+            return
+        pct = max(0, min(99, int(pct)))
+        if pct < ultimo_pct:
+            pct = ultimo_pct
+        ultimo_pct = pct
+        progresso(pct, rotulo)
+
+    for indice, item in enumerate(faltam):
+        peso = max(1, int(item.get("mb") or 1))
+        curto = item["rotulo"].split(" (")[0]
+        rotulo = "%s · %d/%d" % (curto, indice + 1,
+                                 total)
+        _emitir(feito_mb * 100 / total_mb, rotulo)
+
+        def _prog_etapa(pct_local, _feito=feito_mb,
+                        _peso=peso, _rotulo=rotulo):
+            # Teto 95% da etapa: os ultimos 5% so
+            # quando a etapa fecha de verdade.
+            local = max(0.0, min(95.0,
+                                 float(pct_local)))
+            _emitir((_feito + _peso * local / 100)
+                    * 100 / total_mb, _rotulo)
+
+        def _prog_piper(pct, rotulo_piper="",
+                        _etapa=_prog_etapa):
+            _etapa(pct)
 
         ok, detalhe = _instalar_item(
             item, pasta, sistema, executor,
-            progresso_piper=_prog_piper)
+            progresso_piper=_prog_piper,
+            progresso_etapa=_prog_etapa)
+        feito_mb += peso
+        _emitir(feito_mb * 100 / total_mb, rotulo)
         if ok:
             entraram.append(item["rotulo"])
         else:

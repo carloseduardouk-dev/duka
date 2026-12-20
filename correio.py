@@ -266,6 +266,7 @@ def baixar_da_caixa(pasta_dados=None, runner=None,
         "--exclude", "print-*.png",
         "--exclude", "foto-quarto-*.jpg",
         "--exclude", "foto-quarto-*.md",
+        "--exclude", "teste-extremo-*",
         "--transfers", "2", "--checkers", "2",
         "--timeout", "30s"])
     if not ok:
@@ -947,7 +948,8 @@ def conferir(agora=None, pasta_dados=None, entradas_diario=None,
         rclone, "copy", destino_remoto, pasta,
         "--exclude", "print-*.png",
         "--exclude", "foto-quarto-*.jpg",
-        "--exclude", "foto-quarto-*.md"] + leve)
+        "--exclude", "foto-quarto-*.md",
+        "--exclude", "teste-extremo-*"] + leve)
     if not ok:
         resultado["erro"] = (
             "não consegui baixar da caixa de correio agora "
@@ -1079,7 +1081,9 @@ _RE_IMAGEM_CORREIO = re.compile(
     r"^(?:print-(?:pc|tv)-\d{8}-\d{6}\.png|"
     r"print-abas-\d{8}-\d{6}-(?:\d{2}-[a-z0-9-]+"
     r"\.png|indice\.md)|"
-    r"foto-quarto-\d{8}-\d{6}\.(?:jpg|md))$")
+    r"foto-quarto-\d{8}-\d{6}\.(?:jpg|md)|"
+    r"teste-extremo-(?:google|planta)-"
+    r"\d{8}-\d{6}\.(?:png|jpg|md))$")
 _RE_PACOTE_ABAS = re.compile(
     r"^(print-abas-\d{8}-\d{6})-")
 
@@ -1365,6 +1369,106 @@ def postar_foto(caminho_local, legenda, agora=None,
             "postei a foto com a legenda, mas %d "
             "imagem(ns) velha(s) nao sairam do "
             "correio" % falhas)
+    return resultado
+
+
+def postar_teste_extremo(caminho_local, tipo, legenda,
+                         agora=None, pasta_dados=None,
+                         runner=None,
+                         caminho_rclone=None):
+    """Sobe imagem do teste extremo (v7.21.5) com
+    legenda: teste-extremo-google/planta-data-hora
+    .(png|jpg) + .md de mesmo nome-base, pra Muse
+    ver. Mesma retencao de 5 imagens; zip/carta/
+    log nunca tocados. Nunca levanta."""
+    import tempfile
+    resultado = {"postado": False, "nome": "",
+                 "nome_legenda": "", "apagados": [],
+                 "limpeza_ok": False, "erro": ""}
+    tipo = "planta" if tipo == "planta" else "google"
+    agora = agora or datetime.now()
+    try:
+        with open(caminho_local, "rb") as _f:
+            cabeca = _f.read(12)
+        tamanho = os.path.getsize(caminho_local)
+    except Exception:
+        cabeca, tamanho = b"", 0
+    if cabeca.startswith(b"\x89PNG\r\n\x1a\n"):
+        ext = "png"
+    elif cabeca.startswith(b"\xff\xd8\xff"):
+        ext = "jpg"
+    else:
+        resultado["erro"] = "imagem invalida, nao postei"
+        return resultado
+    if tamanho <= 0:
+        resultado["erro"] = "imagem vazia, nao postei"
+        return resultado
+    base = "teste-extremo-%s-%s" % (
+        tipo, agora.strftime("%Y%m%d-%H%M%S"))
+    nome = base + "." + ext
+    nome_legenda = base + ".md"
+    resultado["nome"] = nome
+    resultado["nome_legenda"] = nome_legenda
+    legenda_limpa, _removidas = texto_seguro(legenda)
+    if not legenda_limpa:
+        legenda_limpa = "Imagem do teste extremo."
+    texto_legenda = (
+        "# Legenda do teste extremo — %s\n\n%s\n\n"
+        "Imagem: %s (mesmo nome-base, nesta pasta).\n"
+        % (agora.strftime("%d/%m/%Y %H:%M"),
+           legenda_limpa, nome))
+    rodar = runner or _rodar
+    rclone, remoto, erro = detectar_remoto(
+        runner=runner, caminho_rclone=caminho_rclone)
+    if erro:
+        resultado["erro"] = erro
+        return resultado
+    fd, caminho_legenda = tempfile.mkstemp(
+        prefix="ultron-legenda-", suffix=".md")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(texto_legenda)
+        ok, detalhe = _copiar(rodar, [
+            rclone, "copyto", caminho_local,
+            "%s:%s/%s" % (remoto, PASTA_REMOTA, nome),
+            "--timeout", "30s"])
+        if not ok:
+            resultado["erro"] = (
+                "rclone nao subiu a imagem (%s)"
+                % (detalhe or "sem resposta"))
+            return resultado
+        ok, detalhe = _copiar(rodar, [
+            rclone, "copyto", caminho_legenda,
+            "%s:%s/%s" % (remoto, PASTA_REMOTA,
+                          nome_legenda),
+            "--timeout", "30s"])
+        if not ok:
+            resultado["erro"] = (
+                "subi a imagem, mas a legenda nao "
+                "foi (%s)" % (detalhe or "sem resposta"))
+            return resultado
+    finally:
+        try:
+            os.unlink(caminho_legenda)
+        except Exception:
+            pass
+    resultado["postado"] = True
+    apagados, falhas, erro_listar = \
+        _limpar_imagens_correio(
+            rodar, rclone, remoto,
+            {nome, nome_legenda},
+            pasta_dados=pasta_dados)
+    resultado["apagados"] = apagados
+    if erro_listar:
+        resultado["erro"] = (
+            "postei a imagem, mas nao consegui "
+            "listar o correio pra apagar as velhas")
+        return resultado
+    resultado["limpeza_ok"] = falhas == 0
+    if falhas:
+        resultado["erro"] = (
+            "postei a imagem, mas %d imagem(ns) "
+            "velha(s) nao sairam do correio" % falhas)
     return resultado
 
 

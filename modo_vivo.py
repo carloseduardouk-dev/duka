@@ -436,7 +436,11 @@ def _estado_padrao():
             # conserta (seguro, sem sim), se limpa so do
             # catalogo regeneravel, faz backup do proprio
             # codigo e mede a saude. Arquivo do Senhor: nunca.
-            "autocuidado": True}
+            "autocuidado": True,
+            # Iniciativa surpresa (v7.20.0, desafio
+            # 07:38): 1x/dia algo util do catalogo
+            # fechado, sozinho, com Diario/aprendizado.
+            "iniciativa_surpresa": True}
 
 
 def _sanitizar_estado(bruto):
@@ -478,6 +482,8 @@ def _sanitizar_estado(bruto):
         estado.get("sede_sabedoria", True))
     estado["autocuidado"] = bool(
         estado.get("autocuidado", True))
+    estado["iniciativa_surpresa"] = bool(
+        estado.get("iniciativa_surpresa", True))
     estado["atualizacao_pc_automatica"] = bool(
         estado.get("atualizacao_pc_automatica", True))
     for _chave in ("ultima_conferencia_atualizacao_pc",
@@ -1406,6 +1412,23 @@ class MotorModoVivo(object):
                               indent=2)
             except Exception:
                 pass
+        # Oculto so pra Muse (Senhor 18/12): todo
+        # desfecho do Diario vira acerto/erro na
+        # fila dela, sem aparecer na tela.
+        try:
+            import resultados_muse as _rm
+            _txt=(str(acao)+" "+str(titulo)+" "
+                  +str(resultado)).lower()
+            _falha=any(k in _txt for k in (
+                "recusa","falha","falhou","erro",
+                "tropecei","nao consegui","não consegui",
+                "quebrou","caiu sozinho"))
+            _rm.registrar("erro" if _falha else "acerto",
+                          titulo or acao,
+                          resultado or motivo or detalhes,
+                          pasta=self.pasta_dados)
+        except Exception:
+            pass
         if conversa:
             with self._lock:
                 self._fila_conversa.append(
@@ -3754,6 +3777,7 @@ class ServicoModoVivo(object):
         self._ultimo_tick_tela = 0.0
         self._lock_sabedoria = threading.Lock()
         self._lock_autocuidado = threading.Lock()
+        self._lock_surpresa = threading.Lock()
         # Vigia de atualizacao comum (v7.1.9): uma
         # conferencia/instalacao por vez, fora da thread
         # de vida pra download grande nao travar o resto.
@@ -4147,6 +4171,48 @@ class ServicoModoVivo(object):
             return resultado
         finally:
             self._lock_autocuidado.release()
+
+    # ---- iniciativa surpresa (v7.20.0) ----
+    def surpreender_agora(self, origem="sozinho",
+                          agora=None):
+        """Uma iniciativa util do catalogo fechado, sem
+        ninguem pedir. Diario registrado; aprende do
+        gosto/falha no modulo. Manual forca; sozinho
+        respeita 1x/dia + ocioso/fora + silencio."""
+        if not self._lock_surpresa.acquire(blocking=False):
+            return {"ok": False, "rodou": False,
+                    "texto": "Já tô preparando uma "
+                             "surpresa, Senhor."}
+        try:
+            import iniciativa_surpresa as _sur
+            agora = agora or self.motor.agora()
+            if origem != "manual":
+                percepcao = self.ultima_percepcao or {}
+                if not _sur.deve_surpreender(
+                        agora=agora,
+                        ocioso_s=percepcao.get("ocioso_s"),
+                        silencio=self.motor.em_silencio(
+                            agora),
+                        pasta_dados=self.motor.pasta_dados):
+                    return {"ok": False, "rodou": False,
+                            "texto": ""}
+            resultado = _sur.executar(
+                agora=agora,
+                pasta_dados=self.motor.pasta_dados,
+                home=self.motor.home, origem=origem)
+            resultado["rodou"] = True
+            self.motor.registrar(
+                "iniciativa_surpresa",
+                "Iniciativa sozinho: %s"
+                % resultado.get("acao", ""),
+                motivo="desafio do Senhor: fazer algo "
+                       "util sem ninguem pedir (%s)"
+                       % origem,
+                resultado=resultado.get("texto", "")[:300],
+                origem="iniciativa_surpresa")
+            return resultado
+        finally:
+            self._lock_surpresa.release()
 
     # ---- caixa de correio Muse<->Ultron (v6.7.15) ----
     def definir_correio(self, ligada):
@@ -4907,7 +4973,22 @@ class ServicoModoVivo(object):
         ultima = float(self.estado.get(
             "ultima_conferencia_atualizacao_pc") or 0)
         inicio = float(self._iniciado_em or agora_ts)
-        if agora_ts - inicio < 120:
+        # v7.22.2 (notebook 18/12: instalou e a pilula
+        # ja nasceu gritando "33 atualizacoes
+        # pendentes"): primeiro uso ainda nao feito =
+        # carencia de 30 min antes da primeira vigia
+        # automatica. Ele acabou de nascer; primeiro a
+        # Inicio/primeiro uso, atualizacao do sistema
+        # depois. Pedido explicito nao passa por aqui.
+        espera = 120
+        try:
+            import primeiro_uso as _pu_tick
+            if not _pu_tick.carregar_estado(
+                    self.motor.pasta_dados).get("feito"):
+                espera = 1800
+        except Exception:
+            pass
+        if agora_ts - inicio < espera:
             return
         if ultima and agora_ts - ultima < 900:
             return
@@ -5991,6 +6072,24 @@ class ServicoModoVivo(object):
                          daemon=True).start()
 
     def _avisar_camera(self, texto):
+        # v7.19.3: pessoa sem nome em comodo vem como
+        # evento com foto de confirmacao; texto comum
+        # (nome confirmado/camera) segue como antes.
+        if isinstance(texto, dict):
+            mensagem = texto.get("mensagem") or ""
+            self._avisar({"tipo": "conversa",
+                          "mensagem": mensagem,
+                          "importante": True})
+            self._avisar({
+                "tipo": "telegram_aviso",
+                "mensagem": mensagem,
+                "foto": texto.get("foto") or "",
+                "urgente": bool(
+                    texto.get("urgente", True)),
+                "comodo": texto.get("comodo") or "",
+                "quantidade": texto.get(
+                    "quantidade") or 1})
+            return
         self._avisar({"tipo": "conversa",
                       "mensagem": texto,
                       "importante": True})
@@ -6810,6 +6909,11 @@ class ServicoModoVivo(object):
         # abrir (fome, nao spam: 1x por dia), depois 30 min.
         proxima_sabedoria = time.time() + 600
         proximo_autocuidado = time.time() + 900
+        # Surpresa (v7.20.0): confere a cada 1 min pra
+        # comecar na hora combinada (hoje 18/12 as 10h,
+        # quando o Senhor sai); o modulo segura antes
+        # das 10h, 1x/dia, ocioso/fora e silencio.
+        proxima_surpresa = time.time() + 60
         while not self._parar.is_set():
             agora_ts = time.time()
             try:
@@ -7027,6 +7131,38 @@ class ServicoModoVivo(object):
                                 pass
                         threading.Thread(
                             target=_rodar_autocuidado,
+                            daemon=True).start()
+                # Iniciativa surpresa diaria (v7.20.0):
+                # sozinho, catalogo fechado, anuncia na
+                # Conversa e fica no Diario pra ele ver
+                # quando voltar.
+                if agora_ts >= proxima_surpresa:
+                    proxima_surpresa = agora_ts + 60
+                    if self.ativo and self.estado.get(
+                            "iniciativa_surpresa", True) \
+                            and not (self.estado.get(
+                                "autoajustes") or {}).get(
+                                "fundo_pausado"):
+                        def _rodar_surpresa():
+                            try:
+                                resultado = \
+                                    self.surpreender_agora(
+                                        origem="sozinho")
+                                if resultado.get("rodou"):
+                                    self._avisar({
+                                        "tipo": "conversa",
+                                        "mensagem": resultado[
+                                            "texto"],
+                                        "importante": False,
+                                        "expressao": "Feliz",
+                                        "humor": self.estado.get(
+                                            "humor"),
+                                        "energia": self.estado.get(
+                                            "energia")})
+                            except Exception:
+                                pass
+                        threading.Thread(
+                            target=_rodar_surpresa,
                             daemon=True).start()
             except Exception:
                 # Morador nao morre por um erro de ciclo.

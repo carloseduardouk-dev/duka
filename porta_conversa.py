@@ -1,4 +1,4 @@
-# porta_conversa.py — Ultron v7.18.7
+# porta_conversa.py — Ultron v7.22.0
 # Bug real 18/12 05:36: a Prova Real refeita pela
 # porta direta (Tailscale) voltou 0/54 — toda frase
 # assinada MUSE: caia em "registrei a orientacao",
@@ -18,6 +18,10 @@
 #   reiniciar/dorme/apagar/comprar/mensagem a
 #   terceiro...) NAO executa pela porta: recusa
 #   curta e honesta, quem manda e o Senhor direto;
+# - excecao fechada v7.20.1: relay explicito do
+#   pedido do Senhor ("o Senhor pediu: ...") so
+#   abre app conhecido na TV do quarto/sala, pelo
+#   caminho oficial ja provado e com efeito lido;
 # - segredo isolado recusado antes (conversa_muse);
 # - resposta sempre assinada ULTRON:, curta, em
 #   portugues, sem endereco/token/entity vazado
@@ -112,7 +116,8 @@ _RE_ACAO_PEDIDO = re.compile(
 _RE_NEGACAO = re.compile(
     r"\b(nao|nunca|nem)\s+(liga|desliga|mexe|"
     r"toca|altera|muda|abre|fecha|reinicia|"
-    r"apaga|instala|atualiza|conecta)\w*\b")
+    r"apaga|instala|atualiza|conecta|ativa|"
+    r"baixa|usa|coloca|testa|conserta|arruma|corrige|ajeita)\w*\b")
 
 
 def bloqueio_acao(conteudo):
@@ -154,6 +159,250 @@ def bloqueio_acao(conteudo):
     return None
 
 
+# ---------------- relay do Senhor ----------------
+# A porta ja so aceita o aparelho muse na rede
+# privada. Quando o Senhor manda a Muse pedir por
+# ele (18/12 07:54: "E pra vc pedir a ele"), ela
+# relaya com esta marca explicita. Catalogo FECHADO:
+# somente abrir app conhecido na TV. Qualquer outra
+# acao relayada continua recusada, sem executar.
+# v7.20.5: segundo item fechado — ativar a voz
+# Cadu (Senhor 18/12 08:20 "consegue ativar pra
+# mim?"): baixar da fonte oficial se faltar,
+# Piper + Cadu, tom grave, fala calma, teste.
+_RE_RELAY_SENHOR = re.compile(
+    r"^(?:o\s+)?(?:senhor|duda)\s+"
+    r"(?:pediu|autorizou|mandou)"
+    r"(?:\s+e\s+(?:pediu|autorizou|mandou))?"
+    r"(?:\s+(?:pra|para)\s+(?:voce|vc))?"
+    r"(?:\s+(?:relayar|pedir|repassar))?"
+    r"\s*[:,-]?\s*(.+)$")
+
+
+def extrair_relay_senhor(conteudo):
+    """Comando relayado ou None. A marca precisa
+    abrir a frase; mencao solta nao vira ordem."""
+    m = _RE_RELAY_SENHOR.match(_norm(conteudo))
+    if not m:
+        return None
+    comando = m.group(1).strip(" .!?")
+    # "pediu pra voce abrir..." -> "abre ..."
+    comando = re.sub(
+        r"^(?:pra|para)\s+(?:voce|vc)\s+", "",
+        comando)
+    comando = re.sub(r"^abrir\b", "abre", comando)
+    comando = re.sub(r"^ligar\b", "liga", comando)
+    comando = re.sub(r"^colocar\b", "coloca", comando)
+    return comando or None
+
+
+def executar_relay_senhor(comando, pasta=None,
+                          abrir_fn=None):
+    """Executa SOMENTE app conhecido na TV e devolve
+    frase honesta. Fora do catalogo: recusa curta."""
+    if _RE_NEGACAO.search(_norm(comando)):
+        return ("Relay recebido, MUSE, mas o pedido "
+                "veio negado — não mexi em nada.")
+    norm = _norm(comando)
+    # v7.22.7: DeepSeek Harness (Senhor 18/12,
+    # via Muse): instalar/abrir/status/remover
+    # SOMENTE o pacote oficial pinado, isolado sem
+    # sudo; chave de API nunca passa pela porta.
+    try:
+        import deepseek_harness as _dsh_relay
+        _pedido_dsh = (
+            _dsh_relay.reconhecer_ajuda(comando)
+            or _dsh_relay.reconhecer(comando))
+    except Exception:
+        _pedido_dsh = None
+    if _pedido_dsh:
+        if _pedido_dsh.get("tipo") in (
+                "deepseek_negado",
+                "deepseek_ajuda_sensivel"):
+            return ("Relay recebido, MUSE, mas o "
+                    "DeepSeek Harness veio negado — "
+                    "não mexi em nada.")
+        try:
+            resultado = _dsh_relay.executar(
+                _pedido_dsh["tipo"], home=None,
+                tarefa=_pedido_dsh.get("tarefa", ""))
+        except Exception:
+            return ("Tentei o DeepSeek Harness pelo "
+                    "relay do Senhor, MUSE, mas "
+                    "tropecei aqui dentro — erro na "
+                    "fila pra você me ajudar.")
+        return ("Relay do Senhor feito, MUSE: "
+                + _limpar(resultado.get("texto")))
+    # v7.21.6: teste extremo de acoes (Senhor
+    # 18/12 08:51): bateria FECHADA e segura —
+    # programa/pasta abre-fecha so o que ele abriu,
+    # lixeira so marcador dele + erro simulado no
+    # log da Muse, print do Google em navegador
+    # separado, planta do Commons pro correio.
+    try:
+        import teste_extremo as _te
+        _pedido_te = _te.reconhecer(comando)
+    except Exception:
+        _pedido_te = None
+    if _pedido_te:
+        if _pedido_te.get("tipo") == \
+                "teste_extremo_negado":
+            return ("Relay recebido, MUSE, mas o "
+                    "teste extremo veio negado — "
+                    "não mexi em nada.")
+        try:
+            resultado = _te.executar(
+                pasta_dados=pasta)
+        except Exception:
+            return ("Tentei o teste extremo pelo "
+                    "relay do Senhor, MUSE, mas "
+                    "tropecei aqui dentro — erro "
+                    "na fila pra você me ajudar.")
+        return ("Relay do Senhor feito, MUSE: "
+                + _limpar(resultado.get("texto")))
+    # v7.20.8: quarto item fechado — corrigir
+    # tokens/modelos dos cerebros (Senhor 18/12
+    # 08:30): limpa chave colada torta, troca
+    # modelo que nao serve pela lista real da
+    # conta e testa; token novo quem gera e o
+    # Senhor, ele confessa e guia.
+    try:
+        import conserto_tokens as _ct
+        _eh_conserto = _ct.reconhecer(comando)
+    except Exception:
+        _eh_conserto = False
+    try:
+        import provedor_openai as _po_relay
+        _acao_grok = _po_relay.reconhecer_grok_gratis(
+            comando)
+    except Exception:
+        _acao_grok = None
+    if _acao_grok:
+        try:
+            texto = _po_relay.texto_grok_gratis(
+                _acao_grok, pasta=pasta)
+        except Exception:
+            return ("Tentei a trava do Grok pelo relay "
+                    "do Senhor, MUSE, mas tropecei — "
+                    "continua travado, sem gasto.")
+        return ("Relay do Senhor feito, MUSE: "
+                + _limpar(texto))
+    if _eh_conserto:
+        try:
+            texto = _ct.consertar(pasta=pasta)
+        except Exception:
+            return ("Tentei corrigir os tokens pelo "
+                    "relay do Senhor, MUSE, mas "
+                    "tropecei aqui dentro — config "
+                    "guardada, sem apagar nada.")
+        return ("Relay do Senhor feito, MUSE: "
+                + _limpar(texto))
+    # v7.20.7: terceiro item fechado — testar/
+    # consertar a saida de audio (Senhor 18/12
+    # 08:27 nao ouviu a Cadu): prepara caixa/
+    # mudo/volume e fala o teste conferindo.
+    if re.search(r"\bdiagnostico\b.*\b"
+                 r"(?:som|audio|voz)\b", norm):
+        try:
+            import voz_piper as _voz
+            texto = _voz.diagnostico_audio_completo()
+        except Exception:
+            return ("Tentei o diagnóstico do som, "
+                    "MUSE, mas tropecei aqui "
+                    "dentro.")
+        return ("ULTRON: Diagnóstico do som, "
+                "MUSE: " + _limpar(texto))
+    if re.search(
+            r"\b(?:testa|testar|teste|conserta|"
+            r"consertar|arruma|arrumar)\b.*\b"
+            r"(?:voz|som|audio)\b", norm) or \
+            re.search(r"\bnao ouvi\b", norm):
+        try:
+            import voz_piper as _voz
+            _ok, texto = _voz.testar_saida_audio()
+        except Exception:
+            return ("Tentei testar a voz pelo relay "
+                    "do Senhor, MUSE, mas tropecei "
+                    "aqui dentro — não fingi que "
+                    "falei.")
+        return ("Relay do Senhor feito, MUSE: "
+                + _limpar(texto))
+    if re.search(r"\b(?:cadu|kadu)\b", norm) and \
+            re.search(r"\b(?:ativa|ativar|baixa|"
+                      r"baixar|instala|instalar|usa|"
+                      r"usar|coloca|colocar|liga|"
+                      r"ligar)\b", norm):
+        try:
+            import voz_piper as _voz
+            _ok, texto = _voz.ativar_voz_cadu()
+        except Exception:
+            return ("Tentei ativar a Cadu pelo relay "
+                    "do Senhor, MUSE, mas tropecei "
+                    "aqui dentro — não fingi que "
+                    "ativei.")
+        return ("Relay do Senhor feito, MUSE: "
+                + _limpar(texto))
+    # v7.21.8: espelhar o papel de parede (teste do
+    # Senhor 18/12 08:57 — Ultron na direita, quer ver
+    # na esquerda). Item fechado do relay.
+    try:
+        import papel_parede as _papel
+        _espelho = _papel.reconhecer_espelhar(comando)
+    except Exception:
+        _espelho = None
+    if _espelho:
+        if _espelho == "negado":
+            return ("Relay recebido, MUSE, mas o "
+                    "espelho veio negado — não mexi "
+                    "em nada.")
+        try:
+            resultado = _papel.espelhar_atual()
+        except Exception:
+            return ("Tentei espelhar o papel de "
+                    "parede pelo relay do Senhor, "
+                    "MUSE, mas tropecei aqui dentro "
+                    "— papel como estava.")
+        return ("Relay do Senhor feito, MUSE: "
+                + _limpar(resultado["mensagem"]))
+    try:
+        import tv as _tv
+        pedido = _tv.reconhecer_abrir_app_tv(comando)
+    except Exception:
+        pedido = None
+    if not pedido:
+        return ("Relay do Senhor recebido, MUSE, mas "
+                "pela porta eu só executo abrir app "
+                "conhecido na TV, ativar a voz "
+                "Cadu, testar o som, corrigir "
+                "os tokens dos cérebros, o "
+                "teste extremo fechado, espelhar "
+                "o papel de parede ou o DeepSeek "
+                "Harness isolado. "
+                "Não mexi em nada; "
+                "o resto ele manda direto comigo.")
+    nome = pedido.get("nome") or pedido.get("app")
+    alvo = pedido.get("alvo") or ""
+    try:
+        if abrir_fn is not None:
+            ok, texto = abrir_fn(
+                nome, alvo=alvo, pasta=pasta)
+        else:
+            import casa_ha as _casa
+            ok, texto = _casa.abrir_app_tv(
+                nome, alvo=alvo, pasta=pasta,
+                relatar_erro=False)
+    except Exception:
+        return ("Tentei o relay do Senhor e abrir "
+                "%s na TV, MUSE, mas tropecei aqui "
+                "dentro — não fingi que abri." % nome)
+    texto = _limpar(texto)
+    if ok:
+        return ("Relay do Senhor feito, MUSE: "
+                + texto)
+    return ("Relay do Senhor tentado, MUSE: "
+            + texto)
+
+
 # ---------------- acoes de leitura ----------------
 _LEITURA_PAINEL = frozenset((
     "listar", "qual_camera", "descanso_consulta",
@@ -165,7 +414,10 @@ _LEITURA_PAINEL = frozenset((
 # veio pronta e nada precisa executar no entalho.
 _ACAO_SO_RESPOSTA = frozenset((
     "confirmacao_solta", "movimento_pessoa",
-    "memoria_aprendida", "relatorio_aprendizado"))
+    "memoria_aprendida", "relatorio_aprendizado",
+    # Leitura de estado com resposta pronta (teste
+    # completo 18/12: porta recusava como acao).
+    "ia_basica_status", "autonomia_explicar"))
 
 
 def _executar_leitura(acao, pasta=None):
@@ -292,7 +544,8 @@ def _cerebro_padrao(conteudo, pasta=None):
 
 def responder(conteudo, pasta=None, versao="",
               tratador=None, cerebro_fn=None,
-              registrar_fn=None):
+              registrar_fn=None, relay_fn=None,
+              saude_fn=None):
     """Conteudo depois do 'MUSE:' -> (codigo,
     frase sem prefixo). Quem chama assina ULTRON:.
     tratador injetado (teste/entalho) tem
@@ -339,6 +592,11 @@ def responder(conteudo, pasta=None, versao="",
                      "Senhor direto comigo. Pela porta "
                      "não mexi em nada nem dispensei "
                      "chave nenhuma.")
+    comando_relay = extrair_relay_senhor(texto_rota)
+    if comando_relay:
+        return 200, executar_relay_senhor(
+            comando_relay, pasta=pasta,
+            abrir_fn=relay_fn)
     recusa = bloqueio_acao(texto_rota)
     if recusa:
         return 200, recusa
@@ -368,6 +626,98 @@ def responder(conteudo, pasta=None, versao="",
         return 200, ("Senha de Wi-Fi só na tela "
                      "do PC, com o sim do Senhor "
                      "— pela porta, nunca.")
+    # Saude dos cerebros (teste completo 18/12):
+    # na Conversa quem atende e o entalho, mas a
+    # porta pula ele e caia no cerebro (16,7 s e
+    # "nao responderam"). Aqui roda LOCAL sincrono:
+    # diagnostico real + nota/passo por gargalo.
+    try:
+        import diagnostico_cerebros as _diag_porta
+        _eh_saude = _diag_porta.reconhecer_diagnostico(
+            texto_rota)
+    except Exception:
+        _eh_saude = False
+    if _eh_saude:
+        try:
+            if saude_fn is not None:
+                return 200, _limpar(saude_fn())
+            import types as _types
+            import cerebro as _cb_saude
+            import cerebros_eficientes as _ef_saude
+            _janela = _types.SimpleNamespace(
+                modo_cerebro="auto",
+                cerebro_ativo="ollama", chave_groq="",
+                chave_gemini="", modelo_groq="",
+                modelo_gemini="", modelo_ativo="")
+            _diag = _cb_saude.diagnosticar_cerebros(
+                _janela, testar=True) or {}
+            return 200, _limpar(_ef_saude.texto_saude(
+                _diag,
+                stats=_ef_saude.stats_da_tarefa()))
+        except Exception:
+            return 200, ("Tropecei no diagnóstico "
+                         "dos cérebros aqui dentro, "
+                         "MUSE — não vou inventar "
+                         "nota. Comando local segue "
+                         "ok sem cérebro.")
+    # Movimento (C11): leitura de presenca, nunca
+    # acao da tela. Intercepta antes do roteador
+    # pra nao depender de estado de outro tratador.
+    try:
+        import presenca_casa as _pc_porta
+        _mov = _pc_porta.reconhecer_movimento_pessoa(
+            texto_rota)
+    except Exception:
+        _mov = None
+    if _mov:
+        _olhos = None
+        try:
+            import modo_vivo as _mv_porta
+            _olhos = _mv_porta.obter_modo_vivo(
+            ).estado_olhos()
+        except Exception:
+            _olhos = None
+        try:
+            _txt_mov, _acao_mov = \
+                _pc_porta.executar_comando(
+                    _mov, olhos=_olhos)
+            if _txt_mov:
+                return 200, _limpar(_txt_mov)
+        except Exception:
+            pass
+        return 200, ("Não consegui ler o movimento "
+                     "agora, MUSE — não vou "
+                     "inventar presença.")
+    # Autorreflexao/mapa (v7.21.7): Muse pede,
+    # ele reflete SINCRONO e devolve a conclusao;
+    # resumo so-contagens tambem vai pra fila dela.
+    try:
+        import autorreflexao as _ar_porta
+        _pedido_ar = _ar_porta.reconhecer(texto_rota)
+    except Exception:
+        _pedido_ar = None
+    if _pedido_ar:
+        _tipo_ar = _pedido_ar["tipo"]
+        try:
+            if _tipo_ar == "autorreflexao":
+                return 200, _limpar(
+                    _ar_porta.refletir_tudo(
+                        pasta_dados=pasta)["texto"])
+            if _tipo_ar == "autorreflexao_ultima":
+                return 200, _limpar(
+                    _ar_porta.texto_ultima(pasta))
+            if _tipo_ar == "autorreflexao_licoes":
+                return 200, _limpar(
+                    _ar_porta.texto_licoes(pasta))
+            if _tipo_ar == "mapa_pc":
+                return 200, _limpar(_ar_porta.texto_mapa(
+                    _ar_porta.explorar_pc()))
+            return 200, ("Pedido negado, MUSE — "
+                         "não mexi em nada.")
+        except Exception:
+            return 200, ("Tropecei na autorreflexão "
+                         "aqui dentro, MUSE — não "
+                         "vou inventar conclusão.")
     # Roteador real (o mesmo da Conversa/Telegram).
     if tratador is not None:
         try:

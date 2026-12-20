@@ -132,21 +132,36 @@ def proxima_leve(which=None):
 
 
 def texto_catalogo(which=None):
+    # F4 (teste completo 18/12): catalogo e
+    # curriculo de defesa diziam numeros
+    # diferentes (14 x 22). A lista falada e a
+    # do curriculo (22); as 14 daqui sao o
+    # subconjunto com binario conferivel.
+    try:
+        import defesa_curriculo as _dc
+        nomes_cur = [f[0] for f in _dc.FERRAMENTAS]
+    except Exception:
+        nomes_cur = []
+    if nomes_cur:
+        return (
+            "Catálogo Kali defensivo, Senhor — %d "
+            "ferramentas no currículo de defesa, "
+            "sem instalar nada: %s. Estudo é "
+            "leitura de fonte em texto puro, "
+            "defesa e teste só no seu "
+            "laboratório. Diz 'currículo de "
+            "defesa' pra ver as etapas ou 'lição "
+            "de defesa do nmap' pra detalhar uma. "
+            % (len(nomes_cur),
+               ", ".join(nomes_cur))) + _FORA
     itens = catalogo(which)
     nomes = ", ".join(f["nome"] for f in itens)
-    prox = proxima_leve(which)
-    texto = (
+    return (
         "Catálogo Kali defensivo, Senhor — %d "
         "ferramentas, sem instalar nada: %s. "
         "Estudo é leitura de fonte em texto puro, "
         "defesa e teste só no seu laboratório. "
-        % (len(itens), nomes))
-    if prox:
-        texto += ("Próxima da fila: %s — diz "
-                  "“estuda o %s” que eu detalho "
-                  "essa uma." % (prox["nome"],
-                                  prox["nome"].lower()))
-    return texto + " " + _FORA
+        % (len(itens), nomes)) + _FORA
 
 
 def _achar(nome, which=None):

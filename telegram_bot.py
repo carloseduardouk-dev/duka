@@ -796,13 +796,20 @@ class ClienteTelegram(object):
 
     def send_photo(self, chat_id, caminho_foto,
                    legenda=""):
+        return self.send_photo_id(
+            chat_id, caminho_foto, legenda) is not None
+
+    def send_photo_id(self, chat_id, caminho_foto,
+                      legenda=""):
+        """sendPhoto devolvendo o message_id (reply do
+        dono fecha a foto certa, v7.19.5)."""
         legenda = prefixar_ultron(
             limpar_token(legenda, self._token))[:1024]
         if not caminho_foto or \
                 not os.path.isfile(caminho_foto):
-            return False
+            return None
         try:
-            self._transporte_foto(
+            resultado = self._transporte_foto(
                 self._token, "sendPhoto",
                 {"chat_id": int(chat_id),
                  "caption": legenda},
@@ -811,6 +818,8 @@ class ClienteTelegram(object):
             raise
         except Exception:
             raise ErroTelegram(MSG_TROPECO_GENERICO)
+        if isinstance(resultado, dict):
+            return resultado.get("message_id") or True
         return True
 
 
@@ -1023,15 +1032,30 @@ def contexto_da_mensagem(mensagem):
         "tem alguem", "pessoa no quarto",
         # v7.19.0 foto de confirmacao de identidade
         "e voce, senhor", "responde 'sou eu'",
-        "nao sou eu")
+        "nao sou eu",
+        # v7.19.3 foto de confirmacao por comodo
+        "sem certeza do nome", "pessoa na sala",
+        "pessoas na sala")
+    comodo_confirmacao = ""
+    for comodo in (
+            "sala", "entrada", "cozinha", "varanda",
+            "garagem", "quintal", "corredor",
+            "escritorio", "area", "portao", "quarto"):
+        if ("na " + comodo) in citado or \
+                ("no " + comodo) in citado:
+            comodo_confirmacao = comodo
+            break
     return {
         "origem": "telegram",
         "resposta_a": bool(resposta_a),
+        "resposta_a_message_id": resposta_a.get(
+            "message_id"),
         "resposta_a_foto": bool(
             resposta_a.get("photo")),
         "resposta_a_desconhecido": bool(
             resposta_a and any(
                 m in citado for m in marcadores)),
+        "comodo_confirmacao": comodo_confirmacao,
     }
 
 
@@ -1701,6 +1725,45 @@ class ServicoTelegram(object):
             return self.enviar_aviso(legenda,
                                      urgente=urgente)
         return "enviado" if enviado else "nao"
+
+    def enviar_foto_aviso_id(self, caminho_foto,
+                             legenda="",
+                             urgente=False):
+        """Igual enviar_foto_aviso, devolvendo
+        (estado, message_id) pra amarrar o reply a
+        foto de confirmacao certa (v7.19.5)."""
+        legenda = limpar_token(legenda).strip()
+        with self._lock:
+            if not self.estado.get("ligado") \
+                    or self.estado.get("chat_id") is None \
+                    or not self.estado.get("avisos", True):
+                return "nao", None
+            chat_id = self.estado.get("chat_id")
+            madrugada = em_madrugada(self._agora_dt())
+        if not urgente and madrugada:
+            return self.enviar_aviso(
+                legenda, urgente=False), None
+        cliente = self._obter_cliente()
+        if cliente is None:
+            return "nao", None
+        try:
+            if hasattr(cliente, "send_photo_id"):
+                mensagem_id = cliente.send_photo_id(
+                    chat_id, caminho_foto, legenda)
+            else:
+                mensagem_id = True if cliente.send_photo(
+                    chat_id, caminho_foto, legenda) \
+                    else None
+        except ErroTelegram as exc:
+            self._registrar_erro(
+                str(exc), codigo=getattr(exc, "codigo",
+                                         None),
+                tipo="envio")
+            return self.enviar_aviso(
+                legenda, urgente=urgente), None
+        if mensagem_id is None:
+            return "nao", None
+        return "enviado", mensagem_id
 
     def _despachar_fila_avisos(self):
         if em_madrugada(self._agora_dt()):

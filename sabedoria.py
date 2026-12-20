@@ -486,12 +486,9 @@ def _aprendizado_local(agora=None, diario=None):
             item = proprios[0]
             fatos.append((
                 "Meu endereço na rede",
-                "Moro neste computador no IP %s%s e me "
+                "Moro neste computador e me "
                 "reconheço na lista da rede como a casa, "
-                "não como vizinho."
-                % (item["ip"],
-                   (" (interface %s)" % item["interface"])
-                   if item.get("interface") else ""),
+                "não como vizinho.",
                 "leitura das interfaces deste PC"))
     except Exception:
         pass

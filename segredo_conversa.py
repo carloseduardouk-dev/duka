@@ -77,6 +77,7 @@ ROTULOS = {
     "gemini": "Gemini",
     "nvidia": "NVIDIA",
     "openrouter": "OpenRouter",
+    "grok": "Grok (xAI, só grátis)",
     "telegram": "Telegram",
     "senha_sistema": "senha do sistema",
     "openai": "OpenAI",
@@ -99,6 +100,7 @@ _ALIASES = (
     ("openrouter", re.compile(
         r"\bopen\s*router\b|\bopenrouter\b"
         r"|\bopenruter\b|\bopenroter\b")),
+    ("grok", re.compile(r"\bgrok\b|\bx\s*ai\b|\bxai\b")),
     ("telegram", re.compile(r"\btelegram\b")),
     ("openai", re.compile(r"\bopen\s*ai\b|\bopenai\b")),
     ("github", re.compile(r"\bgithub\b|\bgit\s*hub\b")),
@@ -116,6 +118,8 @@ _PREFIXOS = (
     (re.compile(r"\bgsk_[A-Za-z0-9_-]{16,}\b"), "groq"),
     (re.compile(r"\bsk-or-[A-Za-z0-9_-]{16,}\b"),
      "openrouter"),
+    (re.compile(r"\bxai-[A-Za-z0-9_-]{16,}\b"),
+     "grok"),
     (re.compile(r"\bnvapi-[A-Za-z0-9_-]{16,}\b"), "nvidia"),
     (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
      "github"),
@@ -173,7 +177,7 @@ _PALAVRAS_COMUNS = {
     "guardar", "guarda", "salvar", "salva", "anotar",
     "anota", "lembrar", "lembra", "usar", "usa",
     "home", "assistant", "groq", "gemini", "nvidia",
-    "openrouter", "telegram", "openai", "github",
+    "openrouter", "grok", "telegram", "openai", "github",
     "google", "wifi", "banco", "email", "gmail",
 }
 _PLACEHOLDERS = {
@@ -777,7 +781,7 @@ def guardar(deteccao, pasta=None):
             ok = _gemini.salvar_gemini_config(
                 valor, atual.get("modelo"), pasta=pasta)
             return bool(ok), servico, False
-        if servico in ("nvidia", "openrouter"):
+        if servico in ("nvidia", "openrouter", "grok"):
             import provedor_openai
             ok = provedor_openai.salvar_config(
                 servico, chave=valor, pasta=pasta)
@@ -873,6 +877,8 @@ _TESTES_HTTP = {
                ".com/v1beta/models", "x-goog-api-key"),
     "openrouter": ("https://openrouter.ai/api/v1/"
                    "auth/key", "bearer"),
+    # GET modelos nao gera texto nem gasta credito.
+    "grok": ("https://api.x.ai/v1/models", "bearer"),
     "nvidia": ("https://integrate.api.nvidia.com/v1/"
                "models", "bearer"),
     "openai": ("https://api.openai.com/v1/models",
@@ -914,7 +920,7 @@ def _ler_valor_guardado(servico, pasta=None):
             import gemini as _g
             return _g.carregar_gemini_config(
                 pasta).get("chave") or ""
-        if servico in ("nvidia", "openrouter"):
+        if servico in ("nvidia", "openrouter", "grok"):
             import provedor_openai as _p
             return _p.carregar_config(pasta).get(
                 servico, {}).get("chave") or ""
@@ -1040,12 +1046,33 @@ def pedido_chave_nova(servico, motivo="invalida"):
         "expirada": "a chave do %s venceu" % rotulo,
     }.get(motivo, "preciso de uma chave nova do %s"
           % rotulo)
+    if servico == "grok":
+        return ("Senhor, Grok só entra grátis: abre "
+                "https://console.x.ai, confere em "
+                "Billing se há crédito grátis/"
+                "promocional e deixa a fatura "
+                "pós-paga em US$ 0. Se tiver, cria "
+                "a key em API Keys e cola aqui ou "
+                "no meu Telegram privado; guardo "
+                "mascarada e testo sem gerar texto. "
+                "Depois diz 'confirma crédito grátis "
+                "do Grok' pra destravar. Sem crédito "
+                "grátis, não compro nem gasto pago.")
+    # v7.21.2 (08:41 "nem mandou o link"): o pedido
+    # ja vem com link oficial + passo a passo, sem
+    # o Senhor precisar pedir "procura uma key".
+    try:
+        import chave_telegram as _ct_guia
+        guia = _ct_guia.guia_proativo_key(
+            servico, motivo)
+    except Exception:
+        guia = ""
+    if guia:
+        return guia + " Ou diz 'pula'."
     return ("Senhor, %s. Cola uma nova aqui na "
             "Conversa ou no meu Telegram privado que "
             "apago a mensagem, guardo mascarada e "
-            "testo na hora. Ou diz 'procura uma key "
-            "nova' que abro a página oficial pra o "
-            "senhor gerar, ou 'pula'." % porque)
+            "testo na hora. Ou diz 'pula'." % porque)
 
 
 class FilaPedidosChave(object):
@@ -1481,6 +1508,7 @@ _ONDE_COFRE = {
     "gemini": "cofre local (gemini_config.json)",
     "nvidia": "cofre local (openai_compativel_config.json)",
     "openrouter": "cofre local (openai_compativel_config.json)",
+    "grok": "cofre local (openai_compativel_config.json)",
     "home_assistant": "cofre local (casa_ha_token.cofre)",
     "telegram": "cofre local (telegram_token.cofre)",
     "senha_sistema": "cofre local (senha_sistema.cofre)",

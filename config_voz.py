@@ -1,4 +1,14 @@
-# config_voz.py — Ultron v7.8.5 (base v7.8.4)
+# config_voz.py — Ultron v7.20.4 (base v7.20.3)
+# v7.20.4 (Senhor 18/12 08:14: apagar todas as
+# abas de vozes e deixar so uma pra escolher o
+# controlador de voz e outra pra escolher a voz):
+# SO duas subpaginas — "Controlador de voz"
+# (ligar/volume/velocidade, motores, ouvido e
+# palmas) e "Voz" (manual/oficiais, filtro, lista
+# completa com baixar/desinstalar/testar/usar,
+# indisponiveis escondidas e ajustes). Mordomo,
+# Modelos, Motores, Ouvido e Catalogo deixaram de
+# ser abas; nenhum controle foi apagado.
 # v7.8.5 (Senhor: 'varias vozes indisponiveis'
 # na pagina 5 de 7 do Catalogo): indisponivel
 # ESCONDIDA por padrao. Interruptor discreto
@@ -157,10 +167,8 @@ class TelaVozTab(QWidget):
         self.tamanho_atual = tamanho
         self._confirmando = None
         self._ajuste_pendente = None
-        self._pag_candidatas = 0
         self._filtro_voz = "todas"
         self._pag_catalogo = 0
-        self._pag_modelos = 0
         # v7.8.5: interruptor do Catalogo, padrao
         # DESLIGADO (estado antigo sem o campo
         # tambem); escolha guardada em voz/.
@@ -177,73 +185,30 @@ class TelaVozTab(QWidget):
         layout.setContentsMargins(14, 10, 14, 10)
         layout.setSpacing(6)
 
-        # Titulo + adicionar manual (v7.8.1): botao
-        # no topo, visivel em qualquer subpagina.
+        # Titulo simples: os botoes de adicionar/
+        # baixar voz moram na pagina Voz.
         linha_titulo = QHBoxLayout()
         linha_titulo.setSpacing(6)
         titulo_voz = _rotulo(
             "Voz e ouvido (só português)",
             self.tamanho_atual + 2, negrito=True)
-        # Sem quebra: titulo em 2 linhas empurrava
-        # a lista e as linhas se sobrepunham em
-        # painel estreito (visto no screenshot).
         titulo_voz.setWordWrap(False)
         titulo_voz.setSizePolicy(
             QSizePolicy.Preferred, QSizePolicy.Preferred)
         linha_titulo.addWidget(titulo_voz)
         linha_titulo.addStretch()
-        self.btn_adicionar_voz_manual = _botao(
-            "Adicionar voz manualmente")
-        self.btn_adicionar_voz_manual.setObjectName(
-            "adicionar-voz-manualmente")
-        self.btn_adicionar_voz_manual.setStyleSheet(
-            _ESTILO_BOTAO_VERDE)
-        self.btn_adicionar_voz_manual.setToolTip(
-            "Escolhe os dois arquivos da voz Piper "
-            "(.onnx e .onnx.json, mesmo nome). Eu "
-            "verifico, testo falando e só salvo se "
-            "passar, Senhor.")
-        self.btn_adicionar_voz_manual.clicked.connect(
-            self._adicionar_voz_manual)
-        linha_titulo.addWidget(
-            self.btn_adicionar_voz_manual)
         layout.addLayout(linha_titulo)
 
-        # 3 oficiais (v7.8.2): junto do manual, no
-        # topo de qualquer subpagina.
-        linha_tres = QHBoxLayout()
-        linha_tres.setSpacing(6)
-        self.btn_baixar_tres_oficiais = _botao(
-            "Baixar as 3 vozes pt-BR oficiais")
-        self.btn_baixar_tres_oficiais.setObjectName(
-            "baixar-3-vozes-oficiais")
-        self.btn_baixar_tres_oficiais.setStyleSheet(
-            _ESTILO_BOTAO_VERDE)
-        self.btn_baixar_tres_oficiais.setToolTip(
-            "Faber, Cadu e Jeff medium (~63 MB "
-            "cada, fonte oficial). Instalada eu "
-            "pulo; baixar não troca a voz atual, "
-            "Senhor — Testar/Usar na lista.")
-        self.btn_baixar_tres_oficiais.clicked.connect(
-            self._baixar_tres_oficiais)
-        linha_tres.addWidget(
-            self.btn_baixar_tres_oficiais)
-        self.lbl_tres_oficiais = _rotulo(
-            "", cor="#a1a1aa")
-        self.lbl_tres_oficiais.setMinimumWidth(0)
-        self.lbl_tres_oficiais.setSizePolicy(
-            QSizePolicy.Ignored, QSizePolicy.Preferred)
-        linha_tres.addWidget(self.lbl_tres_oficiais, 1)
-        layout.addLayout(linha_tres)
-
-        # Subpaginas (sem rolagem nova).
+        # v7.20.4: SO duas abas, sem rolagem nova.
         linha_sub = QHBoxLayout()
         linha_sub.setSpacing(6)
         self.botoes_subpagina = {}
         for indice, nome in enumerate(
-                ("Mordomo", "Voz", "Modelos", "Motores",
-                 "Ouvido", "Catálogo")):
+                ("Controlador de voz", "Voz")):
             b = _botao(nome)
+            b.setObjectName(
+                "aba-controlador-voz" if indice == 0
+                else "aba-escolher-voz")
             b.clicked.connect(
                 lambda _, i=indice: self._mostrar_subpagina(i))
             linha_sub.addWidget(b)
@@ -252,17 +217,12 @@ class TelaVozTab(QWidget):
         layout.addLayout(linha_sub)
 
         self.paginas = QStackedWidget()
-        # Pagina encolhe em painel estreito; quem
-        # nunca sai da tela e o rodape Testar/Salvar.
         self.paginas.setMinimumWidth(0)
         self.paginas.setSizePolicy(
             QSizePolicy.Ignored, QSizePolicy.Expanding)
-        self.paginas.addWidget(self._pagina_mordomo())
+        self.paginas.addWidget(
+            self._pagina_controlador_voz())
         self.paginas.addWidget(self._pagina_voz())
-        self.paginas.addWidget(self._pagina_modelos())
-        self.paginas.addWidget(self._pagina_motores())
-        self.paginas.addWidget(self._pagina_ouvido())
-        self.paginas.addWidget(self._pagina_catalogo())
         layout.addWidget(self.paginas)
 
         linha_prog = QHBoxLayout()
@@ -287,9 +247,8 @@ class TelaVozTab(QWidget):
         layout.addLayout(linha_prog)
 
         self.lbl_resultado = _rotulo(
-            "Adicionar voz manualmente: .onnx + "
-            ".onnx.json; testo falando antes de "
-            "salvar, Senhor.")
+            "Controlador de voz escolhe o motor; "
+            "Voz escolhe quem fala, Senhor.")
         layout.addWidget(self.lbl_resultado)
         # Rodape fixo Testar/Salvar (v7.7.5): fora
         # das subpaginas, sempre visivel embaixo da
@@ -322,18 +281,153 @@ class TelaVozTab(QWidget):
         self.ao_entrar()
 
     # ------------------------------------------------ paginas --
-    def _pagina_mordomo(self):
+    def _pagina_controlador_voz(self):
+        """Uma aba so pro controlador: ligar, volume,
+        velocidade, motores, ouvido e palmas."""
         pagina = QWidget()
         layout = QVBoxLayout(pagina)
         layout.setContentsMargins(0, 4, 0, 0)
         layout.setSpacing(5)
         layout.addWidget(_rotulo(
-            "Testa cada voz com a mesma frase e escolhe. "
-            "Testar não troca nada; Salvar (embaixo) "
-            "grava. Piper pt-BR oficial só tem "
-            "masculinas; femininas são Edge (nuvem) "
-            "e Kokoro Dora.",
+            "Escolhe o controlador (motor) da voz, "
+            "Senhor. Piper é leve/local e reserva; "
+            "Edge é nuvem e o texto sai do PC. "
+            "Testar não troca nada.",
             cor="#a1a1aa"))
+        self.lbl_estado = _rotulo(
+            "", cor="#a3e635", negrito=True)
+        layout.addWidget(self.lbl_estado)
+        linha = QHBoxLayout()
+        linha.setSpacing(6)
+        linha.addWidget(_rotulo("Voz:"))
+        self.btn_ligada = _botao("Ligada")
+        self.btn_ligada.clicked.connect(
+            lambda: self._aplicar(ligada=True))
+        linha.addWidget(self.btn_ligada)
+        self.btn_desligada = _botao("Desligada")
+        self.btn_desligada.clicked.connect(
+            lambda: self._aplicar(ligada=False))
+        linha.addWidget(self.btn_desligada)
+        self.btn_testar = _botao("Testar voz")
+        self.btn_testar.setStyleSheet(_ESTILO_BOTAO_VERDE)
+        self.btn_testar.clicked.connect(self._testar)
+        linha.addWidget(self.btn_testar)
+        linha.addWidget(_rotulo("Volume:"))
+        self.botoes_volume = {}
+        for rotulo, valor in (("Baixo", 50), ("Médio", 75),
+                              ("Alto", 100)):
+            b = _botao(rotulo)
+            b.clicked.connect(
+                lambda _, v=valor: self._aplicar(volume=v))
+            linha.addWidget(b)
+            self.botoes_volume[valor] = b
+        linha.addStretch()
+        layout.addLayout(linha)
+        linha2 = QHBoxLayout()
+        linha2.setSpacing(6)
+        linha2.addWidget(_rotulo("Velocidade:"))
+        self.botoes_velocidade = {}
+        for rotulo, valor in (("Mordomo", "mordomo"),
+                              ("Devagar", "devagar"),
+                              ("Normal", "normal"),
+                              ("Rápido", "rapido")):
+            b = _botao(rotulo)
+            b.clicked.connect(
+                lambda _, v=valor: self._aplicar(
+                    velocidade=v))
+            linha2.addWidget(b)
+            self.botoes_velocidade[valor] = b
+        self.btn_baixar = _botao("Baixar Piper + voz")
+        self.btn_baixar.setStyleSheet(_ESTILO_BOTAO_VERDE)
+        self.btn_baixar.clicked.connect(self._baixar)
+        linha2.addWidget(self.btn_baixar)
+        linha2.addStretch()
+        layout.addLayout(linha2)
+        self.lista_motores = QVBoxLayout()
+        self.lista_motores.setSpacing(4)
+        layout.addLayout(self.lista_motores)
+        layout.addWidget(_rotulo(
+            "Ouvido local (Whisper) e palmas: sem "
+            "nuvem e sem escuta contínua; palmas "
+            "desligadas por padrão.",
+            cor="#a1a1aa"))
+        self.lista_whisper = QVBoxLayout()
+        self.lista_whisper.setSpacing(4)
+        layout.addLayout(self.lista_whisper)
+        self.lbl_mic_palmas = _rotulo(
+            "", cor="#fbbf24", negrito=True)
+        layout.addWidget(self.lbl_mic_palmas)
+        linha_palmas = QHBoxLayout()
+        linha_palmas.setSpacing(6)
+        self.btn_palmas_ligar = _botao("Ligar palmas")
+        self.btn_palmas_ligar.clicked.connect(
+            lambda: self._aplicar_palmas(ligado=True))
+        linha_palmas.addWidget(self.btn_palmas_ligar)
+        self.btn_palmas_desligar = _botao("Desligar")
+        self.btn_palmas_desligar.clicked.connect(
+            lambda: self._aplicar_palmas(ligado=False))
+        linha_palmas.addWidget(self.btn_palmas_desligar)
+        self.botoes_sensibilidade = {}
+        for rotulo, valor in (("Sens. baixa", "baixa"),
+                              ("Sens. média", "media"),
+                              ("Sens. alta", "alta")):
+            b = _botao(rotulo)
+            b.clicked.connect(
+                lambda _, v=valor: self._aplicar_palmas(
+                    sensibilidade=v))
+            linha_palmas.addWidget(b)
+            self.botoes_sensibilidade[valor] = b
+        linha_palmas.addStretch()
+        layout.addLayout(linha_palmas)
+        layout.addStretch()
+        return pagina
+
+    def _pagina_voz(self):
+        """Uma aba so pra escolher a voz: manual,
+        oficiais, filtro, lista completa e ajustes."""
+        pagina = QWidget()
+        layout = QVBoxLayout(pagina)
+        layout.setContentsMargins(0, 4, 0, 0)
+        layout.setSpacing(5)
+        linha_manual = QHBoxLayout()
+        linha_manual.setSpacing(6)
+        self.btn_adicionar_voz_manual = _botao(
+            "Adicionar voz manualmente")
+        self.btn_adicionar_voz_manual.setObjectName(
+            "adicionar-voz-manualmente")
+        self.btn_adicionar_voz_manual.setStyleSheet(
+            _ESTILO_BOTAO_VERDE)
+        self.btn_adicionar_voz_manual.setToolTip(
+            "Escolhe os dois arquivos da voz Piper "
+            "(.onnx e .onnx.json, mesmo nome). Eu "
+            "verifico, testo falando e só salvo se "
+            "passar, Senhor.")
+        self.btn_adicionar_voz_manual.clicked.connect(
+            self._adicionar_voz_manual)
+        linha_manual.addWidget(
+            self.btn_adicionar_voz_manual)
+        self.btn_baixar_tres_oficiais = _botao(
+            "Baixar as 3 vozes pt-BR oficiais")
+        self.btn_baixar_tres_oficiais.setObjectName(
+            "baixar-3-vozes-oficiais")
+        self.btn_baixar_tres_oficiais.setStyleSheet(
+            _ESTILO_BOTAO_VERDE)
+        self.btn_baixar_tres_oficiais.setToolTip(
+            "Faber, Cadu e Jeff medium (~63 MB "
+            "cada, fonte oficial). Instalada eu "
+            "pulo; baixar não troca a voz atual, "
+            "Senhor — Testar/Usar na lista.")
+        self.btn_baixar_tres_oficiais.clicked.connect(
+            self._baixar_tres_oficiais)
+        linha_manual.addWidget(
+            self.btn_baixar_tres_oficiais)
+        self.lbl_tres_oficiais = _rotulo(
+            "", cor="#a1a1aa")
+        self.lbl_tres_oficiais.setMinimumWidth(0)
+        self.lbl_tres_oficiais.setSizePolicy(
+            QSizePolicy.Ignored, QSizePolicy.Preferred)
+        linha_manual.addWidget(self.lbl_tres_oficiais, 1)
+        layout.addLayout(linha_manual)
         self.lbl_mordomo_estado = _rotulo(
             "", cor="#a3e635", negrito=True)
         layout.addWidget(self.lbl_mordomo_estado)
@@ -350,29 +444,44 @@ class TelaVozTab(QWidget):
                 self._filtrar_vozes(v))
             linha_filtro.addWidget(b)
             self.botoes_filtro_voz[valor] = b
+        self.btn_mostrar_indisponiveis = _botao(
+            "Mostrar indisponíveis: desligado")
+        self.btn_mostrar_indisponiveis.setObjectName(
+            "mostrar-indisponiveis-catalogo")
+        self.btn_mostrar_indisponiveis.setToolTip(
+            "Desligado: só voz instalada/testável e "
+            "baixável de verdade, Senhor. Ligado: "
+            "as indisponíveis aparecem no fim, com "
+            "o motivo e sem botão Baixar.")
+        self.btn_mostrar_indisponiveis.clicked.connect(
+            self._alternar_indisponiveis)
+        linha_filtro.addWidget(
+            self.btn_mostrar_indisponiveis)
         linha_filtro.addStretch()
         layout.addLayout(linha_filtro)
-        self.lista_candidatas = QVBoxLayout()
-        self.lista_candidatas.setSpacing(4)
-        layout.addLayout(self.lista_candidatas)
-        # Paginacao: 10 vozes pt-BR sem
-        # rolagem nova, 4 por pagina.
+        self.lista_catalogo = QVBoxLayout()
+        self.lista_catalogo.setSpacing(4)
+        layout.addLayout(self.lista_catalogo)
         linha_pag = QHBoxLayout()
         linha_pag.setSpacing(6)
-        self.btn_cand_anterior = _botao("Anterior")
-        self.btn_cand_anterior.clicked.connect(
-            lambda: self._mudar_pagina_candidatas(-1))
-        linha_pag.addWidget(self.btn_cand_anterior)
-        self.lbl_cand_pagina = _rotulo("", cor="#a1a1aa")
-        linha_pag.addWidget(self.lbl_cand_pagina)
-        self.btn_cand_proxima = _botao("Próxima")
-        self.btn_cand_proxima.clicked.connect(
-            lambda: self._mudar_pagina_candidatas(1))
-        linha_pag.addWidget(self.btn_cand_proxima)
-        linha_pag.addStretch()
+        self.btn_cat_anterior = _botao("Anterior")
+        self.btn_cat_anterior.clicked.connect(
+            lambda: self._mudar_pagina_catalogo(-1))
+        linha_pag.addWidget(self.btn_cat_anterior)
+        self.lbl_cat_pagina = _rotulo("", cor="#a1a1aa")
+        self.lbl_cat_pagina.setWordWrap(False)
+        linha_pag.addWidget(self.lbl_cat_pagina)
+        self.btn_cat_proxima = _botao("Próxima")
+        self.btn_cat_proxima.clicked.connect(
+            lambda: self._mudar_pagina_catalogo(1))
+        linha_pag.addWidget(self.btn_cat_proxima)
+        self.lbl_cat_contagem = _rotulo(
+            "", cor="#a1a1aa")
+        self.lbl_cat_contagem.setMinimumWidth(0)
+        self.lbl_cat_contagem.setSizePolicy(
+            QSizePolicy.Ignored, QSizePolicy.Preferred)
+        linha_pag.addWidget(self.lbl_cat_contagem, 1)
         layout.addLayout(linha_pag)
-        # Ajustes finos pendentes: testar antes de
-        # salvar (nada muda sozinho).
         linha_tom = QHBoxLayout()
         linha_tom.setSpacing(6)
         linha_tom.addWidget(_rotulo("Tom:"))
@@ -434,256 +543,15 @@ class TelaVozTab(QWidget):
         layout.addStretch()
         return pagina
 
-    def _pagina_voz(self):
-        pagina = QWidget()
-        layout = QVBoxLayout(pagina)
-        layout.setContentsMargins(0, 4, 0, 0)
-        layout.setSpacing(7)
-        layout.addWidget(_rotulo(
-            "Voz grave e calma em português, frases "
-            "curtas. Senha eu nunca falo. Piper é o "
-            "padrão leve e a reserva de todos.",
-            cor="#a1a1aa"))
-        self.lbl_estado = _rotulo(
-            "", cor="#a3e635", negrito=True)
-        layout.addWidget(self.lbl_estado)
-        linha = QHBoxLayout()
-        linha.setSpacing(6)
-        linha.addWidget(_rotulo("Voz:"))
-        self.btn_ligada = _botao("Ligada")
-        self.btn_ligada.clicked.connect(
-            lambda: self._aplicar(ligada=True))
-        linha.addWidget(self.btn_ligada)
-        self.btn_desligada = _botao("Desligada")
-        self.btn_desligada.clicked.connect(
-            lambda: self._aplicar(ligada=False))
-        linha.addWidget(self.btn_desligada)
-        self.btn_testar = _botao("Testar voz")
-        self.btn_testar.setStyleSheet(_ESTILO_BOTAO_VERDE)
-        self.btn_testar.clicked.connect(self._testar)
-        linha.addWidget(self.btn_testar)
-        linha.addStretch()
-        layout.addLayout(linha)
-        linha2 = QHBoxLayout()
-        linha2.setSpacing(6)
-        linha2.addWidget(_rotulo("Volume:"))
-        self.botoes_volume = {}
-        for rotulo, valor in (("Baixo", 50), ("Médio", 75),
-                              ("Alto", 100)):
-            b = _botao(rotulo)
-            b.clicked.connect(
-                lambda _, v=valor: self._aplicar(volume=v))
-            linha2.addWidget(b)
-            self.botoes_volume[valor] = b
-        linha2.addWidget(_rotulo("Velocidade:"))
-        self.botoes_velocidade = {}
-        for rotulo, valor in (("Mordomo", "mordomo"),
-                              ("Devagar", "devagar"),
-                              ("Normal", "normal"),
-                              ("Rápido", "rapido")):
-            b = _botao(rotulo)
-            b.clicked.connect(
-                lambda _, v=valor: self._aplicar(
-                    velocidade=v))
-            linha2.addWidget(b)
-            self.botoes_velocidade[valor] = b
-        linha2.addStretch()
-        layout.addLayout(linha2)
-        layout.addWidget(_rotulo(
-            "Se já tem Piper e voz em português no PC, "
-            "eu acho e uso. Se faltar, baixo só o que "
-            "falta (fonte oficial, sem senha).",
-            cor="#a1a1aa"))
-        linha3 = QHBoxLayout()
-        linha3.setSpacing(6)
-        self.btn_baixar = _botao("Baixar Piper + voz pt-BR")
-        self.btn_baixar.setStyleSheet(_ESTILO_BOTAO_VERDE)
-        self.btn_baixar.clicked.connect(self._baixar)
-        linha3.addWidget(self.btn_baixar)
-        linha3.addStretch()
-        layout.addLayout(linha3)
-        layout.addStretch()
-        return pagina
-
-    def _pagina_modelos(self):
-        pagina = QWidget()
-        layout = QVBoxLayout(pagina)
-        layout.setContentsMargins(0, 4, 0, 0)
-        layout.setSpacing(6)
-        layout.addWidget(_rotulo(
-            "Modelos Piper pt-BR da fonte oficial "
-            "(Hugging Face rhasspy/piper-voices), "
-            "~63 MB cada, checksum conferido ao "
-            "baixar. Voz manual sua vem primeiro, "
-            "com Testar/Usar/Remover. Baixar não "
-            "troca a voz sozinho; em uso não "
-            "desinstala nem remove.",
-            cor="#a1a1aa"))
-        self.lista_modelos = QVBoxLayout()
-        self.lista_modelos.setSpacing(6)
-        layout.addLayout(self.lista_modelos)
-        linha_pag = QHBoxLayout()
-        linha_pag.setSpacing(6)
-        self.btn_mod_anterior = _botao("Anterior")
-        self.btn_mod_anterior.clicked.connect(
-            lambda: self._mudar_pagina_modelos(-1))
-        linha_pag.addWidget(self.btn_mod_anterior)
-        self.lbl_mod_pagina = _rotulo("", cor="#a1a1aa")
-        linha_pag.addWidget(self.lbl_mod_pagina)
-        self.btn_mod_proxima = _botao("Próxima")
-        self.btn_mod_proxima.clicked.connect(
-            lambda: self._mudar_pagina_modelos(1))
-        linha_pag.addWidget(self.btn_mod_proxima)
-        linha_pag.addStretch()
-        layout.addLayout(linha_pag)
-        layout.addStretch()
-        return pagina
-
-    def _pagina_motores(self):
-        pagina = QWidget()
-        layout = QVBoxLayout(pagina)
-        layout.setContentsMargins(0, 4, 0, 0)
-        layout.setSpacing(6)
-        layout.addWidget(_rotulo(
-            "Motores do leve ao pesado, só português. "
-            "Nada baixa sozinho. Edge é nuvem: o texto "
-            "sai do PC. Testar não troca nada; se "
-            "falhar, eu confesso a causa.",
-            cor="#a1a1aa"))
-        self.lista_motores = QVBoxLayout()
-        self.lista_motores.setSpacing(6)
-        layout.addLayout(self.lista_motores)
-        layout.addStretch()
-        return pagina
-
-    def _pagina_ouvido(self):
-        pagina = QWidget()
-        layout = QVBoxLayout(pagina)
-        layout.setContentsMargins(0, 4, 0, 0)
-        layout.setSpacing(6)
-        layout.addWidget(_rotulo(
-            "Whisper local opcional, em português. Sem "
-            "nuvem e sem escuta contínua: só grava "
-            "poucos segundos quando você clica em "
-            "Testar ouvido, e apaga o áudio.",
-            cor="#a1a1aa"))
-        self.lista_whisper = QVBoxLayout()
-        self.lista_whisper.setSpacing(6)
-        layout.addLayout(self.lista_whisper)
-        layout.addWidget(_rotulo(
-            "Acordar com duas palmas: desligado por "
-            "padrão, nada é gravado.", cor="#a1a1aa"))
-        self.lbl_mic_palmas = _rotulo(
-            "", cor="#fbbf24", negrito=True)
-        layout.addWidget(self.lbl_mic_palmas)
-        linha = QHBoxLayout()
-        linha.setSpacing(6)
-        self.btn_palmas_ligar = _botao("Ligar palmas")
-        self.btn_palmas_ligar.clicked.connect(
-            lambda: self._aplicar_palmas(ligado=True))
-        linha.addWidget(self.btn_palmas_ligar)
-        self.btn_palmas_desligar = _botao("Desligar")
-        self.btn_palmas_desligar.clicked.connect(
-            lambda: self._aplicar_palmas(ligado=False))
-        linha.addWidget(self.btn_palmas_desligar)
-        self.botoes_sensibilidade = {}
-        for rotulo, valor in (("Sens. baixa", "baixa"),
-                              ("Sens. média", "media"),
-                              ("Sens. alta", "alta")):
-            b = _botao(rotulo)
-            b.clicked.connect(
-                lambda _, v=valor: self._aplicar_palmas(
-                    sensibilidade=v))
-            linha.addWidget(b)
-            self.botoes_sensibilidade[valor] = b
-        linha.addStretch()
-        layout.addLayout(linha)
-        layout.addStretch()
-        return pagina
-
     def _filtrar_vozes(self, filtro):
         self._filtro_voz = filtro
-        self._pag_candidatas = 0
-        self._atualizar_candidatas()
-
-    def _mudar_pagina_candidatas(self, delta):
-        self._pag_candidatas = max(
-            0, self._pag_candidatas + int(delta))
-        self._atualizar_candidatas()
+        self._pag_catalogo = 0
+        self._atualizar_catalogo()
 
     def _mudar_pagina_catalogo(self, delta):
         self._pag_catalogo = max(
             0, self._pag_catalogo + int(delta))
         self._atualizar_catalogo()
-
-    def _mudar_pagina_modelos(self, delta):
-        self._pag_modelos = max(
-            0, self._pag_modelos + int(delta))
-        self._atualizar_modelos()
-
-    def _pagina_catalogo(self):
-        # Catalogo (v7.7.5): vozes pt-BR que baixam
-        # de verdade da fonte oficial, com tamanho/
-        # estado/genero/motor e Baixar/Desinstalar/
-        # Testar/Usar. Depois, fora do catalogo:
-        # indisponivel com motivo, sem Baixar.
-        pagina = QWidget()
-        layout = QVBoxLayout(pagina)
-        layout.setContentsMargins(0, 4, 0, 0)
-        layout.setSpacing(6)
-        layout.addWidget(_rotulo(
-            "Catálogo de vozes pt-BR, Senhor: baixa "
-            "de verdade da fonte oficial, com o "
-            "tamanho antes e o seu sim (2 cliques). "
-            "Voz manual sua vem primeiro, com "
-            "Testar/Usar/Remover. Edge é nuvem: o "
-            "texto sai do PC. Indisponível nasce "
-            "escondida e não tem botão Baixar.",
-            cor="#a1a1aa"))
-        # Interruptor discreto (v7.8.5) + contagem
-        # honesta, 28 px, sem rolagem nova.
-        linha_indisp = QHBoxLayout()
-        linha_indisp.setSpacing(6)
-        self.btn_mostrar_indisponiveis = _botao(
-            "Mostrar indisponíveis: desligado")
-        self.btn_mostrar_indisponiveis.setObjectName(
-            "mostrar-indisponiveis-catalogo")
-        self.btn_mostrar_indisponiveis.setToolTip(
-            "Desligado: só voz instalada/testável e "
-            "baixável de verdade, Senhor. Ligado: "
-            "as indisponíveis aparecem no fim, com "
-            "o motivo e sem botão Baixar.")
-        self.btn_mostrar_indisponiveis.clicked.connect(
-            self._alternar_indisponiveis)
-        linha_indisp.addWidget(
-            self.btn_mostrar_indisponiveis)
-        self.lbl_cat_contagem = _rotulo(
-            "", cor="#a1a1aa")
-        self.lbl_cat_contagem.setMinimumWidth(0)
-        self.lbl_cat_contagem.setSizePolicy(
-            QSizePolicy.Ignored, QSizePolicy.Preferred)
-        linha_indisp.addWidget(self.lbl_cat_contagem, 1)
-        layout.addLayout(linha_indisp)
-        self.lista_catalogo = QVBoxLayout()
-        self.lista_catalogo.setSpacing(6)
-        layout.addLayout(self.lista_catalogo)
-        linha_pag = QHBoxLayout()
-        linha_pag.setSpacing(6)
-        self.btn_cat_anterior = _botao("Anterior")
-        self.btn_cat_anterior.clicked.connect(
-            lambda: self._mudar_pagina_catalogo(-1))
-        linha_pag.addWidget(self.btn_cat_anterior)
-        self.lbl_cat_pagina = _rotulo("", cor="#a1a1aa")
-        self.lbl_cat_pagina.setWordWrap(False)
-        linha_pag.addWidget(self.lbl_cat_pagina)
-        self.btn_cat_proxima = _botao("Próxima")
-        self.btn_cat_proxima.clicked.connect(
-            lambda: self._mudar_pagina_catalogo(1))
-        linha_pag.addWidget(self.btn_cat_proxima)
-        linha_pag.addStretch()
-        layout.addLayout(linha_pag)
-        layout.addStretch()
-        return pagina
 
     # ----- indisponiveis do Catalogo (v7.8.5) --
     def _atualizar_interruptor_indisponiveis(self):
@@ -724,12 +592,12 @@ class TelaVozTab(QWidget):
         elif self._mostrar_indisponiveis:
             self.lbl_resultado.setText(
                 "Mostrando as indisponíveis no fim "
-                "do Catálogo, Senhor, com o motivo "
+                "da lista de vozes, Senhor, com o motivo "
                 "e sem Baixar fingindo.")
         else:
             self.lbl_resultado.setText(
                 "Indisponíveis escondidas, Senhor. "
-                "Só pronta/baixável no Catálogo.")
+                "Só pronta/baixável na aba Voz.")
         return salvo
 
     def _alternar_indisponiveis(self):
@@ -854,6 +722,35 @@ class TelaVozTab(QWidget):
             itens, contagem = \
                 voz_piper.filtrar_catalogo_vozes(
                     todos, mostrar)
+            # Cache da escolha pendente do rodape:
+            # so voz disponivel entra; indisponivel
+            # nunca vira escolha salvavel.
+            self._candidatas_cache = [
+                i for i in itens if i.get("disponivel")]
+            ativa = next(
+                (i for i in self._candidatas_cache
+                 if i.get("ativo")), None)
+            ultima = next(
+                (i for i in self._candidatas_cache
+                 if i.get("ultima_testada")), None)
+            if hasattr(self, "lbl_mordomo_estado"):
+                self.lbl_mordomo_estado.setText(
+                    "Ativa: %s. Última testada: %s. "
+                    "Testar não troca; Salvar grava."
+                    % (ativa["rotulo"] if ativa
+                       else "nenhuma pronta",
+                       ultima["rotulo"] if ultima
+                       else "nenhuma ainda"))
+            filtro = getattr(self, "_filtro_voz", "todas")
+            for valor, b in getattr(
+                    self, "botoes_filtro_voz", {}).items():
+                b.setStyleSheet(
+                    _ESTILO_BOTAO_ATIVO
+                    if valor == filtro else _ESTILO_BOTAO)
+            if filtro != "todas":
+                itens = [
+                    i for i in itens
+                    if i.get("genero") == filtro]
             fatia, self._pag_catalogo, \
                 total_paginas = \
                 voz_piper.paginar_catalogo(
@@ -955,9 +852,18 @@ class TelaVozTab(QWidget):
                          ident.partition(":")[0])
 
     def _mostrar_subpagina(self, indice):
+        # Indices antigos (Mordomo/Voz/Modelos/
+        # Motores/Ouvido/Catalogo) caem na aba nova
+        # certa; comando velho nao quebra.
+        legado = {0: 1, 1: 0, 2: 1, 3: 0, 4: 0, 5: 1}
+        try:
+            indice = int(indice)
+        except Exception:
+            indice = 0
+        if indice not in (0, 1):
+            indice = legado.get(indice, 0)
         self.paginas.setCurrentIndex(indice)
-        nomes = ("Mordomo", "Voz", "Modelos", "Motores",
-                 "Ouvido", "Catálogo")
+        nomes = ("Controlador de voz", "Voz")
         for nome, b in self.botoes_subpagina.items():
             b.setStyleSheet(
                 _ESTILO_BOTAO_ATIVO
@@ -1018,88 +924,6 @@ class TelaVozTab(QWidget):
                 self.atualizar_listas()
         b.clicked.connect(_clicar)
         return b
-
-    def _atualizar_candidatas(self):
-        if not hasattr(self, "lista_candidatas"):
-            return
-        _limpar_layout(self.lista_candidatas)
-        if voz_piper is None:
-            self.lista_candidatas.addWidget(_rotulo(
-                "Módulo da voz não carregou, Senhor."))
-            return
-        todas = voz_piper.candidatas_mordomo()
-        self._candidatas_cache = todas
-        filtro = getattr(self, "_filtro_voz", "todas")
-        candidatas = [c for c in todas
-                      if filtro == "todas"
-                      or c.get("genero") == filtro]
-        for valor, b in getattr(
-                self, "botoes_filtro_voz", {}).items():
-            b.setStyleSheet(
-                _ESTILO_BOTAO_ATIVO if valor == filtro
-                else _ESTILO_BOTAO)
-        ativa = next((c for c in todas
-                      if c["ativo"]), None)
-        ultima = next((c for c in todas
-                       if c["ultima_testada"]), None)
-        self.lbl_mordomo_estado.setText(
-            "Ativa: %s. Última testada: %s." % (
-                ativa["rotulo"] if ativa
-                else "nenhuma pronta",
-                ultima["rotulo"] if ultima
-                else "nenhuma ainda"))
-        por_pagina = self._por_pagina()
-        total_paginas = max(
-            1, (len(candidatas) + por_pagina - 1)
-            // por_pagina)
-        self._pag_candidatas = max(
-            0, min(self._pag_candidatas,
-                   total_paginas - 1))
-        inicio = self._pag_candidatas * por_pagina
-        if hasattr(self, "lbl_cand_pagina"):
-            self.lbl_cand_pagina.setText(
-                "Página %d de %d (%d vozes)"
-                % (self._pag_candidatas + 1,
-                   total_paginas, len(candidatas)))
-            self.btn_cand_anterior.setEnabled(
-                self._pag_candidatas > 0)
-            self.btn_cand_proxima.setEnabled(
-                self._pag_candidatas
-                < total_paginas - 1)
-        for item in candidatas[inicio:inicio + por_pagina]:
-            estado = ("ativa" if item["ativo"] else
-                      "instalada" if item["instalado"]
-                      else "não instalada")
-            if item["externo"]:
-                estado += " (já no PC)"
-            if item["ultima_testada"] \
-                    and not item["ativo"]:
-                estado += ", última testada"
-            texto = "%s — %s, motor %s, ~%d MB. %s." % (
-                item["rotulo"], item["descricao"],
-                item.get("motor", ""),
-                item["tamanho_mb"], estado)
-            if item.get("manual"):
-                self.lista_candidatas.addLayout(
-                    self._linha_item(
-                        texto, self._botoes_voz_manual(
-                            item["id"], item["ativo"])))
-                continue
-            chave = item["chave"]
-            botoes = self._botoes_voz(
-                "candidata:" + chave,
-                item["tamanho_mb"], item["instalado"],
-                item["ativo"], item["externo"],
-                lambda chave=chave: self._chamar(
-                    "baixar_candidata_voz", chave),
-                lambda chave=chave:
-                    self._desinstalar_candidata(chave),
-                lambda chave=chave: self._chamar(
-                    "testar_candidata_voz", chave),
-                lambda chave=chave: self._chamar(
-                    "usar_candidata_voz", chave))
-            self.lista_candidatas.addLayout(
-                self._linha_item(texto, botoes))
 
     def _atualizar_tres_oficiais(self):
         if not hasattr(self, "btn_baixar_tres_oficiais"):
@@ -1175,87 +999,13 @@ class TelaVozTab(QWidget):
         self._chamar("baixar_tres_vozes_oficiais")
 
     def atualizar_listas(self):
-        if not hasattr(self, "lista_modelos"):
+        if not hasattr(self, "lista_catalogo"):
             return
         self._atualizar_tres_oficiais()
-        self._atualizar_candidatas()
         self._atualizar_catalogo()
-        self._atualizar_modelos()
         self._atualizar_motores()
         self._atualizar_whisper()
         self._atualizar_rodape()
-
-    def _atualizar_modelos(self):
-        _limpar_layout(self.lista_modelos)
-        if voz_piper is None:
-            self.lista_modelos.addWidget(_rotulo(
-                "Módulo da voz não carregou, Senhor."))
-            return
-        itens = voz_piper.listar_modelos()
-        # Paginacao (v7.8.1): manual + catalogo sem
-        # estourar a tela nem criar rolagem nova.
-        por_pagina = self._por_pagina()
-        total_paginas = max(
-            1, (len(itens) + por_pagina - 1)
-            // por_pagina)
-        self._pag_modelos = max(
-            0, min(self._pag_modelos,
-                   total_paginas - 1))
-        inicio = self._pag_modelos * por_pagina
-        if hasattr(self, "lbl_mod_pagina"):
-            self.lbl_mod_pagina.setText(
-                "Página %d de %d (%d modelos)" % (
-                    self._pag_modelos + 1,
-                    total_paginas, len(itens)))
-            self.btn_mod_anterior.setEnabled(
-                self._pag_modelos > 0)
-            self.btn_mod_proxima.setEnabled(
-                self._pag_modelos < total_paginas - 1)
-        for item in itens[inicio:inicio + por_pagina]:
-            estado = ("ativa" if item["ativo"] else
-                      "instalado" if item["instalado"]
-                      else "não instalado")
-            if item["externo"]:
-                estado += " (fora da minha pasta)"
-            if voz_piper.ultima_testada().get(
-                    "chave") == "modelo:" + item["id"] \
-                    and not item["ativo"]:
-                estado += ", última testada"
-            if item.get("manual"):
-                texto = (
-                    "%s — %s, motor Piper, ~%d MB%s. "
-                    "%s.") % (
-                    item["rotulo"],
-                    item.get("descricao",
-                             "voz manual sua"),
-                    item["tamanho_mb"],
-                    ", pesada" if item["pesado"]
-                    else "", estado)
-                self.lista_modelos.addLayout(
-                    self._linha_item(
-                        texto, self._botoes_voz_manual(
-                            item["id"], item["ativo"])))
-                continue
-            texto = ("%s — masculina, motor Piper, "
-                     "~%d MB%s. %s.") % (
-                item["rotulo"], item["tamanho_mb"],
-                ", pesada" if item["pesado"] else "",
-                estado)
-            nome = item["id"]
-            botoes = self._botoes_voz(
-                "modelo:" + nome, item["tamanho_mb"],
-                item["instalado"], item["ativo"],
-                item["externo"],
-                lambda nome=nome: self._chamar(
-                    "baixar_modelo_voz", nome),
-                lambda nome=nome: self._chamar(
-                    "desinstalar_modelo_voz", nome),
-                lambda nome=nome: self._chamar(
-                    "testar_modelo_voz", nome),
-                lambda nome=nome: self._chamar(
-                    "usar_modelo_voz", nome))
-            self.lista_modelos.addLayout(
-                self._linha_item(texto, botoes))
 
     def _atualizar_motores(self):
         _limpar_layout(self.lista_motores)
@@ -1364,9 +1114,10 @@ class TelaVozTab(QWidget):
         """Comando 'adicionar voz manualmente' abre
         a aba e aponta o botao; escolher arquivo
         continua sendo clique dele."""
+        self._mostrar_subpagina(1)
         self.lbl_resultado.setText(
-            "Aqui, Senhor: clica em Adicionar voz "
-            "manualmente (verde, no topo).")
+            "Aqui, Senhor: na aba Voz, clica em "
+            "Adicionar voz manualmente.")
 
     def _adicionar_voz_manual(self):
         """Pede os DOIS arquivos, um por vez, e
@@ -1579,17 +1330,17 @@ class TelaVozTab(QWidget):
                 "Voz pronta, Senhor. "
                 + ("Falando frases curtas." if ligada
                    else "Desligada por você."))
-            self.btn_baixar.setText("Piper já pronto")
+            self.btn_baixar.setText("Piper pronto")
             self.btn_baixar.setEnabled(False)
         else:
             self.lbl_estado.setText(
                 voz_piper.texto_falta(est=est))
             self.btn_baixar.setText(
-                "Baixar só a voz pt-BR"
+                "Baixar voz pt-BR"
                 if est.get("falta") == ["voz"] else
-                "Baixar só o Piper"
+                "Baixar Piper"
                 if est.get("falta") == ["piper"] else
-                "Baixar Piper + voz pt-BR")
+                "Baixar Piper + voz")
             self.btn_baixar.setEnabled(
                 not bool(getattr(janela, "_baixando_voz",
                                  False)))

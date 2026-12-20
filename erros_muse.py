@@ -87,10 +87,23 @@ def enfileirar(tarefa, erro, detalhes=None,
         return None
     tarefa_l = sanitizar(tarefa, 140) or "tarefa"
     erro_l = sanitizar(erro, 500) or "sem causa"
+    # Impressao insensivel a ORDEM das partes
+    # ("a=x; b=y" == "b=y; a=x"): o mesmo erro de
+    # cerebros gerava 2 registros so por variar a
+    # ordem dos provedores (reteste 18/12 08:28).
+    _base_imp = re.sub(r"[\d•]+", "#",
+                       erro_l.lower())
+    if ";" in _base_imp:
+        _cabeca, _, _resto = _base_imp.partition(":")
+        _partes = sorted(
+            parte.strip() for parte in
+            (_resto or _base_imp).split(";")
+            if parte.strip())
+        _base_imp = (_cabeca.strip() + ":"
+                     + ";".join(_partes))
     imp = hashlib.sha256(
-        (tarefa_l + "|" + re.sub(
-            r"[\d•]+", "#", erro_l.lower())).encode(
-                "utf-8")).hexdigest()[:16]
+        (tarefa_l + "|" + _base_imp).encode(
+            "utf-8")).hexdigest()[:16]
     ts = agora or datetime.now()
     if isinstance(ts, (int, float)):
         ts = datetime.fromtimestamp(ts)
@@ -121,6 +134,12 @@ def enfileirar(tarefa, erro, detalhes=None,
         try:
             import avisos_muse as _am
             _am.avisar_erro(tarefa_l,versao=versao,pasta=pasta)
+        except Exception:
+            pass
+        try:
+            import resultados_muse as _rm
+            _rm.erro(tarefa_l, erro_l, versao=versao,
+                     pasta=pasta, agora=ts)
         except Exception:
             pass
         dados["erros"].append(registro)

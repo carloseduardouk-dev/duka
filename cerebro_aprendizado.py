@@ -35,8 +35,8 @@ ARQUIVO_STATS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cerebr
 def _arquivo_stats():
     return os.environ.get("ULTRON_CEREBRO_STATS") or ARQUIVO_STATS
 MAX_REGISTROS = 200  # guarda so as ultimas 200 respostas, para o arquivo nao crescer sem fim
-PROVEDORES = ("groq", "gemini", "nvidia", "openrouter", "ollama")
-ORDEM_FIXA = ("groq", "gemini", "nvidia", "openrouter", "ollama")
+PROVEDORES = ("groq", "gemini", "nvidia", "openrouter", "grok", "ollama")
+ORDEM_FIXA = ("groq", "gemini", "nvidia", "openrouter", "grok", "ollama")
 
 
 TAREFAS = ("simples", "dificil", "codigo", "resumo",
@@ -45,7 +45,7 @@ TAREFAS = ("simples", "dificil", "codigo", "resumo",
 # dentro; o local pesa conforme o modelo (quem chama passa
 # o peso real; sem passar, vale este padrao honesto).
 PESO_PADRAO = {"groq": 1.0, "gemini": 1.0, "nvidia": 1.2,
-               "openrouter": 1.2, "ollama": 3.0}
+               "openrouter": 1.2, "grok": 2.5, "ollama": 3.0}
 # Quem bateu no limite descansa; chave invalida descansa
 # mais (so volta quando ele trocar a chave/testar).
 COOLDOWN_S = {"limite": 900, "chave_invalida": 3600,
@@ -356,7 +356,7 @@ def texto_aprendizado():
         return "Ainda aprendendo — use o chat algumas vezes"
     melhor = resumo["melhor"]
     estat = resumo["por_provedor"][melhor]
-    nome = {"groq": "Groq", "gemini": "Gemini", "nvidia": "NVIDIA", "openrouter": "OpenRouter", "ollama": "Ollama"}.get(melhor, melhor)
+    nome = {"groq": "Groq", "gemini": "Gemini", "nvidia": "NVIDIA", "openrouter": "OpenRouter", "grok": "Grok (só grátis)", "ollama": "Ollama"}.get(melhor, melhor)
     total = resumo["total"]
     media = estat["tempo_medio"]
     acerto = int(round(estat["taxa_acerto"] * 100))

@@ -146,6 +146,8 @@ PAGINAS_OFICIAIS = {
                "https://aistudio.google.com/apikey"),
     "openrouter": ("OpenRouter",
                    "https://openrouter.ai/settings/keys"),
+    "grok": ("Grok (xAI, só grátis)",
+             "https://console.x.ai"),
     "nvidia": ("NVIDIA (build.nvidia.com)",
                "https://build.nvidia.com/"),
     "openai": ("OpenAI",
@@ -155,7 +157,7 @@ PAGINAS_OFICIAIS = {
 }
 DOMINIOS_OFICIAIS = frozenset((
     "console.groq.com", "aistudio.google.com",
-    "openrouter.ai", "build.nvidia.com",
+    "openrouter.ai", "console.x.ai", "build.nvidia.com",
     "platform.openai.com", "github.com"))
 
 
@@ -182,6 +184,7 @@ _ALIASES_PROVEDOR = (
                 "google ai", "ai studio")),
     ("openrouter", ("openrouter", "open router",
                     "openruter")),
+    ("grok", ("grok", "xai", "x ai")),
     ("nvidia", ("nvidia", "nvidea", "nemotron")),
     ("openai", ("openai", "open ai")),
     ("github", ("github", "git hub")),
@@ -251,6 +254,99 @@ def reconhecer_pedido_key_nova(texto,
     return {"servico": servico}
 
 
+def guia_proativo_key(servico, motivo="invalida"):
+    """Guia PROATIVO (Senhor 18/12 08:41: "ele
+    estava de preguiça e nem mandou o link"): quando
+    a chave e recusada/falta, ele manda SOZINHO o
+    link oficial completo + passo a passo, sem o
+    Senhor precisar pedir "procura uma key nova".
+    Quem gera continua sendo ele, na conta dele."""
+    if servico == "grok":
+        return ("Senhor, Grok só grátis: abre "
+                "https://console.x.ai, confere em "
+                "Billing se há crédito grátis/"
+                "promocional e deixa a fatura "
+                "pós-paga em US$ 0. Se tiver, cria "
+                "a key em API Keys e cola no meu "
+                "Telegram privado ou na Conversa; "
+                "guardo mascarada. Depois diz "
+                "'confirma crédito grátis do Grok'. "
+                "Sem crédito grátis, não gasto pago.")
+    item = pagina_oficial(servico)
+    if not item:
+        return ""
+    rotulo, url = item
+    porque = {
+        "sem_chave": "tô sem a chave do %s" % rotulo,
+        "expirada": "a chave do %s venceu" % rotulo,
+    }.get(motivo, "a chave do %s foi recusada"
+          % rotulo)
+    return ("Senhor, %s — já deixo o caminho pronto, "
+            "sem o senhor precisar pedir:\n"
+            "1) Abre o link oficial: %s\n"
+            "2) Entra na sua conta e clica em criar "
+            "uma key nova (Create API Key).\n"
+            "3) Copia a key e cola aqui no meu "
+            "Telegram privado ou na Conversa do PC: "
+            "apago a mensagem, guardo mascarada no "
+            "cofre e testo na hora.\n"
+            "Quem gera é o senhor, na sua conta — eu "
+            "não crio conta nem key. Enquanto a nova "
+            "não chega, o reserva da escada assume."
+            % (porque, url))
+
+
+def _arquivo_guia_key(pasta=None):
+    import os as _os
+    if pasta:
+        return _os.path.join(str(pasta),
+                             "guia_key_avisos.json")
+    return _os.path.expanduser(
+        "~/.local/share/ultron/guia_key_avisos.json")
+
+
+def deve_avisar_guia_key(servico, pasta=None,
+                         hoje=None):
+    """True 1x por dia por provedor (estado fora do
+    zip): proativo sem virar spam a cada pergunta."""
+    import datetime as _dt
+    import json as _json
+    import os as _os
+    dia = hoje or _dt.date.today().isoformat()
+    try:
+        with open(_arquivo_guia_key(pasta),
+                  encoding="utf-8") as fh:
+            estado = _json.load(fh) or {}
+    except Exception:
+        estado = {}
+    return estado.get(str(servico or "")) != dia
+
+
+def marcar_guia_key_avisado(servico, pasta=None,
+                            hoje=None):
+    import datetime as _dt
+    import json as _json
+    import os as _os
+    dia = hoje or _dt.date.today().isoformat()
+    caminho = _arquivo_guia_key(pasta)
+    try:
+        with open(caminho, encoding="utf-8") as fh:
+            estado = _json.load(fh) or {}
+    except Exception:
+        estado = {}
+    estado[str(servico or "")] = dia
+    try:
+        _os.makedirs(_os.path.dirname(caminho),
+                     exist_ok=True)
+        tmp = caminho + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            _json.dump(estado, fh)
+        _os.replace(tmp, caminho)
+        return True
+    except Exception:
+        return False
+
+
 def frase_guia_key_nova(servico, abriu):
     """1 passo curto, deixando claro: quem gera e
     ele, na conta dele; Ultron nao cria conta/key.
@@ -305,6 +401,6 @@ def frase_sem_pagina(servico):
 
 FRASE_PERGUNTAR_PROVEDOR = (
     "De qual provedor, Senhor: Groq, Gemini, "
-    "OpenRouter ou NVIDIA? Abro a página oficial "
+    "OpenRouter, Grok ou NVIDIA? Abro a página oficial "
     "dele: quem gera é o senhor, na sua conta — eu "
     "não crio conta nem key.")

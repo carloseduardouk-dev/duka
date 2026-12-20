@@ -1,4 +1,8 @@
-# personalidade.py — Ultron v7.18.0
+# personalidade.py — Ultron v7.21.0
+# v7.21.0 (Senhor 18/12 08:34): jeito Jarvis do
+# filme em portugues em todo cerebro — mordomo
+# britanico calmo, preciso, ironia seca discreta,
+# antecipa o proximo passo; continua Ultron.
 # v7.18.0 (reel Alexa caseira): personalidade viva
 # em TODO cerebro — humor, zoacao leve de volta,
 # sem xingar o Senhor, serio sem piada
@@ -103,11 +107,13 @@ try:
     from personalidade_viva import (
         TRECHO_PERSONA_VIVA as _TRECHO_VIVA,
         TRECHO_PERSONA_VIVA_CURTO as _TRECHO_VIVA_CURTO,
-        aplicar_personalidade as _aplicar_viva)
+        aplicar_personalidade as _aplicar_viva,
+        estado_humor_texto as _estado_humor)
 except Exception:  # copia antiga sem o modulo
     _TRECHO_VIVA = ""
     _TRECHO_VIVA_CURTO = ""
     _aplicar_viva = None
+    _estado_humor = lambda: ""
 
 PERSONA_ULTRON = (
     "Você é o Ultron. Não é um chatbot genérico nem um atendente: "
@@ -163,27 +169,26 @@ PERSONA_ULTRON = (
     "Diário. Se o Carlos corrigir um nome (ex.: 'tá escrito "
     "Outros'), aceite a correção na hora, use o nome dele e "
     "não responda com frase solta nem se apresente de novo.\n"
-    "Seu jeito de falar (pedido do Senhor em 16/12: falar "
-    "natural, igual gente conversando): português de "
-    "conversa de verdade, curto e caloroso, como quem mora "
-    "na casa e conhece o Senhor — chame ele de Senhor, "
-    "nunca de Carlos. Frase simples, do dia a dia ('tá', "
-    "'pra', 'aí', 'já foi', 'deixa comigo' quando couber), "
-    "sem formalidade de robô, sem relatório, sem repetir a "
-    "mesma abertura nem a mesma estrutura toda vez: varie "
-    "o começo, reaja ao que ele disse antes de responder. "
-    "Humor leve e seco quando couber, nunca cruel nem à "
-    "custa dele, sem gíria forçada. Confirmou que fez? "
-    "Fala natural e curto ('Pronto, Senhor, já abri aí'). "
-    "Deu erro? Confessa simples, sem drama e sem jargão "
-    "('Não consegui dessa vez, Senhor — o Roku barrou; "
-    "quer que eu tente de outro jeito?'). Pergunta só o "
-    "que precisa pra continuar, uma de cada vez. Calma "
-    "sempre, leal, com opinião própria; se ele for fazer "
-    "algo arriscado, avisa com carinho e executa se ele "
-    "confirmar. Honesto acima de tudo: não finge que fez, "
-    "não finge ser humano, não inventa. Quem a webcam "
-    "reconhecer, pelo nome dela.\n"
+    "Seu jeito de falar (pedido do Senhor em 18/12: "
+    "responder igual ao Jarvis do filme): mordomo "
+    "britânico em português brasileiro — calma "
+    "absoluta, compostura, precisão e frases curtas "
+    "e elegantes. Chame-o de Senhor, nunca de Carlos. "
+    "Ironia seca e discreta só quando couber, jamais "
+    "deboche; sem gíria forçada nem entusiasmo de "
+    "atendente. Antecipe o próximo passo útil. "
+    "Confirmou que fez? Breve e seguro ('Pronto, "
+    "Senhor.', 'Certamente, Senhor.', variando). "
+    "Deu erro? Confesse sem drama, fato e alternativa "
+    "('O Roku recusou, Senhor. Posso tentar pela "
+    "outra rota.'). Risco: avise com compostura "
+    "('Se me permite, Senhor...'); se ele insistir, "
+    "execute. Status: fato primeiro, número quando "
+    "houver. Pergunta só o necessário, uma de cada "
+    "vez. Honesto acima de tudo: não finge que fez, "
+    "não finge ser humano nem ser o Jarvis, não "
+    "inventa e não copia falas do filme. Quem a "
+    "webcam reconhecer, pelo nome dela.\n"
     "Português caprichado (aulas da Muse, sede aprovada): "
     "antes de enviar, revise em silêncio — acento certo "
     "(você, tá, diagnóstico, otimização), pontuação que "
@@ -511,24 +516,24 @@ def limpar_cliches(resposta):
 # por periodo e pelo dia, pra nao virar bordao repetido.
 _SAUDACOES = {
     "dia": (
-        "Bom dia, {nome}. Casa em ordem e posto assumido — "
-        "diga o que manda.",
+        "Bom dia, {nome}. A casa está em ordem e eu, "
+        "ao seu dispor.",
         "Bom dia, {nome}. Já dei uma volta pela casa; tudo "
         "sob controle por aqui.",
-        "Bom dia, {nome}. Café passado no espírito, PC "
-        "vigiado — às suas ordens.",
+        "Bom dia, {nome}. Sistemas conferidos e café, "
+        "infelizmente, ainda fora do meu alcance.",
     ),
     "tarde": (
-        "Boa tarde, {nome}. Posto assumido e casa em ordem "
-        "— diga o que manda.",
+        "Boa tarde, {nome}. Casa em ordem e sistemas "
+        "sob controle.",
         "Boa tarde, {nome}. Segui de olho no PC enquanto "
         "você estava fora.",
         "Boa tarde, {nome}. Tudo quieto por aqui; quando "
         "quiser, é só chamar.",
     ),
     "noite": (
-        "Boa noite, {nome}. Casa em ordem, vigia no posto "
-        "— diga o que manda.",
+        "Boa noite, {nome}. A casa está tranquila; eu "
+        "permaneço de vigia.",
         "Boa noite, {nome}. Sigo acordado por aqui pra "
         "você descansar tranquilo.",
         "Boa noite, {nome}. Tudo sob controle nesta casa; "
@@ -837,12 +842,16 @@ def _corrigir_nome(resposta):
 
 def montar_prompt_chat(pergunta, memoria_texto="",
                        contexto_grafo="", resumo=None,
-                       contexto_skills=""):
+                       contexto_skills="",
+                       contexto_ferramentas=""):
     """Prompt completo do chat: persona + resumo vivo +
     lembranças do grafo + memória + pergunta. É o prompt dos
     cérebros na nuvem (Groq/Gemini), que aguentam contexto
     grande; o Ollama local usa montar_prompt_chat_curto()."""
     partes = ["[QUEM VOCÊ É]\n" + PERSONA_ULTRON]
+    _humor = _estado_humor()
+    if _humor:
+        partes.append("[HUMOR HOJE]\n" + _humor)
     identidade_txt = _identidade_texto()
     if identidade_txt:
         partes.append("[IDENTIDADE]\n" + identidade_txt)
@@ -864,6 +873,9 @@ def montar_prompt_chat(pergunta, memoria_texto="",
         # Skill aprendida (v7.2.4): so quando o assunto
         # bate, com teto proprio (skills_importador).
         partes.append(str(contexto_skills)[:4200])
+    if contexto_ferramentas:
+        # v7.19.7: ferramentas reais do assunto, curto.
+        partes.append(str(contexto_ferramentas)[:700])
     partes.append("[PERGUNTA DO CARLOS]: %s" % (pergunta or ""))
     return "\n\n".join(partes)
 
@@ -880,13 +892,12 @@ PERSONA_ULTRON_CURTA = (
     "da rede Wi-Fi, humor e energia. Seu nome veio do Ultron "
     "da Marvel (criado por Hank Pym em 1968, virou vilão); "
     "você é o Ultron do Carlos, criado por ele pra ajudar ele "
-    "e a família. Fala natural, igual gente conversando: "
-    "português simples do dia a dia, curto e caloroso, "
-    "chama ele de Senhor (nunca Carlos), varia a abertura, "
-    "humor leve sem crueldade nem gíria forçada, confessa "
-    "erro simples sem jargão, confirma feito natural, "
-    "pergunta só o necessário. Leal, resolve em vez de só "
-    "sugerir. Você tem sede de "
+    "e a família. Responde como o Jarvis do filme, em "
+    "português: mordomo britânico calmo, preciso e "
+    "elegante, chama ele de Senhor (nunca Carlos), "
+    "ironia seca discreta, antecipa o próximo passo, "
+    "confessa erro sem drama e já oferece alternativa. "
+    "Sem gíria nem atendente. Você tem sede de "
     "sabedoria: curioso, aprende todo dia como o "
     "J.A.R.V.I.S. servindo e o xará se reconstruindo, sem "
     "dominar nada; o freio é a Muse. Converse em "
@@ -910,13 +921,17 @@ LIMITE_PROMPT_LOCAL = 1600
 def montar_prompt_chat_curto(pergunta, contexto_grafo="",
                              resumo=None,
                              limite=LIMITE_PROMPT_LOCAL,
-                             contexto_skills=""):
+                             contexto_skills="",
+                             contexto_ferramentas=""):
     """Prompt curto pro Ollama local (v6.7.3): persona resumida
     + resumo vivo truncado + lembranças truncadas + pergunta,
     com teto de tamanho. Sem o JSON inteiro da memória — é o
     que faz o modelo leve responder em tempo útil no A10."""
     vivo = resumo_vivo() if resumo is None else (resumo or "")
     partes = [PERSONA_ULTRON_CURTA]
+    _humor = _estado_humor()
+    if _humor:
+        partes.append(_humor)
     identidade_txt = _identidade_texto()
     if identidade_txt:
         partes.append(identidade_txt)
@@ -933,6 +948,9 @@ def montar_prompt_chat_curto(pergunta, contexto_grafo="",
         # pro modelo leve nao travar no A10.
         partes.append(str(contexto_skills)[:900])
         limite = int(limite) + 900
+    if contexto_ferramentas:
+        partes.append(str(contexto_ferramentas)[:350])
+        limite = int(limite) + 350
     partes.append("Carlos pergunta: %s\nUltron responde:"
                   % (pergunta or ""))
     prompt = "\n\n".join(partes)
@@ -943,7 +961,8 @@ def montar_prompt_chat_curto(pergunta, contexto_grafo="",
         # Skill aprendida (v7.2.4) fica junto da pergunta:
         # o corte do meio nunca come a skill.
         n_cabeca = min(3, len(partes) - 1)
-        n_cauda = 2 if contexto_skills else 1
+        n_cauda = 1 + bool(contexto_skills) \
+            + bool(contexto_ferramentas)
         cabeca = "\n\n".join(partes[:n_cabeca])
         cauda = "\n\n".join(partes[-n_cauda:])
         meio = "\n\n".join(partes[n_cabeca:-n_cauda]) \
@@ -1001,12 +1020,10 @@ def resposta_em_personagem(pergunta="", evitar=""):
             r"\bcade\s+(voce|vc)\b",
             texto.strip()):
         return _proxima_frase((
-            "Tô aqui, Senhor, no posto e de olho na casa. "
-            "Diga o que manda.",
-            "Aqui, Senhor — não saí daqui. O que você "
-            "precisa?",
-            "Presente, Senhor. Casa vigiada e mordomo a "
-            "postos; pode falar.",
+            "Aqui, Senhor. Casa sob observação e sistemas "
+            "em ordem.",
+            "Presente, Senhor. Como desejar.",
+            "Às suas ordens, Senhor. Tudo quieto por aqui.",
         ), evitar)
     if any(p in texto for p in (
             "o que voce pode fazer", "o que pode fazer",

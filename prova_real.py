@@ -127,6 +127,11 @@ def limpar_saida(texto):
                "aparelho", s)
     s = re.sub(r"(?i),?\s*via\s+ARP\b", "", s)
     s = re.sub(r"\(\s*\)", "", s)
+    # E4: "(interface )" e "no IP ," nao sobram.
+    s = re.sub(r"(?i)\(\s*interface\s*\)", "", s)
+    s = re.sub(r"(?i)\bno IP\s*(?=[,.])", "", s)
+    s = re.sub(r"(?i)\bIP\s+(?=[,.])", "", s)
+    s = re.sub(r"\s+([,.])", r"\1", s)
     s = re.sub(r"\s{2,}", " ", s).strip()
     s = re.sub(r"(?i)\bentity[_ ]?id\b\s*[:=]?\s*"
                r"\S*", "", s)
@@ -994,10 +999,23 @@ def responder(texto, provedores=None, pasta=None):
             parcial = None
         if parcial:
             return True, limpar_saida(parcial)
-        return True, ("Não tenho relatório novo, "
-                      "Senhor. Diz 'se "
-                      "autodiagnostica' que eu rodo "
-                      "agora e te entrego.")
+        # D6 (teste completo 18/12): sem relatorio
+        # pronto, RODA agora com prazos curtos e
+        # entrega — nao so oferece rodar.
+        try:
+            import autodiagnostico as _ad_rel
+            rel = _ad_rel.executar(prazos={
+                "ultron": 4, "hardware": 6,
+                "software": 4, "casa": 6,
+                "olhos": 6, "cerebro": 4})
+            if rel:
+                return True, limpar_saida(rel)
+        except Exception:
+            pass
+        return True, ("Tropecei rodando o "
+                      "autodiagnóstico agora, "
+                      "Senhor — não vou inventar "
+                      "relatório.")
 
     # D/E: diario e aprendido, humano e sem duplicar.
     if re.search(r"\bo que voce fez hoje\b", t):

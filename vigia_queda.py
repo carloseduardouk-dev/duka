@@ -186,7 +186,54 @@ def gravar_marcador_saida(tipo, pasta=None, agora=None):
         return False
 
 
-def limpar_marcador_saida(pasta=None):
+def _pid_vivo(pid):
+    try:
+        pid = int(pid)
+    except Exception:
+        return False
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except Exception:
+        return False
+    return True
+
+
+def _ler_marcador_saida(pasta=None):
+    caminho = os.path.join(
+        pasta or pasta_ultron(), ARQ_MARCADOR_SAIDA)
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            dados = json.load(f)
+    except Exception:
+        return None
+    return dados if isinstance(dados, dict) else None
+
+
+def limpar_marcador_saida(pasta=None,
+                          preservar_vivo=False):
+    # v7.21.2: na troca de processo, a instancia NOVA
+    # nao apaga o marcador "reiniciando" da ANTIGA
+    # ainda viva — sem ele, a saida da antiga (mesmo
+    # quebrando na limpeza) virava "queda" pro vigia
+    # dela, que reabria outra copia brigando com a
+    # nova: loop de queda pos-atualizacao (08:37).
+    if preservar_vivo:
+        dados = _ler_marcador_saida(pasta)
+        if dados and _pid_vivo(dados.get("pid")) and \
+                int(dados.get("pid") or 0) != os.getpid():
+            try:
+                idade = time.time() - float(
+                    dados.get("quando") or 0)
+            except Exception:
+                idade = 0
+            if idade < 180:
+                return False
     try:
         os.remove(os.path.join(
             pasta or pasta_ultron(), ARQ_MARCADOR_SAIDA))
@@ -195,20 +242,29 @@ def limpar_marcador_saida(pasta=None):
         return False
 
 
-def ler_e_limpar_marcador_saida(pasta=None, desde=None):
+def ler_e_limpar_marcador_saida(pasta=None, desde=None,
+                               pid_esperado=None):
     """Devolve "dormindo"/"reiniciando" ou None.
 
     desde = inicio (relogio de parede) da execucao da
     filha: marcador anterior a isso e sobra velha,
     ignorado e apagado — nunca segura a volta.
+    pid_esperado: marcador de OUTRA instancia ainda
+    viva nao e consumido aqui (v7.21.2).
     """
     pasta = pasta or pasta_ultron()
-    caminho = os.path.join(pasta, ARQ_MARCADOR_SAIDA)
-    try:
-        with open(caminho, encoding="utf-8") as f:
-            dados = json.load(f)
-    except Exception:
+    dados = _ler_marcador_saida(pasta)
+    if dados is None:
         return None
+    if pid_esperado:
+        try:
+            pid_marcador = int(dados.get("pid") or 0)
+        except Exception:
+            pid_marcador = 0
+        if pid_marcador and \
+                pid_marcador != int(pid_esperado) and \
+                _pid_vivo(pid_marcador):
+            return None
     limpar_marcador_saida(pasta)
     if not isinstance(dados, dict):
         return None
@@ -438,7 +494,8 @@ class _Vigia(object):
         # Abertura manual: marcador de saida que sobrou
         # de antes nao vale mais (o Carlos abriu de
         # novo — dormiu ate ele querer, e ele quis).
-        limpar_marcador_saida(self.pasta)
+        limpar_marcador_saida(self.pasta,
+                              preservar_vivo=True)
         tentativa_queda = 0
         voltas_fechamento = 0
         ultimo_codigo = None
@@ -495,6 +552,7 @@ class _Vigia(object):
                     except Exception:
                         pass
                 return 1
+            pid_filho = getattr(self.filho, "pid", None)
             codigo = self.filho.wait()
             if log_janela is not None:
                 try:
@@ -515,7 +573,8 @@ class _Vigia(object):
             # instancia nova cuidar dela mesma
             # (reiniciando) — nunca duplica.
             marcador = ler_e_limpar_marcador_saida(
-                self.pasta, desde=inicio_parede)
+                self.pasta, desde=inicio_parede,
+                pid_esperado=pid_filho)
             motivo = marcador or classificar_saida(codigo)
             if motivo in ("dormindo", "reiniciando",
                       "desligado"):
