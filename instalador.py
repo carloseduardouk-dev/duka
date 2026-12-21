@@ -603,7 +603,7 @@ def extrair_pedido_instalacao(texto):
         return None
     t = _limpo(original)
     t = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t)
-    t = re.sub(r"^ultron[, ]+", "", t).strip()
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t).strip()
 
     # Aprender a instalar sozinho (o pedido original dele).
     if re.search(r"\b(aprende|aprenda|aprender)\b[^.]{0,40}"
@@ -815,7 +815,7 @@ def reconhecer_pedido_conexao(texto):
     descoberta de rede, nao instalacao (descoberta_rede)."""
     t = _limpo(texto)
     t = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t)
-    t = re.sub(r"^ultron[, ]+", "", t).strip()
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t).strip()
     if not re.search(
             r"\b(conecta|conecte|conectar|ligar|ligue|liga|parear|pareia|pareie|"
             r"falar com|fala com|acessar|acessa|entrar no|"
@@ -1868,7 +1868,7 @@ def reconhecer_pedido_abrir(texto):
         return None
     t = _limpo(original)
     t = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t)
-    t = re.sub(r"^ultron[, ]+", "", t).strip()
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t).strip()
     # "abre o youtube na tv" e da TV; "abre essa noticia"
     # e do letreiro: nao rouba.
     if re.search(r"\b(na tv|no celular|essa noticia|"

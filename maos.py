@@ -65,7 +65,7 @@ def _norm(texto):
                 if not unicodedata.combining(c))
     t = re.sub(r"\s+", " ", t).strip(" .!?")
     t = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t)
-    t = re.sub(r"^ultron[, ]+", "", t).strip()
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t).strip()
     return t
 
 

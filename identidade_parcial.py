@@ -552,15 +552,11 @@ def semelhante_negado(cfg, desc, agora_ts,
     return False
 
 
-def reconhecer(cfg, desc):
-    """Melhor dono do parcial, ou None. Uma amostra
-    so nomeia tatuagem praticamente igual; mao/
-    corpo pede repeticao no perfil ou score altissimo
-    sustentado (quem chama conta as leituras)."""
+def _candidatos(cfg, desc):
     desc = descritor_valido(desc)
     perfis = (cfg or {}).get("identidade_parcial") or {}
     if not desc or not isinstance(perfis, dict):
-        return None
+        return []
     candidatos = []
     for perfil in perfis.values():
         if not isinstance(perfil, dict):
@@ -573,8 +569,6 @@ def reconhecer(cfg, desc):
         scores = sorted(
             (semelhanca(desc, a) for a in amostras),
             reverse=True)
-        # Melhor + apoio da segunda amostra parecida:
-        # perfil repetido vale mais que um acaso.
         score = scores[0]
         if len(scores) > 1:
             score = 0.78 * scores[0] + 0.22 * scores[1]
@@ -590,6 +584,18 @@ def reconhecer(cfg, desc):
     candidatos = [c for c in candidatos if c["nome"]]
     candidatos.sort(key=lambda c: c["score"],
                     reverse=True)
+    return candidatos
+
+
+def reconhecer(cfg, desc):
+    """Melhor dono do parcial, ou None. Uma amostra
+    so nomeia tatuagem praticamente igual; mao/
+    corpo pede repeticao no perfil ou score altissimo
+    sustentado (quem chama conta as leituras)."""
+    desc = descritor_valido(desc)
+    if not desc:
+        return None
+    candidatos = _candidatos(cfg, desc)
     if not candidatos:
         return None
     melhor = candidatos[0]
@@ -608,6 +614,48 @@ def reconhecer(cfg, desc):
         return None
     return melhor
 
+
+def reconhecer_combinado_cortado(
+        cfg, descricoes, celular_presente=None,
+        movimento=False, pessoa_yolo=False):
+    """Pessoa cortada na borda/perto (sala 19/12
+    05:27: tronco/braco/tatuagem do Senhor viraram
+    desconhecido). Tenta o melhor parcial entre as
+    leituras; abaixo do limiar normal so nomeia com
+    TODOS os sinais juntos: tatuagem conhecida com
+    >=2 amostras e score >=0,86 com margem, celular
+    dele na rede, parcial mexendo e YOLO pessoa no
+    quadro. Sem um sinal, nao chuta."""
+    descricoes = [d for d in (descricoes or [])
+                  if descritor_valido(d)]
+    for desc in descricoes:
+        achado = reconhecer(cfg, desc)
+        if achado:
+            return dict(achado, combinado=False)
+    if not (celular_presente is True and movimento
+            and pessoa_yolo):
+        return None
+    melhor = None
+    for desc in descricoes:
+        if not desc.get("tatuagem") or not desc.get(
+                "toca_borda"):
+            continue
+        candidatos = _candidatos(cfg, desc)
+        if not candidatos:
+            continue
+        cand = candidatos[0]
+        if len(candidatos) > 1 and \
+                cand["score"] - candidatos[1]["score"] \
+                < MARGEM_NOME:
+            continue
+        if cand["amostras"] >= 2 and \
+                cand["score"] >= 0.86 and (
+                melhor is None
+                or cand["score"] > melhor["score"]):
+            melhor = cand
+    if melhor:
+        return dict(melhor, combinado=True)
+    return None
 
 def resumo(cfg):
     perfil = _perfil(cfg or {}, "Carlos")

@@ -3115,7 +3115,7 @@ class MotorModoVivo(object):
                 for c in candidatos[:5]],
         }
         return (
-            "Você é o Ultron, morador autônomo do PC do Carlos, "
+            "Você é o DUKA (antes Ultron), morador autônomo do PC do Carlos, "
             "com memória persistente e Diário do Ultron — nunca "
             "responda como assistente de IA ou modelo de "
             "linguagem. "
@@ -3801,8 +3801,54 @@ class ServicoModoVivo(object):
             import conecta_tudo as _ct_gatilho
             _ct_gatilho.registrar_gatilho_atualizacao(
                 self._atualizar_correio_agora)
+            # Sala direta pela tailnet (v7.23.4):
+            # POST /sala do app entra na Conversa pelo
+            # mesmo turno do Telegram/correio.
+            _ct_gatilho.registrar_tratador_sala(
+                self._sala_direta)
         except Exception:
             pass
+
+    def _sala_direta(self, texto, mensagem):
+        """Mensagem do app pela tailnet: conversa vai
+        pra Conversa (resposta assincrona assinada
+        DUKA); SUPORTE guardado e avisado ao Senhor,
+        sem resposta comum. Segredo ja barrado em
+        sala_app.receber_mensagem."""
+        mensagem = mensagem or {}
+        tipo = str(mensagem.get("tipo") or "conversa")
+        try:
+            self.motor.registrar(
+                "sala_app",
+                "Mensagem do Senhor na sala do app "
+                "(%s, tailnet)" % tipo,
+                motivo="sala dos tres direta",
+                resultado=("guardado pra responder"
+                           if tipo == "suporte"
+                           else "entregue pra Conversa"),
+                origem="sala_app")
+        except Exception:
+            pass
+        if tipo == "suporte":
+            self._avisar({
+                "tipo": "conversa",
+                "mensagem": "Senhor, chegou pedido de "
+                            "SUPORTE na sala do app — "
+                            "guardei. Diz 'responder "
+                            "tal pessoa' com o ditado "
+                            "que eu mando a resposta "
+                            "assinada.",
+                "importante": True,
+                "expressao": "Atento",
+                "humor": self.estado.get("humor"),
+                "energia": self.estado.get("energia")})
+            return None
+        self._avisar({
+            "tipo": "sala_app_mensagem",
+            "mensagem": texto,
+            "sala_id": mensagem.get("id"),
+            "sala_tipo": tipo})
+        return None
 
     def _atualizar_correio_agora(self):
         """Cutucao da Muse pela porta: baixa da caixa
@@ -4591,6 +4637,143 @@ class ServicoModoVivo(object):
 
         threading.Thread(target=_rodar, daemon=True).start()
 
+
+    def _tick_sala_app(self, agora_ts):
+        """Sala dos tres do app (v7.23.3): de minuto em
+        minuto baixa so a sala do correio, deixa sinal
+        de presenca (selo do app, sem spam) e entrega
+        mensagem nova do Senhor pra Conversa pelo mesmo
+        caminho do Telegram. Resposta volta assinada
+        DUKA no respostas.json. So dorme/correio
+        desligado segura."""
+        if agora_ts - getattr(self, "_ultimo_tick_sala",
+                              0.0) < 60:
+            return
+        self._ultimo_tick_sala = agora_ts
+        if not self.estado.get("correio", True) \
+                or not self.ativo:
+            return
+        if getattr(self, "_conferindo_sala", False):
+            return
+        self._conferindo_sala = True
+
+        def _rodar():
+            try:
+                import sala_app as _sala
+                pasta = self.motor.pasta_dados
+                descida = _sala.baixar_sala(
+                    pasta_dados=pasta)
+                if not descida.get("ok"):
+                    self._erro_sala_uma_vez(
+                        descida.get("erro") or "descida")
+                    return
+                versao = ""
+                try:
+                    import atualizador as _at_sala
+                    versao = _at_sala.versao_atual()
+                except Exception:
+                    pass
+                _sala.registrar_presenca(
+                    pasta_dados=pasta, versao=versao)
+
+                def _responder(texto, mensagem):
+                    # SUPORTE pelo correio: ja guardado
+                    # em sala_app; so avisa o Senhor.
+                    if str(mensagem.get("tipo") or "") \
+                            == "suporte":
+                        self._avisar({
+                            "tipo": "conversa",
+                            "mensagem": "Senhor, chegou "
+                                        "pedido de "
+                                        "SUPORTE na sala "
+                                        "do app — "
+                                        "guardei. Diz "
+                                        "'responder tal "
+                                        "pessoa' com o "
+                                        "ditado que eu "
+                                        "mando a resposta "
+                                        "assinada.",
+                            "importante": True,
+                            "expressao": "Atento",
+                            "humor": self.estado.get(
+                                "humor"),
+                            "energia": self.estado.get(
+                                "energia")})
+                        return None
+                    # Segredo nunca entra na sala nem
+                    # segue pra Conversa por aqui.
+                    if _sala.texto_limpo(texto) != \
+                            str(texto or "").strip():
+                        return _sala.TEXTO_RECUSA_SEGREDO
+                    self._avisar({
+                        "tipo": "sala_app_mensagem",
+                        "mensagem": texto,
+                        "sala_id": mensagem.get("id"),
+                        "sala_tipo": mensagem.get(
+                            "tipo") or "conversa"})
+                    return None  # assincrono: volta
+                    # pelo turno da Conversa
+
+                def _registrar(mensagem, _resp):
+                    try:
+                        self.motor.registrar(
+                            "sala_app",
+                            "Mensagem do Senhor na sala "
+                            "do app (%s)" % (
+                                mensagem.get("tipo")
+                                or "conversa"),
+                            motivo="sala dos tres pelo "
+                                   "correio",
+                            resultado="entregue pra "
+                                      "Conversa",
+                            origem="sala_app")
+                    except Exception:
+                        pass
+
+                resultado = _sala.conferir(
+                    _responder, pasta_dados=pasta,
+                    registrar_fn=_registrar)
+                if resultado.get("erro"):
+                    self._erro_sala_uma_vez(
+                        resultado["erro"])
+            except Exception as exc:
+                self._erro_sala_uma_vez(str(exc)[:160])
+            finally:
+                self._conferindo_sala = False
+
+        threading.Thread(target=_rodar, daemon=True,
+                         name="duka-sala-app").start()
+
+    def _erro_sala_uma_vez(self, erro):
+        # Confessa uma vez por erro igual, sem spam;
+        # fila oculta pra Muse, Diario honesto.
+        assinatura = str(erro or "")[:160]
+        # v7.24.7: carimbo de hora do rclone nao
+        # fura o "uma vez" (13:33/13:34/13:35 era
+        # o mesmo erro de DNS 3x na fila).
+        import re as _re_sala
+        assinatura_norm = _re_sala.sub(
+            r"\d+", "#", assinatura)
+        if getattr(self, "_ultimo_erro_sala", "") == \
+                assinatura_norm:
+            return
+        self._ultimo_erro_sala = assinatura_norm
+        try:
+            self.motor.registrar(
+                "sala_app_erro",
+                "Tropecei na sala do app",
+                motivo=assinatura,
+                resultado="tento de novo no proximo "
+                          "minuto, sem apagar nada",
+                origem="sala_app")
+        except Exception:
+            pass
+        try:
+            import erros_muse
+            erros_muse.enfileirar(
+                "sala do app", assinatura)
+        except Exception:
+            pass
 
     def _tick_atualizacao_correio(self, agora_ts):
         """Ele mesmo se atualiza (ordem 18/12 05:10):
@@ -6651,7 +6834,7 @@ class ServicoModoVivo(object):
                         "pro meu cerebro de visao — apaguei "
                         "o temporario sem enviar nada.")
             prompt = (
-                "Voce e o Ultron, mordomo britanico que "
+                "Voce e o DUKA (antes Ultron), mordomo britanico que "
                 "mora no PC do Carlos. Ele pediu: 'o que "
                 "voce ta vendo?'. Descreva a tela em "
                 "portugues, curto e util: programa em "
@@ -6926,6 +7109,7 @@ class ServicoModoVivo(object):
                 # silencio da madrugada.
                 self._tick_correio(agora_ts)
                 self._tick_atualizacao_correio(agora_ts)
+                self._tick_sala_app(agora_ts)
                 # Proposta de instalacao 1x/hora (uma vez
                 # so, sem spam) e descoberta a cada 30 min
                 # (v6.8.4), fora da madrugada.
@@ -7195,7 +7379,7 @@ def executar_comando_chat(texto, servico=None):
     """Comandos do Modo Vivo no chat. (atendido, resposta)."""
     t = _sem_acento((texto or "").strip().lower())
     t = re.sub(r"^(ei|oi|ola|hey) ", "", t)
-    t = re.sub(r"^ultron[, ]+", "", t).strip(" .!?")
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t).strip(" .!?")
     if not t:
         return False, ""
     # Pedido de memoria (v6.7.7) nao e Modo Vivo nem diario:

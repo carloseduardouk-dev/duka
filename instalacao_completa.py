@@ -598,7 +598,7 @@ def reconhecer(texto):
     t = re.sub(r"[^a-z0-9 ]+", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
     t = re.sub(r"^(ei|oi|ola|hey) ", "", t)
-    t = re.sub(r"^ultron ", "", t)
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis) ", "", t)
     if not t:
         return None
     # v7.10.4: lista/apps/instalado da TV nunca e

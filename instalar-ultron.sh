@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Instalar o Ultron LEVE no Linux (Mint/Ubuntu/Debian).
+# Instalar o DUKA LEVE no Linux (Mint/Ubuntu/Debian).
 # Estagio 1 de 2: um sim instala so o essencial pra
 # abrir a Inicio (Python + PyQt5, fonte oficial apt),
 # copia, cria atalho + comando `ultron`, testa e ABRE
 # a Inicio. O resto (camera/rosto, voz Piper, audio,
 # Google...) entra depois, pelo botao "Instalar
-# completo" dentro do Ultron, com um sim so.
+# completo" dentro do DUKA, com um sim so.
 set -u
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 # Zip/clone do GitHub: codigo ao lado do script.
 # Pacote dos botoes: codigo em ultron/. Os dois servem.
 if [ -f "$AQUI/entalho.py" ]; then ORIGEM="$AQUI";
 else ORIGEM="$AQUI/ultron"; fi
-DESTINO="${ULTRON_DESTINO:-$HOME/jarvis}"
+DESTINO="${ULTRON_DESTINO:-$HOME/DUKA}"
 DRY=0; ABRIR=1
 for arg in "$@"; do
   case "$arg" in
@@ -29,7 +29,7 @@ rodar() {
   "$@" || parar "o comando acima falhou." "confere a internet e roda ./instalar-ultron.sh de novo (nao quebra o que ja fez)."
 }
 
-echo "Ultron LEVE no Linux, Senhor (estagio 1 de 2)."
+echo "DUKA LEVE no Linux, Senhor (estagio 1 de 2)."
 echo "Um sim instala so o essencial pra abrir a Inicio:"
 echo "  apt oficial: python3 python3-venv python3-pyqt5"
 echo "  (se ja tiver, nem baixo; sudo so se faltar)"
@@ -38,7 +38,7 @@ echo "ultron no terminal (~/.local/bin, sem sudo), acordar"
 echo "com o PC, testo e abro a Inicio."
 echo "O completo (camera/rosto, voz Piper, audio, Google)"
 echo "entra depois pelo botao 'Instalar completo' na"
-echo "Inicio do Ultron, com um sim so e tamanho na tela."
+echo "Inicio do DUKA, com um sim so e tamanho na tela."
 echo "Se ja houver Ultron em $DESTINO, faco backup do"
 echo "codigo e preservo dados/cofres."
 printf "Instalar o leve agora? [s/N] "
@@ -49,7 +49,7 @@ case "$RESPOSTA" in
 esac
 
 echo "[1/5] Conferindo o sistema..."
-[ -f "$ORIGEM/entalho.py" ] || parar "nao achei o codigo do Ultron junto do script." "extrai o zip/clone inteiro e roda de dentro da pasta."
+[ -f "$ORIGEM/entalho.py" ] || parar "nao achei o codigo do DUKA junto do script." "extrai o zip/clone inteiro e roda de dentro da pasta."
 command -v apt-get >/dev/null 2>&1 || parar "nao achei o apt (so Mint/Ubuntu/Debian)." "usa um PC Mint/Ubuntu/Debian ou me pede outro caminho."
 
 echo "[2/5] Essencial leve (Python + PyQt5; so se faltar)..."
@@ -64,7 +64,7 @@ else
   rodar $SUDO apt-get install -y --no-install-recommends python3 python3-venv python3-pyqt5
 fi
 
-echo "[3/5] Copiando o Ultron pra $DESTINO..."
+echo "[3/5] Copiando o DUKA pra $DESTINO..."
 if [ "$DRY" = "1" ]; then
   echo "  + mkdir -p $DESTINO && cp -a $ORIGEM/. $DESTINO/"
 else
@@ -89,7 +89,7 @@ if [ "$DRY" = "1" ]; then
   echo "  + $DESTINO/venv/bin/python -c 'import PyQt5'"
 else
   [ -x "$DESTINO/venv/bin/python" ] || python3 -m venv --system-site-packages "$DESTINO/venv" || parar "nao consegui criar o venv." "confere o python3-venv e roda de novo."
-  "$DESTINO/venv/bin/python" -m py_compile "$DESTINO/entalho.py" || parar "o codigo nao compilou." "manda print desta tela pro Ultron/Muse."
+  "$DESTINO/venv/bin/python" -m py_compile "$DESTINO/entalho.py" || parar "o codigo nao compilou." "manda print desta tela pro DUKA/Muse."
   "$DESTINO/venv/bin/python" -c "import PyQt5" || parar "o PyQt5 nao importou." "roda de novo; se repetir, manda print."
 fi
 PY="$DESTINO/venv/bin/python"
@@ -97,37 +97,39 @@ PY="$DESTINO/venv/bin/python"
 
 echo "[5/5] Atalho no menu + comando ultron + acordar com o PC..."
 if [ "$DRY" = "1" ]; then
-  echo "  + atalho ~/.local/share/applications/ultron.desktop (abre a Inicio)"
-  echo "  + autostart ~/.config/autostart/ultron.desktop"
+  echo "  + atalho ~/.local/share/applications/duka.desktop (abre a Inicio)"
+  echo "  + autostart ~/.config/autostart/duka.desktop"
   echo "  + comando ~/.local/bin/ultron (sem sudo; abre a Inicio, instancia unica)"
 else
   mkdir -p "$HOME/.local/share/applications" "$HOME/.config/autostart" "$HOME/.local/bin" || parar "nao consegui criar as pastas de atalho." "confere permissao na sua pasta e roda de novo."
-  for ALVO in "$HOME/.local/share/applications/ultron.desktop" "$HOME/.config/autostart/ultron.desktop"; do
-    EXTRA=" --inicio"; [ "$ALVO" = "$HOME/.config/autostart/ultron.desktop" ] && EXTRA=" --autostart"
+  for ALVO in "$HOME/.local/share/applications/duka.desktop" "$HOME/.config/autostart/duka.desktop"; do
+    EXTRA=" --inicio"; [ "$ALVO" = "$HOME/.config/autostart/duka.desktop" ] && EXTRA=" --autostart"
     cat > "$ALVO" <<EOF
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Ultron
+Name=DUKA
 Comment=Assistente Pessoal Inteligente
 Exec=$PY $DESTINO/entalho.py$EXTRA
 Path=$DESTINO
 Icon=$DESTINO/icone-ultron.png
 Terminal=false
 Categories=Utility;Office;
-Keywords=assistente;ia;jarvis;ultron;
+Keywords=assistente;ia;duka;jarvis;ultron;
 StartupNotify=false
 EOF
     chmod +x "$ALVO"
   done
   cat > "$HOME/.local/bin/ultron" <<EOF
 #!/usr/bin/env bash
-# Comando ultron: abre a Inicio do Ultron. Se ele ja
+# Comando ultron: abre a Inicio do DUKA. Se ele ja
 # estiver de pe (pilula/painel), acorda a janela que
 # existe em vez de abrir segunda copia.
 exec "$PY" "$DESTINO/entalho.py" --inicio "\$@"
 EOF
   chmod +x "$HOME/.local/bin/ultron"
+  cp "$HOME/.local/bin/ultron" "$HOME/.local/bin/duka"
+  chmod +x "$HOME/.local/bin/duka"
   case ":$PATH:" in
     *":$HOME/.local/bin:"*)
       echo "  comando ultron pronto: e so digitar ultron no terminal." ;;
@@ -142,7 +144,7 @@ EOF
   esac
 fi
 
-echo "Pronto, Senhor. Ultron leve instalado e testado."
+echo "Pronto, Senhor. DUKA leve instalado e testado."
 echo "Pra o resto: botao 'Instalar completo' na Inicio (um sim so)."
 if [ "$ABRIR" = "0" ]; then
   echo "Nao abri porque voce pediu --nao-abrir. Digita ultron quando quiser."
@@ -157,7 +159,7 @@ if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${ULTRON_ABRI
   echo "Quando estiver na area de trabalho, digita ultron no terminal."
   exit 0
 fi
-echo "Abrindo a Inicio do Ultron..."
+echo "Abrindo a Inicio do DUKA..."
 if [ -n "${ULTRON_ABRIDOR:-}" ]; then
   "$ULTRON_ABRIDOR" "$PY" "$DESTINO/entalho.py" --inicio >/dev/null 2>&1 &
 else

@@ -132,11 +132,13 @@ _IMPORTANCIA_PADRAO = {"pessoa": 7, "lugar": 6, "coisa": 5, "fato": 5}
 # apagar). "mora em" so pode apontar pra um lugar vigente.
 _RELACOES_UNICAS = {"mora em", "trabalha em", "trabalha como"}
 # No central da memoria (v6.7.10): entidade real, fixada.
-NOME_NUCLEO = "Núcleo Ultron"
+NOME_NUCLEO = "Núcleo DUKA"
 ID_NUCLEO = "nucleo-ultron"
-ALIASES_NUCLEO = ("Núcleo", "núcleo", "nucleo", "Ultron",
+ALIASES_NUCLEO = ("Núcleo", "núcleo", "nucleo", "DUKA",
+                  "duka", "nucleo duka", "Ultron",
                   "ultron", "nucleo ultron")
-_NOMES_NUCLEO = {"nucleo", "nucleo ultron", "ultron"}
+_NOMES_NUCLEO = {"nucleo", "nucleo duka", "duka",
+                 "nucleo ultron", "ultron"}
 _ROTULO_LIGADO_NUCLEO = "ligado ao"
 _GARANTINDO_CONEXAO = {"ativo": False}
 # Origem (v6.7.12): ids estaveis dos nos de origem, pra

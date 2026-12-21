@@ -954,7 +954,7 @@ def prompt_resumo_noticia(manchete):
     nada de inventar fato alem delas."""
     item = normalizar_manchete(manchete)
     return (
-        "Voce e o Ultron, mordomo do Carlos. Comente a "
+        "Voce e o DUKA (antes Ultron), mordomo do Carlos. Comente a "
         "manchete abaixo em portugues, em no maximo 2 "
         "frases curtas, SOMENTE com o que esta na "
         "manchete e na fonte. Nao invente fato, numero, "

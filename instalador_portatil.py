@@ -29,7 +29,7 @@
 # precisa (fontes oficiais: apt/pip/winget), copia,
 # cria atalho/autostart, testa e abre. Opcional pesado
 # (Piper/Ollama/modelos, camera, Casa/HA, TV, chaves)
-# nao e fingido: configura depois dentro do Ultron.
+# nao e fingido: configura depois dentro do DUKA.
 # Sem Qt: testavel sozinho, com pastas temporarias.
 import hashlib
 import os
@@ -111,7 +111,7 @@ def _limpo(texto):
     t = re.sub(r"[^a-z0-9 ]+", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
     t = re.sub(r"^(ei|oi|ola|hey) ", "", t)
-    t = re.sub(r"^ultron ", "", t)
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis) ", "", t)
     t = re.sub(r" (por favor|pfv|viu|ai)$", "", t)
     return t.strip()
 
@@ -143,7 +143,7 @@ def reconhecer(texto):
         r"(pc|computador|notebook)\b", t))
     ultron = bool(re.search(r"\bultron\b", t))
     # "instala o spotify no windows": objeto e programa,
-    # nao o Ultron. So ultron/outro pc/instalador valem.
+    # nao o DUKA. So ultron/outro pc/instalador valem.
     objeto_programa = bool(re.search(
         r"\b(instala|instalar|instale)\s+(o|a)\s+"
         r"(?!ultron\b)[a-z0-9]+\s+(no|na|em|pro|pra)\b",
@@ -417,7 +417,7 @@ def texto_pronto(resultado):
         "Pronto, Senhor: instalador %s %s em %s "
         "(~%s MB, sem segredo/cofre/dado pessoal). %s "
         "Piper/Ollama, câmera, Casa, TV e chaves são "
-        "opcionais: configura depois dentro do Ultron, "
+        "opcionais: configura depois dentro do DUKA, "
         "sem fingir que já vieram."
         % (rotulo(sistema), resultado.get("versao"),
            resultado.get("caminho"), mb, passo))
@@ -438,7 +438,7 @@ def _extras_do_pacote(sistema, versao):
 
 
 def _leia_me_linux(versao):
-    return """# Instalar o Ultron %s em outro PC Linux (dois estágios)
+    return """# Instalar o DUKA %s em outro PC Linux (dois estágios)
 
 Senhor, é um sim só no estágio 1 (leve):
 
@@ -447,7 +447,7 @@ Senhor, é um sim só no estágio 1 (leve):
 3. Ele mostra o que vai instalar e pergunta uma vez.
    Diz `s` e espera: só o essencial pra abrir a Início
    (Python + PyQt5 pelo apt oficial, só se faltar),
-   cópia pra `~/jarvis`, atalho no menu, comando
+   cópia pra `~/DUKA`, atalho no menu, comando
    `ultron` no terminal (`~/.local/bin`, sem sudo),
    acordar com o PC, teste e **abre a Início** no fim
    (conferindo; se não abrir, ele confessa).
@@ -470,7 +470,7 @@ segredo, cofre, memória, foto, Diário nem conversa.
 
 
 def _leia_me_windows(versao):
-    return """# Instalar o Ultron %s no Windows (dois estágios)
+    return """# Instalar o DUKA %s no Windows (dois estágios)
 
 Senhor, é um sim só no estágio 1 (leve):
 
@@ -504,20 +504,20 @@ conversa do outro PC.
 
 
 _SH_LINUX = r'''#!/usr/bin/env bash
-# Instalar o Ultron LEVE no Linux (Mint/Ubuntu/Debian).
+# Instalar o DUKA LEVE no Linux (Mint/Ubuntu/Debian).
 # Estagio 1 de 2: um sim instala so o essencial pra
 # abrir a Inicio (Python + PyQt5, fonte oficial apt),
 # copia, cria atalho + comando `ultron`, testa e ABRE
 # a Inicio. O resto (camera/rosto, voz Piper, audio,
 # Google...) entra depois, pelo botao "Instalar
-# completo" dentro do Ultron, com um sim so.
+# completo" dentro do DUKA, com um sim so.
 set -u
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 # Zip/clone do GitHub: codigo ao lado do script.
 # Pacote dos botoes: codigo em ultron/. Os dois servem.
 if [ -f "$AQUI/entalho.py" ]; then ORIGEM="$AQUI";
 else ORIGEM="$AQUI/ultron"; fi
-DESTINO="${ULTRON_DESTINO:-$HOME/jarvis}"
+DESTINO="${ULTRON_DESTINO:-$HOME/DUKA}"
 DRY=0; ABRIR=1
 for arg in "$@"; do
   case "$arg" in
@@ -534,7 +534,7 @@ rodar() {
   "$@" || parar "o comando acima falhou." "confere a internet e roda ./instalar-ultron.sh de novo (nao quebra o que ja fez)."
 }
 
-echo "Ultron LEVE no Linux, Senhor (estagio 1 de 2)."
+echo "DUKA LEVE no Linux, Senhor (estagio 1 de 2)."
 echo "Um sim instala so o essencial pra abrir a Inicio:"
 echo "  apt oficial: python3 python3-venv python3-pyqt5"
 echo "  (se ja tiver, nem baixo; sudo so se faltar)"
@@ -543,7 +543,7 @@ echo "ultron no terminal (~/.local/bin, sem sudo), acordar"
 echo "com o PC, testo e abro a Inicio."
 echo "O completo (camera/rosto, voz Piper, audio, Google)"
 echo "entra depois pelo botao 'Instalar completo' na"
-echo "Inicio do Ultron, com um sim so e tamanho na tela."
+echo "Inicio do DUKA, com um sim so e tamanho na tela."
 echo "Se ja houver Ultron em $DESTINO, faco backup do"
 echo "codigo e preservo dados/cofres."
 printf "Instalar o leve agora? [s/N] "
@@ -554,7 +554,7 @@ case "$RESPOSTA" in
 esac
 
 echo "[1/5] Conferindo o sistema..."
-[ -f "$ORIGEM/entalho.py" ] || parar "nao achei o codigo do Ultron junto do script." "extrai o zip/clone inteiro e roda de dentro da pasta."
+[ -f "$ORIGEM/entalho.py" ] || parar "nao achei o codigo do DUKA junto do script." "extrai o zip/clone inteiro e roda de dentro da pasta."
 command -v apt-get >/dev/null 2>&1 || parar "nao achei o apt (so Mint/Ubuntu/Debian)." "usa um PC Mint/Ubuntu/Debian ou me pede outro caminho."
 
 echo "[2/5] Essencial leve (Python + PyQt5; so se faltar)..."
@@ -569,7 +569,7 @@ else
   rodar $SUDO apt-get install -y --no-install-recommends python3 python3-venv python3-pyqt5
 fi
 
-echo "[3/5] Copiando o Ultron pra $DESTINO..."
+echo "[3/5] Copiando o DUKA pra $DESTINO..."
 if [ "$DRY" = "1" ]; then
   echo "  + mkdir -p $DESTINO && cp -a $ORIGEM/. $DESTINO/"
 else
@@ -594,7 +594,7 @@ if [ "$DRY" = "1" ]; then
   echo "  + $DESTINO/venv/bin/python -c 'import PyQt5'"
 else
   [ -x "$DESTINO/venv/bin/python" ] || python3 -m venv --system-site-packages "$DESTINO/venv" || parar "nao consegui criar o venv." "confere o python3-venv e roda de novo."
-  "$DESTINO/venv/bin/python" -m py_compile "$DESTINO/entalho.py" || parar "o codigo nao compilou." "manda print desta tela pro Ultron/Muse."
+  "$DESTINO/venv/bin/python" -m py_compile "$DESTINO/entalho.py" || parar "o codigo nao compilou." "manda print desta tela pro DUKA/Muse."
   "$DESTINO/venv/bin/python" -c "import PyQt5" || parar "o PyQt5 nao importou." "roda de novo; se repetir, manda print."
 fi
 PY="$DESTINO/venv/bin/python"
@@ -602,37 +602,39 @@ PY="$DESTINO/venv/bin/python"
 
 echo "[5/5] Atalho no menu + comando ultron + acordar com o PC..."
 if [ "$DRY" = "1" ]; then
-  echo "  + atalho ~/.local/share/applications/ultron.desktop (abre a Inicio)"
-  echo "  + autostart ~/.config/autostart/ultron.desktop"
+  echo "  + atalho ~/.local/share/applications/duka.desktop (abre a Inicio)"
+  echo "  + autostart ~/.config/autostart/duka.desktop"
   echo "  + comando ~/.local/bin/ultron (sem sudo; abre a Inicio, instancia unica)"
 else
   mkdir -p "$HOME/.local/share/applications" "$HOME/.config/autostart" "$HOME/.local/bin" || parar "nao consegui criar as pastas de atalho." "confere permissao na sua pasta e roda de novo."
-  for ALVO in "$HOME/.local/share/applications/ultron.desktop" "$HOME/.config/autostart/ultron.desktop"; do
-    EXTRA=" --inicio"; [ "$ALVO" = "$HOME/.config/autostart/ultron.desktop" ] && EXTRA=" --autostart"
+  for ALVO in "$HOME/.local/share/applications/duka.desktop" "$HOME/.config/autostart/duka.desktop"; do
+    EXTRA=" --inicio"; [ "$ALVO" = "$HOME/.config/autostart/duka.desktop" ] && EXTRA=" --autostart"
     cat > "$ALVO" <<EOF
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Ultron
+Name=DUKA
 Comment=Assistente Pessoal Inteligente
 Exec=$PY $DESTINO/entalho.py$EXTRA
 Path=$DESTINO
 Icon=$DESTINO/icone-ultron.png
 Terminal=false
 Categories=Utility;Office;
-Keywords=assistente;ia;jarvis;ultron;
+Keywords=assistente;ia;duka;jarvis;ultron;
 StartupNotify=false
 EOF
     chmod +x "$ALVO"
   done
   cat > "$HOME/.local/bin/ultron" <<EOF
 #!/usr/bin/env bash
-# Comando ultron: abre a Inicio do Ultron. Se ele ja
+# Comando ultron: abre a Inicio do DUKA. Se ele ja
 # estiver de pe (pilula/painel), acorda a janela que
 # existe em vez de abrir segunda copia.
 exec "$PY" "$DESTINO/entalho.py" --inicio "\$@"
 EOF
   chmod +x "$HOME/.local/bin/ultron"
+  cp "$HOME/.local/bin/ultron" "$HOME/.local/bin/duka"
+  chmod +x "$HOME/.local/bin/duka"
   case ":$PATH:" in
     *":$HOME/.local/bin:"*)
       echo "  comando ultron pronto: e so digitar ultron no terminal." ;;
@@ -647,7 +649,7 @@ EOF
   esac
 fi
 
-echo "Pronto, Senhor. Ultron leve instalado e testado."
+echo "Pronto, Senhor. DUKA leve instalado e testado."
 echo "Pra o resto: botao 'Instalar completo' na Inicio (um sim so)."
 if [ "$ABRIR" = "0" ]; then
   echo "Nao abri porque voce pediu --nao-abrir. Digita ultron quando quiser."
@@ -662,7 +664,7 @@ if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${ULTRON_ABRI
   echo "Quando estiver na area de trabalho, digita ultron no terminal."
   exit 0
 fi
-echo "Abrindo a Inicio do Ultron..."
+echo "Abrindo a Inicio do DUKA..."
 if [ -n "${ULTRON_ABRIDOR:-}" ]; then
   "$ULTRON_ABRIDOR" "$PY" "$DESTINO/entalho.py" --inicio >/dev/null 2>&1 &
 else
@@ -686,7 +688,7 @@ exit 1
 '''
 
 _BAT_WINDOWS = r'''@echo off
-rem Instalar o Ultron LEVE no Windows: dois cliques, um sim.
+rem Instalar o DUKA LEVE no Windows: dois cliques, um sim.
 rem Abre a pilula/Inicio ao terminar; o completo entra
 rem depois pelo botao "Instalar completo" na Inicio.
 setlocal
@@ -701,14 +703,14 @@ if not "%CODIGO%"=="0" (
 exit /b %CODIGO%
 '''
 
-_PS1_WINDOWS = r'''# Instalar o Ultron LEVE no Windows (estagio 1 de 2).
+_PS1_WINDOWS = r'''# Instalar o DUKA LEVE no Windows (estagio 1 de 2).
 # Dois cliques no instalar-ultron.bat + um sim: instala
 # so o essencial pra abrir a Inicio (Python oficial se
 # faltar, via winget; PyQt5 pelo pip oficial no venv),
 # copia, atalho, comando `ultron` sem admin, testa e
 # ABRE a pilula/Inicio. O resto (camera/rosto, voz
 # Piper, audio, Google...) entra depois, pelo botao
-# "Instalar completo" dentro do Ultron, com um sim so.
+# "Instalar completo" dentro do DUKA, com um sim so.
 param([switch]$DryRun, [switch]$NaoAbrir)
 $ErrorActionPreference = "Stop"
 if ($env:ULTRON_INSTALADOR_DRY_RUN -eq "1") { $DryRun = $true }
@@ -717,7 +719,7 @@ $Aqui = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (Test-Path (Join-Path $Aqui "entalho.py")) { $Origem = $Aqui }
 else { $Origem = Join-Path $Aqui "ultron" }
 if ($env:ULTRON_DESTINO) { $Destino = $env:ULTRON_DESTINO }
-else { $Destino = Join-Path $env:USERPROFILE "Ultron" }
+else { $Destino = Join-Path $env:USERPROFILE "DUKA" }
 
 function Parar($msg, $passo) {
   Write-Host "Parei, Senhor: $msg"
@@ -733,7 +735,7 @@ function Rodar($exe, $args_) {
   }
 }
 
-Write-Host "Ultron LEVE no Windows, Senhor (estagio 1 de 2)."
+Write-Host "DUKA LEVE no Windows, Senhor (estagio 1 de 2)."
 Write-Host "Um sim instala so o essencial pra abrir a Inicio:"
 Write-Host "  Python 3.12 (winget oficial, so se faltar; pode"
 Write-Host "       pedir permissao de administrador - eu aviso)"
@@ -743,7 +745,7 @@ Write-Host "Trabalho, comando ultron no terminal (sem admin),"
 Write-Host "acordar com o Windows, testo e abro a Inicio."
 Write-Host "O completo (camera/rosto, voz Piper, audio, Google)"
 Write-Host "entra depois pelo botao 'Instalar completo' na"
-Write-Host "Inicio do Ultron, com um sim so e tamanho na tela."
+Write-Host "Inicio do DUKA, com um sim so e tamanho na tela."
 Write-Host "Se ja houver Ultron la, faco backup do codigo e"
 Write-Host "preservo dados/cofres."
 $Resposta = Read-Host "Instalar o leve agora? [S/N]"
@@ -754,7 +756,7 @@ if ($Resposta -notmatch '^(s|sim)$') {
 
 Write-Host "[1/5] Conferindo o sistema..."
 if (-not (Test-Path (Join-Path $Origem "entalho.py"))) {
-  Parar "nao achei o codigo do Ultron junto do script." "extrai o zip inteiro e clica de dentro da pasta extraida."
+  Parar "nao achei o codigo do DUKA junto do script." "extrai o zip inteiro e clica de dentro da pasta extraida."
 }
 $Python = $null
 foreach ($cand in @("py", "python")) {
@@ -783,7 +785,7 @@ if ($DryRun) {
 $PyArgs = @()
 if ($Python -eq "py") { $PyArgs = @("-3") }
 
-Write-Host "[3/5] Copiando o Ultron pra $Destino..."
+Write-Host "[3/5] Copiando o DUKA pra $Destino..."
 if ($DryRun) {
   Write-Host "  + copiar $Origem pra $Destino (backup do codigo, dados preservados)"
 } else {
@@ -821,16 +823,16 @@ if ($DryRun) {
 }
 
 Write-Host "[5/5] Atalho + comando ultron (sem admin) + acordar com o Windows..."
-$PastaBin = Join-Path $env:LOCALAPPDATA "Ultron\bin"
+$PastaBin = Join-Path $env:LOCALAPPDATA "DUKA\bin"
 if ($DryRun) {
-  Write-Host "  + atalho Ultron.lnk na Area de Trabalho (abre a Inicio) e na pasta Inicializar"
+  Write-Host "  + atalho DUKA.lnk na Area de Trabalho (abre a Inicio) e na pasta Inicializar"
   Write-Host "  + comando $PastaBin\ultron.cmd + PATH do usuario (HKCU, sem admin)"
 } else {
   $shell = New-Object -ComObject WScript.Shell
   $desktop = [Environment]::GetFolderPath("Desktop")
   $startup = [Environment]::GetFolderPath("Startup")
-  foreach ($alvo in @((Join-Path $desktop "Ultron.lnk"),
-                      (Join-Path $startup "Ultron.lnk"))) {
+  foreach ($alvo in @((Join-Path $desktop "DUKA.lnk"),
+                      (Join-Path $startup "DUKA.lnk"))) {
     $atalho = $shell.CreateShortcut($alvo)
     $atalho.TargetPath = $VenvPyw
     $atalho.Arguments = '"' + (Join-Path $Destino "entalho.py") + '"'
@@ -856,6 +858,7 @@ if ($DryRun) {
         (Join-Path $Destino "entalho.py") + '" --inicio %*')
     )
     Set-Content -Path $cmdUltron -Value $linhas -Encoding Ascii
+    Set-Content -Path (Join-Path $PastaBin "duka.cmd") -Value $linhas -Encoding Ascii
     $pathUsuario = [Environment]::GetEnvironmentVariable(
       "Path", "User")
     if (-not $pathUsuario) { $pathUsuario = "" }
@@ -875,7 +878,7 @@ if ($DryRun) {
   }
 }
 
-Write-Host "Pronto, Senhor. Ultron leve instalado e testado."
+Write-Host "Pronto, Senhor. DUKA leve instalado e testado."
 Write-Host "Pra o resto: botao 'Instalar completo' na Inicio (um sim so)."
 if ($NaoAbrir) {
   Write-Host "Nao abri porque voce pediu -NaoAbrir. Digita ultron quando quiser."
@@ -885,7 +888,7 @@ if ($DryRun) {
   Write-Host "  + abrir a Inicio: $VenvPyw $Destino\entalho.py --inicio"
   exit 0
 }
-Write-Host "Abrindo a Inicio do Ultron..."
+Write-Host "Abrindo a Inicio do DUKA..."
 try {
   if ($env:ULTRON_ABRIDOR) {
     Start-Process $env:ULTRON_ABRIDOR -ArgumentList @(
@@ -898,7 +901,7 @@ try {
   }
 } catch {
   Write-Host "Confesso, Senhor: instalei o leve, mas nao consegui abrir a Inicio ($($_.Exception.Message))."
-  Write-Host "Proximo passo: clica no atalho Ultron da Area de Trabalho ou digita ultron num terminal novo."
+  Write-Host "Proximo passo: clica no atalho DUKA da Area de Trabalho ou digita ultron num terminal novo."
   exit 1
 }
 # Confere de verdade: a janela de pe responde (instancia
@@ -919,6 +922,6 @@ if ($confirmou) {
   exit 0
 }
 Write-Host "Confesso, Senhor: instalei o leve, mas nao consegui confirmar a Inicio aberta."
-Write-Host "Proximo passo: clica no atalho Ultron ou digita ultron num terminal novo; se nao abrir, manda print."
+Write-Host "Proximo passo: clica no atalho DUKA ou digita ultron num terminal novo; se nao abrir, manda print."
 exit 1
 '''
