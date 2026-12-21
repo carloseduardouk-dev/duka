@@ -710,7 +710,7 @@ def reconhecer_aceite_clipboard(texto):
     e aceite."""
     t = _sem_acento(str(texto or "").strip().lower())
     t = re.sub(r"^(ei|oi|ola|hey) ", "", t)
-    t = re.sub(r"^ultron[, ]+", "", t).strip(" .!?")
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t).strip(" .!?")
     t = re.sub(r"\s+", " ", t)
     mapa = {
         "traduzir": ("traduz", "traduz isso", "traduzir",
@@ -1017,7 +1017,7 @@ def reconhecer_comando(texto):
     comando com oferta pendente (quem chama confere)."""
     t = _sem_acento(str(texto or "").strip().lower())
     t = re.sub(r"^(ei|oi|ola|hey) ", "", t)
-    t = re.sub(r"^ultron[, ]+", "", t).strip(" .!?")
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t).strip(" .!?")
     t = re.sub(r"\s+", " ", t)
     if not t:
         return None

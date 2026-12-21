@@ -1136,7 +1136,7 @@ def reconhecer(texto):
     if not bruto or "?" in bruto:
         return None
     t = _norm(bruto)
-    t = re.sub(r"^(ei |oi )?(ultron )+", "", t)
+    t = re.sub(r"^(ei |oi )?((duka|ultron|jarvis) )+", "", t)
     for errado, certo in _TIPOS:
         t = re.sub(r"\b%s\b" % errado, certo, t)
     if _RE_NEGACAO.match(t):

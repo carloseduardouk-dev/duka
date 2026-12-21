@@ -37,7 +37,7 @@
 # Comando LOCAL deterministico (Conversa/Telegram
 # so dono; aprovado barrado, estranho silencio,
 # grupo nunca — trava no entalho/telegram_privado;
-# "MUSE:" -> "ULTRON:" sem Senhor). Sem Qt:
+# "MUSE:" -> "DUKA:" sem Senhor). Sem Qt:
 # descoberta/ARP/proprios/transporte/abridor
 # injetaveis pra testar com fakes, sem rede real.
 import ipaddress
@@ -116,7 +116,7 @@ def _norm(texto):
     t = re.sub(r"wi[\s-]?fi", "wifi", t)
     t = re.sub(r"[^a-z0-9./ ]+", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
-    t = re.sub(r"^(?:ei |oi |ola )?(?:ultron )+", "", t)
+    t = re.sub(r"^(?:ei |oi |ola )?(?:(?:duka|ultron|jarvis) )+", "", t)
     t = re.sub(r"^(?:por favor |pfv )", "", t)
     t = re.sub(r"\s+(?:por favor|pfv|ai|agora|viu)$",
                "", t).strip()

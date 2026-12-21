@@ -146,7 +146,7 @@ class PapelVivoVisual(QWidget):
         self._inicio = time.time()
         self._cache = None
         self._cache_tamanho = None
-        self.setWindowTitle("Ultron — papel vivo")
+        self.setWindowTitle("DUKA — papel vivo")
         self.setWindowFlags(
             Qt.Tool
             | Qt.FramelessWindowHint
@@ -457,7 +457,7 @@ class PapelVivoBotoes(QWidget):
         self.ao_clicar = ao_clicar
         self.botoes = {}
         self._ativos = []
-        self.setWindowTitle("Ultron — botões do papel")
+        self.setWindowTitle("DUKA — botões do papel")
         self.setWindowFlags(
             Qt.Tool
             | Qt.FramelessWindowHint

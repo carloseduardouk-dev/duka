@@ -307,6 +307,10 @@ PADRAO = {
     "pessoa_sustentada_leituras": 3,
     "pessoa_sustentada_janela_s": 4,
     "foto_vazia_silencio_min": 30,
+    # v7.23.1: uma foto/pergunta de desconhecido
+    # por episodio da CASA (sala 05:27 nao repete
+    # no quarto 05:28), janela curta configuravel.
+    "pergunta_desconhecido_casa_janela_min": 5,
 }
 
 
@@ -394,7 +398,11 @@ def carregar_config(pasta=None):
                       "trilha_parcial",
                       "registrar_parcial_ate",
                       "registrar_parcial_alvo",
-                      "teste_parcial_ate"):
+                      "teste_parcial_ate",
+                      # v7.23.1 pergunta unica da casa
+                      "ultima_pergunta_desconhecido_casa_em",
+                      "ultima_pergunta_desconhecido_casa_comodo",
+                      "ultima_pergunta_desconhecido_casa_qtd"):
             if chave in bruto:
                 cfg[chave] = bruto[chave]
         # Quem desligou o "to te vendo" antigo continua
@@ -641,10 +649,108 @@ def silencio_comodo_ate(comodo, pasta=None):
         return 0.0
 
 
+def _janela_pergunta_casa_s(cfg):
+    try:
+        return max(0.0, float(cfg.get(
+            "pergunta_desconhecido_casa_janela_min")
+            or 5)) * 60
+    except Exception:
+        return 300.0
+
+
+def pergunta_desconhecido_casa_bloqueada(
+        cfg, agora_ts, quantidade_sem_nome=1,
+        forcar=False, comodo=None):
+    """True se ja houve foto/pergunta de desconhecido
+    em outro (ou no mesmo) comodo dentro da janela
+    curta da casa. Evidencia forte de pessoa
+    ADICIONAL (mais sem nome que na pergunta
+    anterior) e teste pedido nao sao barrados."""
+    if forcar:
+        return False
+    try:
+        ultima = float(cfg.get(
+            "ultima_pergunta_desconhecido_casa_em")
+            or 0)
+        qtd_anterior = int(cfg.get(
+            "ultima_pergunta_desconhecido_casa_qtd")
+            or 1)
+        qtd = max(1, int(quantidade_sem_nome or 1))
+    except Exception:
+        return False
+    if not ultima or qtd > qtd_anterior:
+        return False
+    # Mesmo comodo: episodio novo dele (quadro vazio
+    # fechou o anterior; Leila e depois ele na sala
+    # sao duas fotos legitimas). A trava e entre
+    # comodos pelo mesmo episodio da casa.
+    if comodo and comodo == cfg.get(
+            "ultima_pergunta_desconhecido_casa_comodo"):
+        return False
+    return 0 <= float(agora_ts) - ultima < \
+        _janela_pergunta_casa_s(cfg)
+
+
+def registrar_pergunta_desconhecido_casa(
+        cfg, agora_ts, comodo, quantidade_sem_nome=1):
+    cfg["ultima_pergunta_desconhecido_casa_em"] = \
+        float(agora_ts)
+    cfg["ultima_pergunta_desconhecido_casa_comodo"] = \
+        str(comodo or "")
+    cfg["ultima_pergunta_desconhecido_casa_qtd"] = \
+        max(1, int(quantidade_sem_nome or 1))
+
+
+def pergunta_casa_bloqueada_pasta(
+        pasta=None, agora=None,
+        quantidade_sem_nome=1, forcar=False):
+    agora = agora or datetime.now()
+    agora_ts = agora.timestamp() if hasattr(
+        agora, "timestamp") else float(agora)
+    try:
+        cfg = carregar_config(pasta)
+    except Exception:
+        return False
+    return pergunta_desconhecido_casa_bloqueada(
+        cfg, agora_ts, quantidade_sem_nome, forcar)
+
+
+def evidencia_forte_sem_nome(rostos):
+    """Evidencia de pessoa no quadro ATUAL que pode
+    sustentar foto/pergunta (v7.23.1, quarto vazio
+    19/12 05:28): rosto, YOLO pessoa, parcial real
+    desconhecido sustentado ou corpo confirmado com
+    caixa. Presenca fraca/persistida/movimento ou
+    sombra sozinhos sao estado interno, nunca prova
+    pra fotografar/perguntar."""
+    for r in rostos or []:
+        if not isinstance(r, dict):
+            continue
+        if r.get("nome") or r.get("reconhecido"):
+            continue
+        if r.get("yolo") or r.get(
+                "parcial_desconhecido"):
+            return True
+        if r.get("presenca_fraca") or r.get(
+                "persistido"):
+            continue
+        if r.get("rosto") and r.get(
+                "confirmado") is not False:
+            return True
+        if (r.get("corpo") or r.get("pessoa")) and \
+                r.get("confirmado") is not False and \
+                (r.get("caixa") or r.get(
+                    "caixa_corpo") or int(
+                    r.get("caixas_corpo") or 0) >= 1):
+            return True
+    return False
+
+
 def registrar_confirmacao_comodo(
         comodo, quantidade=1, pasta=None,
         agora=None, nomes=None, assin=None,
-        andar=None, parcial=None):
+        andar=None, parcial=None,
+        quantidade_sem_nome=None, forcar=False):
     """Pessoa(s) sem nome sustentada(s) fora do
     quarto: pendencia da foto de confirmacao, com a
     assinatura numerica do corpo daquela pessoa (so
@@ -670,6 +776,14 @@ def registrar_confirmacao_comodo(
             "foto_vazia_comodo_silencio_ate") or {}
         if agora_ts < float(
                 silencios.get(comodo) or 0):
+            return False
+        qtd_sem_nome = quantidade_sem_nome
+        if qtd_sem_nome is None:
+            qtd_sem_nome = max(1, int(
+                quantidade or 1) - len(nomes or []))
+        if pergunta_desconhecido_casa_bloqueada(
+                cfg, agora_ts, qtd_sem_nome, forcar,
+                comodo=comodo):
             return False
         validade = max(5.0, float(cfg.get(
             "confirmacao_identidade_validade_min")
@@ -700,6 +814,8 @@ def registrar_confirmacao_comodo(
         lista = _pendencias_comodo(cfg, agora_ts)
         lista.append(pendente)
         _salvar_pendencias_comodo(cfg, lista)
+        registrar_pergunta_desconhecido_casa(
+            cfg, agora_ts, comodo, qtd_sem_nome)
         if not salvar_config(cfg, pasta):
             return False
         return episodio_id
@@ -2591,6 +2707,20 @@ class DetectorEntradaSaida(object):
                 yolo_no_quadro or parcial_no_quadro)
             teste_identidade = agora_ts < float(
                 cfg.get("teste_identidade_ate") or 0)
+            # v7.23.1 (19/12 05:28): cama vazia nao
+            # fotografa. Fraco/persistido sozinho nao
+            # conta pra desconhecido/entrada; e a
+            # pergunta da sala 05:27 cala o quarto
+            # 05:28 (uma por episodio da casa).
+            forte_no_quadro = bool(
+                evidencia_forte_sem_nome(rostos)
+                or teste_identidade)
+            casa_bloqueada = \
+                pergunta_desconhecido_casa_bloqueada(
+                    cfg, agora_ts,
+                    max(1, conta_sem_nome),
+                    forcar=teste_identidade,
+                    comodo="quarto")
             silencio_efetivo = bool(
                 silencio_foto_vazia and not yolo_no_quadro
                 and not teste_identidade)
@@ -2601,7 +2731,9 @@ class DetectorEntradaSaida(object):
                 "pessoa_sustentada_leituras") or 3))
             janela_sustentada = max(1.0, float(cfg.get(
                 "pessoa_sustentada_janela_s") or 4))
-            if desconhecido and not pc_bloqueia and \
+            if desconhecido and forte_no_quadro and \
+                    not casa_bloqueada and \
+                    not pc_bloqueia and \
                     not silencio_efetivo and \
                     not teste_identidade:
                 if not self._desconhecido_leituras or \
@@ -2644,7 +2776,20 @@ class DetectorEntradaSaida(object):
                 cfg.get("entrada_sem_nome_avisada")
                 and not cfg.get(
                     "entrada_sem_nome_reconhecido"))
-            if desconhecido and avisos_ligados and \
+            ausente_confiante_pre = any(
+                _eh_quarto(nome)
+                and isinstance(estado, dict)
+                and estado.get("ausencia_registrada")
+                and estado.get("saida_confiante")
+                for nome, estado in pessoas.items())
+            entrada_precedencia = bool(
+                sem_nome_no_quadro and not vistos
+                and ausente_confiante_pre
+                and not conta_parcial)
+            if desconhecido and forte_no_quadro and \
+                    not casa_bloqueada and \
+                    not entrada_precedencia and \
+                    avisos_ligados and \
                     desconhecido_sustentado and \
                     not silencio_efetivo and \
                     not episodio_sem_nome_aberto and \
@@ -2655,6 +2800,12 @@ class DetectorEntradaSaida(object):
                 self._desconhecido_avisado_em = agora_ts
                 cfg["desconhecido_avisado_em"] = agora_ts
                 cfg["desconhecido_episodio_avisado"] = True
+                registrar_pergunta_desconhecido_casa(
+                    cfg, agora_ts, "quarto",
+                    max(1, conta_sem_nome))
+                # Mesma leitura nao gera segunda
+                # foto pela entrada sem nome.
+                casa_bloqueada = True
                 self._desconhecido_leituras = 0
                 self._desconhecido_primeira_ts = 0.0
                 self._desconhecido_ultima_ts = 0.0
@@ -2732,7 +2883,8 @@ class DetectorEntradaSaida(object):
             # vazia de 18/12) morre em silencio; sumiu
             # do quadro, candidato zera.
             candidato_entrada = bool(
-                sem_nome_no_quadro and not vistos
+                sem_nome_no_quadro and forte_no_quadro
+                and not casa_bloqueada and not vistos
                 and (ausente_confiante
                      or teste_identidade)
                 and not conta_parcial
@@ -2767,6 +2919,9 @@ class DetectorEntradaSaida(object):
                 cfg["entrada_sem_nome_avisada"] = True
                 cfg["entrada_sem_nome_em"] = agora_ts
                 cfg["entrada_sem_nome_reconhecido"] = ""
+                registrar_pergunta_desconhecido_casa(
+                    cfg, agora_ts, "quarto",
+                    max(1, conta_sem_nome))
                 # Teste pedido dispara uma foto so.
                 cfg["teste_identidade_ate"] = 0
                 foto_sem_nome = bool(
@@ -2851,6 +3006,165 @@ class DetectorEntradaSaida(object):
             cfg["pessoas"] = pessoas
             salvar_config(cfg, self.pasta)
             return eventos
+
+# ---------------- relay correcao Senhor v7.23.1 --
+_COMODOS_RELAY = {
+    "quarto": "quarto", "sala": "sala",
+    "entrada": "entrada", "cozinha": "cozinha",
+    "varanda": "varanda", "garagem": "garagem",
+    "quintal": "quintal", "corredor": "corredor",
+    "escritorio": "escritorio", "area": "area",
+    "portao": "portao",
+}
+_ROTULO_RELAY = {
+    "quarto": "quarto", "sala": "sala",
+    "entrada": "entrada", "cozinha": "cozinha",
+    "varanda": "varanda", "garagem": "garagem",
+    "quintal": "quintal", "corredor": "corredor",
+    "escritorio": "escritório", "area": "área",
+    "portao": "portão",
+}
+
+
+def reconhecer_correcao_identidade(texto):
+    """Correcao fechada do Senhor (relay via Muse,
+    19/12 12:38 'to longe, quero que ele reconheca
+    que nao tem ninguem agora'): 'tem ninguem na
+    foto do quarto agora', 'na sala era eu de manha
+    cedo' e variacoes com comodo. Negacao devolve
+    tipo negado (quem chama nao executa)."""
+    t = _normalizar_identificacao(texto)
+    if not t:
+        return None
+    comodos = "|".join(sorted(
+        _COMODOS_RELAY, key=len, reverse=True))
+    m_comodo = re.search(
+        r"\b(?:no|na|do|da|o|a)? ?(%s)\b" % comodos, t)
+    comodo = _COMODOS_RELAY[m_comodo.group(1)] \
+        if m_comodo else ""
+    if re.search(r"\bnao (?:era|sou|e) eu\b", t) or \
+            re.search(r"\bnao era eu\b", t):
+        return {"tipo": "negado", "comodo": comodo}
+    if re.search(
+            r"\b(?:tem|nao tem|nao ha|ha) ninguem\b"
+            r"|\bninguem (?:na foto|ai|aqui|agora)\b"
+            r"|\bfoto (?:ta |esta )?vazia\b"
+            r"|\b(?:ta|esta) vazi[oa]\b"
+            r"|\bnao tem (?:pessoa|alma viva)\b", t):
+        return {"tipo": "ninguem", "comodo": comodo}
+    if re.search(
+            r"\b(?:era|sou|e) eu\b"
+            r"|\besse sou eu\b", t):
+        return {"tipo": "era_eu", "comodo": comodo}
+    return None
+
+
+def corrigir_identidade_senhor(texto, pasta=None,
+                               agora=None):
+    """Executa a correcao do Senhor relayada pela
+    Muse. 'Tem ninguem': cancela pendencia daquele
+    comodo, foto vazia, silencio do fantasma, sem
+    registrar estranho/conhecido. 'Era eu': resolve
+    como Carlos; so aprende parcial/corpo se houver
+    assinatura pendente valida daquela foto/comodo
+    (pendencia vencida/sem medida nao inventa
+    amostra). Devolve (texto, estado) ou None."""
+    pedido = reconhecer_correcao_identidade(texto)
+    if not pedido:
+        return None
+    agora = agora or datetime.now()
+    agora_ts = agora.timestamp()
+    comodo = pedido.get("comodo") or ""
+    if pedido["tipo"] == "negado":
+        return ("Correção negada, Senhor — não mexi "
+                "em nada.", {"tipo": "negado",
+                             "comodo": comodo})
+    if pedido["tipo"] == "ninguem":
+        texto_resp, estado = \
+            responder_confirmacao_identidade(
+                False, pasta=pasta, agora=agora,
+                classificacao="ninguem",
+                comodo=comodo or None)
+        with _CONFIG_LOCK:
+            cfg = carregar_config(pasta)
+            registrar_pergunta_desconhecido_casa(
+                cfg, agora_ts,
+                estado.get("comodo") or comodo
+                or "quarto", 1)
+            salvar_config(cfg, pasta)
+        return texto_resp, dict(
+            estado, tipo="ninguem")
+    # era_eu
+    cfg = carregar_config(pasta)
+    pendencias = _pendencias_comodo(cfg, agora_ts)
+    if not comodo:
+        if pendencias:
+            comodo = pendencias[-1].get(
+                "comodo") or "quarto"
+        elif _pendencia_confirmacao(cfg, agora_ts):
+            comodo = "quarto"
+    fresca_sala = any(
+        item.get("comodo") == comodo
+        for item in pendencias) if comodo \
+        and comodo != "quarto" else False
+    fresca_quarto = bool(
+        comodo == "quarto"
+        and _pendencia_confirmacao(cfg, agora_ts))
+    if fresca_sala or fresca_quarto:
+        texto_resp, estado = \
+            responder_confirmacao_identidade(
+                True, pasta=pasta, agora=agora,
+                comodo=comodo if fresca_sala else None)
+        return texto_resp, dict(
+            estado, tipo="era_eu", comodo=comodo)
+    # Sem pendencia fresca (foto de manha corrigida
+    # horas depois): resolve o episodio como Carlos
+    # sem guardar amostra nenhuma.
+    with _CONFIG_LOCK:
+        cfg = carregar_config(pasta)
+        if comodo and comodo != "quarto":
+            lista = [item for item in (
+                cfg.get(
+                    "confirmacoes_comodo_pendentes")
+                or []) if isinstance(item, dict)
+                and item.get("comodo") != comodo]
+            _salvar_pendencias_comodo(cfg, lista)
+            negada = cfg.get(
+                "identidade_negada_pendente") or {}
+            if negada.get("comodo") == comodo:
+                cfg.pop(
+                    "identidade_negada_pendente", None)
+            cfg["ultima_confirmacao_comodo"] = {
+                "comodo": comodo, "nome": "Carlos",
+                "quando": float(agora_ts),
+                "quantidade": 1}
+        else:
+            comodo = comodo or "quarto"
+            cfg.pop(
+                "confirmacao_identidade_pendente", None)
+            negada = cfg.get(
+                "identidade_negada_pendente") or {}
+            if not negada.get("comodo"):
+                cfg.pop(
+                    "identidade_negada_pendente", None)
+            if cfg.get("entrada_sem_nome_avisada"):
+                cfg["entrada_sem_nome_reconhecido"] = \
+                    "Carlos"
+            cfg["desconhecido_episodio_avisado"] = False
+        salvar_config(cfg, pasta)
+    rotulo = _ROTULO_RELAY.get(comodo, comodo)
+    prep = "no" if comodo in (
+        "quarto", "corredor", "escritorio",
+        "portao", "quintal") else "na"
+    return ("Entendido, Senhor. Era você %s %s — "
+            % (prep, rotulo) +
+            "fechei a pergunta como você e não "
+            "guardei amostra nova sem medida boa "
+            "daquela foto."), {
+                "tipo": "era_eu", "comodo": comodo,
+                "confirmou": True,
+                "aprendizado": {"aprendido": False}}
+
 
 def salvar_foto_desconhecido(quadro, pasta=None,
                              agora=None, cv2=None):

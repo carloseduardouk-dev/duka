@@ -342,7 +342,7 @@ def reconhecer(texto):
     t = _sem_acento(bruto.lower())
     t = re.sub(r"[^a-z0-9 ]+", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
-    t = re.sub(r"^(?:ei |oi )?(?:ultron )+", "", t)
+    t = re.sub(r"^(?:ei |oi )?(?:(?:duka|ultron|jarvis) )+", "", t)
     t = re.sub(r" (?:por favor|ai|pra mim)$", "", t)
     if not t:
         return None

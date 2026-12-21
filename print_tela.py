@@ -42,7 +42,7 @@ def _norm(texto):
                 if not unicodedata.combining(c))
     t = re.sub(r"[^a-z0-9 ]+", " ", t.lower())
     t = re.sub(r"\s+", " ", t).strip()
-    t = re.sub(r"^(ei |oi |ola )?(ultron )+", "", t)
+    t = re.sub(r"^(ei |oi |ola )?((duka|ultron|jarvis) )+", "", t)
     t = re.sub(r"^(por favor |pfv )", "", t)
     t = re.sub(r"\s+(por favor|pfv|agora|ai|viu)$", "", t)
     return t.strip()

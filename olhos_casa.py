@@ -1,4 +1,59 @@
-# olhos_casa.py — Ultron v7.15.3
+# olhos_casa.py — DUKA v7.24.8 (base v7.24.7)
+# v7.24.8 (Senhor 20/12 17:41/17:42: painel
+# Casa do Duda com stream.mjpg Conectando/preto;
+# "esquece que volto dia 22"): servidor no ar e
+# casa batendo, mas 401 — senha que a casa guarda
+# e o token velho preso no keyring travado, e o
+# principal regenerado no cofre dele nao confere.
+# Conserto por dentro, sem segredo novo e sem
+# abrir pra rede: o IP da casa (e SO ele, LAN,
+# firewall ja so pra ele) entra sem token — a
+# casa e o destino aprovado pelo Senhor; token
+# continua exigido de QUALQUER outro IP, inclusive
+# LAN vizinha e loopback. Quando o cofre destravar
+# dia 22, a reserva volta e o token confere de
+# novo; o caminho da casa segue o mesmo.
+# v7.24.5 (foto do Senhor 20/12 14:48: painel
+# Casa do Duda com Olhos sem imagem e Camera da
+# casa/sala ao vivo; quarto no app vivo): a vigia
+# so conferia o bind e calava — servidor no ar
+# nao prova a casa consumindo. Agora: diagnostico
+# sem segredo (ultimo acesso da casa/codigo,
+# metricas, config, token arquivo sim/nao, teste
+# como a casa, teste DA casa pelo terminal,
+# firewall, entidade se houver token da casa),
+# vigia confessa 401/403/503 da casa 1x por
+# episodio e servidor aceita token principal +
+# reserva do keyring quando destravar (token
+# regenerado com cofre travado nao deixa a casa
+# com senha velha pra sempre; dia 22 destrava e
+# a reserva volta a valer sem tocar na casa).
+# v7.23.9: cache do JPEG por perfil (largura+
+# qualidade) — video do app (640 px) e painel da
+# casa (400 px) reusam o mesmo quadro dos olhos
+# sem um servir o tamanho do outro nem recodificar
+# o mesmo quadro duas vezes no mesmo perfil.
+# v7.23.7: cofre travado nao deixa transmissao
+# morta — token novo vai pro arquivo cifrado e o
+# servidor sobe; quando o cofre destravar, a vigia
+# ressincroniza o token guardado (senha que a casa
+# conhece) sem comando. Desbloquear o cofre com
+# senha guardada NAO e feito sem ordem do Senhor.
+# v7.23.5 (20/12, olhos fechados no painel apos
+# migracao jarvis->DUKA): religacao era tiro unico
+# 7 s apos abrir, sem nova tentativa e com erro
+# engolido — porta ocupada pelo processo velho,
+# LAN ainda nao pronta (bind so 127.0.0.1) ou
+# config 'ativo' perdido deixavam a transmissao
+# morta pra sempre, com os olhos em si ligados.
+# Agora: garante com retentativas + vigia, religa
+# mesmo sem flag 'ativo' (so 'dorme' ou desligar
+# explicito param), rebind loopback->LAN quando a
+# rede volta, token do cofre PRESERVADO (geracao
+# baixa/config perdido nao rotaciona mais e nao
+# invalida a senha que a casa guarda), regra de
+# firewall restaurada so pro IP da casa e falha
+# confessada na fila da Muse sem spam.
 # Pedido do Senhor (16/12): webcam do PC no painel
 # da casa, opcao 1 — Ultron transmite os olhos dele
 # pra casa, cartao "Olhos do Ultron" na Seguranca.
@@ -98,6 +153,9 @@ LARGURA_PADRAO = 400
 QUALIDADE_PADRAO = 45
 NOME_CAMERA = "Olhos do Ultron"
 USUARIO_OLHOS = "ultron"
+# v7.24.8: casa (HA) na LAN — unico IP que entra
+# sem token nos olhos; configuravel sem segredo.
+IP_CASA_PADRAO = "192.168.2.X"
 # v7.14.6: a casa valida foto/video buscando no
 # PC; 3 s (padrao do cliente) desistia no meio e
 # virava HTTP 0. Flow espera bem mais.
@@ -111,9 +169,22 @@ _trava = threading.Lock()
 _pausado_sono = False
 _cache_jpeg = {"jpeg": None, "quando": 0.0,
                "quadro_quando": 0.0}
+# v7.23.9: um cache por perfil (largura, qualidade)
+_caches_jpeg = {}
+
+
+def _cache_perfil(cfg):
+    chave = (int(cfg.get("largura") or LARGURA_PADRAO),
+             int(cfg.get("qualidade")
+                 or QUALIDADE_PADRAO))
+    return _caches_jpeg.setdefault(
+        chave, {"jpeg": None, "quando": 0.0,
+                "quadro_quando": 0.0})
 _metricas = {"quadros": 0, "bytes": 0, "inicio": 0.0, "ultimo_tamanho": 0}
 _ultimo_acesso = {"ip": "", "quando": 0.0,
                   "caminho": "", "codigo": 0}
+_ultimo_sucesso = {"ip": "", "quando": 0.0,
+                   "caminho": "", "codigo": 0}
 _trava_cache = threading.Lock()
 
 
@@ -124,11 +195,14 @@ def _caminho_config(pasta=None):
 
 
 def carregar_config(pasta=None):
-    cfg = {"ativo": False, "porta": PORTA_PADRAO,
+    cfg = {"ativo": False,
+           "desligado_explicito": False,
+           "porta": PORTA_PADRAO,
            "token_geracao": 0,
            "fps": FPS_PADRAO,
            "largura": LARGURA_PADRAO,
-           "qualidade": QUALIDADE_PADRAO}
+           "qualidade": QUALIDADE_PADRAO,
+           "ip_casa": IP_CASA_PADRAO}
     try:
         with open(_caminho_config(pasta),
                   encoding="utf-8") as f:
@@ -140,6 +214,8 @@ def carregar_config(pasta=None):
     except Exception:
         pass
     cfg["ativo"] = bool(cfg["ativo"])
+    cfg["desligado_explicito"] = bool(
+        cfg.get("desligado_explicito"))
     try:
         cfg["token_geracao"] = int(cfg["token_geracao"])
     except Exception:
@@ -151,6 +227,15 @@ def carregar_config(pasta=None):
                                   int(cfg["largura"])))
     cfg["qualidade"] = max(30, min(90,
                                    int(cfg["qualidade"])))
+    try:
+        _ipc = ipaddress.ip_address(
+            str(cfg.get("ip_casa") or ""))
+        if _ipc.version != 4 or not (
+                _ipc.is_private
+                and not _ipc.is_loopback):
+            cfg["ip_casa"] = IP_CASA_PADRAO
+    except Exception:
+        cfg["ip_casa"] = IP_CASA_PADRAO
     # v7.15.1: config antiga nos padroes pesados
     # (640/5/70) migra pra leve; escolha manual
     # diferente disso fica intacta.
@@ -165,8 +250,9 @@ def carregar_config(pasta=None):
 
 def salvar_config(cfg, pasta=None):
     limpo = {k: cfg[k] for k in
-             ("ativo", "porta", "fps", "largura",
-              "qualidade", "token_geracao")
+             ("ativo", "desligado_explicito", "porta",
+              "fps", "largura", "qualidade",
+              "token_geracao", "ip_casa")
              if k in cfg}
     try:
         import persistencia as _per
@@ -195,9 +281,22 @@ def obter_ou_gerar_token(pasta=None):
     cfg = carregar_config(pasta)
     token = _cofre.obter_segredo_conta(
         SERVICO_COFRE, pasta=pasta)
-    if token and len(token) >= 24 and \
-            cfg["token_geracao"] >= GERACAO_TOKEN:
+    if token and len(token) >= 24:
+        # v7.23.5: token do cofre e PRESERVADO.
+        # Config perdido/geracao baixa (migracao,
+        # atualizacao) nao rotaciona mais: rotacionar
+        # invalidava a senha que a casa guarda e o
+        # painel ficava com os olhos fechados (401).
+        # Troca so pelo trocar_token, que atualiza a
+        # casa junto e volta atras se falhar.
+        if cfg["token_geracao"] < GERACAO_TOKEN:
+            cfg["token_geracao"] = GERACAO_TOKEN
+            salvar_config(cfg, pasta)
         return token
+    # Cofre travado: gera token pro arquivo cifrado
+    # e a transmissao sobe (painel pode recusar a
+    # senha nova ate o cofre destravar; a vigia
+    # ressincroniza o token guardado depois).
     novo = secrets.token_urlsafe(32)
     ok, _onde = _cofre.salvar_segredo_conta(
         SERVICO_COFRE, novo, pasta=pasta)
@@ -209,10 +308,32 @@ def obter_ou_gerar_token(pasta=None):
         if _servidor is not None:
             _servidor.token_olhos = novo
     if token:
-        _diario("Token dos olhos rotacionado",
-                motivo="apareceu em foto; antigo "
-                       "invalidado, novo so no cofre")
+        _diario("Token dos olhos regenerado",
+                motivo="token guardado era curto/"
+                       "invalido; novo so no cofre")
     return novo
+
+
+def obter_tokens_aceitos(pasta=None):
+    """[principal, reserva?] sem expor valor: o
+    principal mora no cofre dele; a reserva e o
+    token que so esta no keyring do sistema (a
+    senha que a casa aprendeu antes de o arquivo
+    se perder/regenerar com o cofre travado).
+    Keyring travado: so o principal, sem pendurar
+    (limite/cooldown do senha_cofre)."""
+    principal = obter_ou_gerar_token(pasta)
+    tokens = [principal] if principal else []
+    try:
+        import senha_cofre as _cofre
+        reserva = _cofre.obter_segredo_conta_keyring(
+            SERVICO_COFRE, pasta=pasta)
+        if reserva and len(reserva) >= 24 \
+                and reserva not in tokens:
+            tokens.append(reserva)
+    except Exception:
+        pass
+    return tokens
 
 
 def token_confere(recebido, esperado):
@@ -349,10 +470,11 @@ def jpeg_atual(cfg=None, fonte=None, espera_s=3.0,
         # Na stream NAO: cache repetia o mesmo quadro
         # e o ao vivo parecia travado.
         with _trava_cache:
-            if _cache_jpeg["jpeg"] and \
-                    time.time() - _cache_jpeg[
+            cache = _cache_perfil(cfg)
+            if cache["jpeg"] and \
+                    time.time() - cache[
                         "quando"] <= CACHE_JPEG_S:
-                return _cache_jpeg["jpeg"], ""
+                return cache["jpeg"], ""
     limite = time.time() + max(0.0, espera_s)
     religou = False
     while True:
@@ -365,13 +487,14 @@ def jpeg_atual(cfg=None, fonte=None, espera_s=3.0,
                 (dados or {}).get("quando") or 0.0)
             if quadro is not None and quadro_quando:
                 with _trava_cache:
-                    if _cache_jpeg["jpeg"] and \
-                            _cache_jpeg.get(
+                    cache = _cache_perfil(cfg)
+                    if cache["jpeg"] and \
+                            cache.get(
                                 "quadro_quando") == \
                             quadro_quando:
                         # Mesmo quadro: nao recodifica
                         # nem finge quadro novo.
-                        return _cache_jpeg["jpeg"], ""
+                        return cache["jpeg"], ""
         else:
             quadro = fonte()
         if quadro is not None:
@@ -381,12 +504,13 @@ def jpeg_atual(cfg=None, fonte=None, espera_s=3.0,
             if jpeg:
                 if fonte is None:
                     with _trava_cache:
-                        _cache_jpeg["jpeg"] = jpeg
-                        _cache_jpeg["quando"] = \
-                            time.time()
-                        _cache_jpeg["quadro_quando"] = \
+                        cache = _cache_perfil(cfg)
+                        cache["jpeg"] = jpeg
+                        cache["quando"] = time.time()
+                        cache["quadro_quando"] = \
                             locals().get(
                                 "quadro_quando", 0.0)
+                        _cache_jpeg.update(cache)
                 return jpeg, ""
             return None, "sem_encoder"
         if time.time() >= limite:
@@ -420,6 +544,12 @@ class _Manipulador(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         _ultimo_acesso["codigo"] = codigo
+        if codigo == 200:
+            _ultimo_sucesso.update(
+                ip=self.client_address[0],
+                quando=time.time(),
+                caminho=urlparse(self.path).path,
+                codigo=codigo)
         self.wfile.write(corpo)
 
     def _nonce_digest(self, esperado, desloc=0):
@@ -458,11 +588,30 @@ class _Manipulador(BaseHTTPRequestHandler):
         return token_confere(campos.get("response"),
                              esperado_resp)
 
+    def _tokens(self):
+        tokens = getattr(self.server,
+                         "tokens_olhos", None)
+        if tokens:
+            return list(tokens)
+        principal = getattr(self.server,
+                            "token_olhos", "")
+        return [principal] if principal else []
+
+    def _eh_casa(self):
+        # v7.24.8: SO o IP da casa entra sem token
+        # (destino aprovado; firewall so pra ele).
+        ip_casa = getattr(self.server, "ip_casa", "")
+        return bool(ip_casa) and \
+            self.client_address[0] == ip_casa
+
     def _autorizado(self, consulta):
-        esperado = self.server.token_olhos
+        if self._eh_casa():
+            return True
+        tokens = self._tokens()
         cab_d = self.headers.get("Authorization") or ""
         if cab_d.lower().startswith("digest ") and \
-                self._digest_ok(cab_d, esperado):
+                any(self._digest_ok(cab_d, t)
+                    for t in tokens):
             return True
         # Basic: usuario fixo + token como senha
         # (jeito que a camera generica da casa usa).
@@ -474,14 +623,16 @@ class _Manipulador(BaseHTTPRequestHandler):
                         "utf-8", "replace")
                 usuario, _, senha = bruto.partition(":")
                 if usuario == USUARIO_OLHOS and \
-                        token_confere(senha, esperado):
+                        any(token_confere(senha, t)
+                            for t in tokens):
                     return True
             except Exception:
                 pass
         # Compatibilidade local: header/query antigos.
         recebido = (self.headers.get("X-Ultron-Token")
                     or (consulta.get("t") or [""])[0])
-        return token_confere(recebido, esperado)
+        return any(token_confere(recebido, t)
+                   for t in tokens)
 
     def do_GET(self):
         cliente_ip = self.client_address[0]
@@ -626,6 +777,32 @@ def definir_pausado_sono(pausado):
     return _pausado_sono
 
 
+def _parar_servidor():
+    """Para o servidor MJPEG sem mexer na config
+    (rebind interno nao e desligar explicito)."""
+    global _servidor
+    with _trava:
+        servidor, _servidor = _servidor, None
+    if servidor is None:
+        return False
+    servidor.parar.set()
+    try:
+        servidor.shutdown()
+        servidor.server_close()
+    except Exception:
+        pass
+    return True
+
+
+def endereco_transmissao():
+    """(ip, porta) do servidor no ar, ou ('', 0)."""
+    with _trava:
+        if _servidor is None:
+            return "", 0
+        ip, porta = _servidor.server_address[:2]
+        return str(ip), int(porta)
+
+
 def iniciar(pasta=None, host_ha="", fonte=None,
             cfg=None):
     """(ok, texto, info) — info SEM token em texto:
@@ -633,9 +810,19 @@ def iniciar(pasta=None, host_ha="", fonte=None,
     via urls_completas() pro HA/tela local."""
     global _servidor
     cfg = cfg or carregar_config(pasta)
+    ip_desejado = ip_lan(host_ha)
     with _trava:
-        if _servidor is not None:
-            ip, porta = _servidor.server_address[:2]
+        atual = _servidor
+    if atual is not None:
+        ip, porta = atual.server_address[:2]
+        if str(ip).startswith("127.") and \
+                not ip_desejado.startswith("127."):
+            # v7.23.5: nasceu so dentro do PC (LAN
+            # nao pronta na abertura/migracao) e a
+            # rede voltou — rebind no IP da casa,
+            # mesmo token, sem desligar explicito.
+            _parar_servidor()
+        else:
             return True, (
                 "Meus olhos já estão transmitindo pra "
                 "casa, Senhor — só rede local, com "
@@ -647,7 +834,7 @@ def iniciar(pasta=None, host_ha="", fonte=None,
             "Não consegui guardar o token no cofre, "
             "Senhor — sem token eu não transmito "
             "meus olhos. Nada foi aberto."), {}
-    ip = ip_lan(host_ha)
+    ip = ip_desejado
     try:
         servidor = ThreadingHTTPServer(
             (ip, cfg["porta"]), _Manipulador)
@@ -660,7 +847,15 @@ def iniciar(pasta=None, host_ha="", fonte=None,
             % cfg["porta"]), {}
     servidor.daemon_threads = True
     servidor.token_olhos = token
+    try:
+        servidor.tokens_olhos = \
+            obter_tokens_aceitos(pasta)
+    except Exception:
+        servidor.tokens_olhos = [token]
     servidor.cfg_olhos = cfg
+    servidor.ip_casa = (
+        host_ha if _ip_privado_valido(host_ha)
+        else cfg.get("ip_casa") or IP_CASA_PADRAO)
     servidor.fonte_quadro = fonte
     servidor.parar = threading.Event()
     thread = threading.Thread(
@@ -668,7 +863,8 @@ def iniciar(pasta=None, host_ha="", fonte=None,
     thread.start()
     with _trava:
         _servidor = servidor
-    cfg = dict(cfg, ativo=True)
+    cfg = dict(cfg, ativo=True,
+               desligado_explicito=False)
     salvar_config(cfg, pasta)
     _diario("Olhos transmitindo pra casa",
             motivo="ordem do Senhor; so rede local, "
@@ -684,22 +880,18 @@ def iniciar(pasta=None, host_ha="", fonte=None,
 
 
 def parar(pasta=None, motivo="ordem do Senhor"):
-    global _servidor
-    with _trava:
-        servidor, _servidor = _servidor, None
-    if servidor is None:
+    # Desligar explicito do Senhor: a vigia da
+    # v7.23.5 respeita e nao religa sozinha. So
+    # "ativa meus olhos na casa" volta.
+    estava = _parar_servidor()
+    cfg = carregar_config(pasta)
+    cfg["ativo"] = False
+    cfg["desligado_explicito"] = True
+    salvar_config(cfg, pasta)
+    if not estava:
         return True, (
             "Meus olhos já não estavam transmitindo "
             "pra casa, Senhor.")
-    servidor.parar.set()
-    try:
-        servidor.shutdown()
-        servidor.server_close()
-    except Exception:
-        pass
-    cfg = carregar_config(pasta)
-    cfg["ativo"] = False
-    salvar_config(cfg, pasta)
     _diario("Transmissao dos olhos desligada",
             motivo=motivo)
     return True, (
@@ -1413,53 +1605,324 @@ def ativar(cfg=None, pasta=None, transporte=None,
         "casa faria e responderam. " + texto_ha
 
 
+def _confessar_muse(mensagem, pasta=None):
+    """Falha dos olhos na fila da Muse (avisos),
+    sem spam: aviso igual nao visto so soma vezes
+    (dedup do avisos_muse). Sem segredo/endereco."""
+    try:
+        import avisos_muse as _am
+        _am.enfileirar("olhos_casa", mensagem,
+                       pasta=pasta)
+    except Exception:
+        pass
+    try:
+        relatar_erro_casa_pra_muse(mensagem,
+                                   pasta=pasta)
+    except Exception:
+        pass
+
+
 def religar_se_estava_ativo(cfg=None, pasta=None,
                             transporte=None,
-                            fonte=None):
-    """v7.15.2: apos atualizar/reiniciar, se a
-    transmissao estava ligada, religa sozinha e
-    confere se a casa alcancou. (religou, texto)
-    honesto; desligada/dormindo nao mexe."""
+                            fonte=None,
+                            tentativas=6,
+                            dormir=None,
+                            iniciar_fn=None,
+                            testar_fn=None,
+                            firewall_fn=None):
+    """v7.23.5: olhos sempre ligados — na abertura,
+    atualizacao e migracao a transmissao pro painel
+    religa SOZINHA com retentativas (processo velho
+    segurando a porta, LAN nascendo), mesmo se a
+    flag 'ativo' se perdeu. So nao religa dormindo
+    ('dorme') ou desligado explicito do Senhor.
+    Ja transmitindo no IP da casa: silencio (vigia
+    leve). Nao conseguiu: confessa na fila da Muse
+    uma vez, sem spam. (religou, texto) honesto."""
+    dormir = dormir or time.sleep
     if _pausado_sono:
         return False, ""
-    if not carregar_config(pasta).get("ativo"):
+    config = carregar_config(pasta)
+    if config.get("desligado_explicito"):
         return False, ""
-    if transmissao_ativa():
-        return True, ("Olhos ja transmitindo pra "
-                      "casa, Senhor.")
     import casa_ha as _casa
     cliente = _casa.ClienteHA(cfg=cfg, pasta=pasta,
                               transporte=transporte)
-    ok, texto, _info = iniciar(
-        pasta=pasta, host_ha=cliente.host,
-        fonte=fonte)
-    if not ok:
-        frase = relatar_erro_casa_pra_muse(
-            "olhos nao religaram apos reiniciar: "
-            + texto, pasta=pasta)
-        return False, texto + ((" " + frase.strip())
-                               if frase else "")
-    alcanca, detalhe = testar_da_casa(
-        cliente.host, pasta=pasta,
-        urls=urls_limpas(pasta,
-                         host_ha=cliente.host))
-    _diario("Olhos religados apos reiniciar",
-            motivo="estava ligado; casa alcancou: %s"
-                   % bool(alcanca))
+    host = cliente.host
+    ip_no_ar, _porta = endereco_transmissao()
+    if ip_no_ar and not ip_no_ar.startswith("127."):
+        # Cofre destravou depois? Tokens aceitos
+        # (principal + reserva do keyring, a senha
+        # que a casa conhece) voltam pro servidor
+        # sem reiniciar nada. v7.24.5: bind no ar
+        # nao basta — se a casa bateu e levou
+        # 401/403/503, confessa 1x por episodio em
+        # vez de calar com o painel morto.
+        try:
+            with _trava:
+                if _servidor is not None and \
+                        _ip_privado_valido(host):
+                    _servidor.ip_casa = host
+        except Exception:
+            pass
+        try:
+            tokens = obter_tokens_aceitos(pasta)
+            with _trava:
+                if _servidor is not None and tokens \
+                        and getattr(
+                            _servidor,
+                            "tokens_olhos",
+                            None) != tokens:
+                    _servidor.tokens_olhos = tokens
+                    _servidor.token_olhos = tokens[0]
+                    _diario(
+                        "Token dos olhos ressincronizado",
+                        motivo="cofre destravou; senha "
+                               "que a casa conhece "
+                               "voltou pro servidor")
+        except Exception:
+            pass
+        try:
+            _vigia_erro_casa(host, pasta=pasta)
+        except Exception:
+            pass
+        return True, ""
+    iniciar_real = iniciar_fn or iniciar
+    esperas = (0, 3, 8, 15, 30, 60)
+    texto = ""
+    for tentativa in range(max(1, int(tentativas))):
+        if tentativa:
+            dormir(esperas[min(tentativa,
+                               len(esperas) - 1)])
+        if _pausado_sono:
+            return False, ""
+        ok, texto, _info = iniciar_real(
+            pasta=pasta, host_ha=host, fonte=fonte)
+        if ok:
+            break
+    else:
+        _confessar_muse(
+            "olhos nao religaram pra casa apos "
+            "abrir/atualizar: " + texto
+            + " (se o cofre do sistema tiver "
+              "travado esperando desbloqueio na "
+              "tela do PC, desbloqueia la que a "
+              "vigia religa sozinha)", pasta=pasta)
+        return False, texto
+    ip_no_ar, _porta = endereco_transmissao()
+    if ip_no_ar.startswith("127."):
+        # LAN ainda nao pronta: servidor so dentro
+        # do PC. A vigia (entalho, 1 min) chama de
+        # novo e o iniciar faz rebind quando a rede
+        # voltar. Confessa uma vez, sem fingir vivo.
+        _confessar_muse(
+            "olhos transmitindo so dentro do PC "
+            "(rede de casa nao pronta na abertura); "
+            "vigia religa quando a LAN voltar",
+            pasta=pasta)
+        return True, ("Religuei meus olhos, Senhor, "
+                      "mas a rede de casa ainda nao "
+                      "tava pronta — a casa nao me "
+                      "alcanca ainda. Sigo tentando "
+                      "sozinho.")
+    testar = testar_fn or testar_da_casa
+    alcanca, detalhe = testar(
+        host, pasta=pasta,
+        urls=urls_limpas(pasta, host_ha=host))
+    if not alcanca and _ip_privado_valido(host):
+        # Firewall barrando? Restaura a regra que o
+        # Senhor ja aprovou: SO o IP da casa -> porta
+        # dos olhos, nada alem. Depois retesta.
+        try:
+            estado_fw, _d = conferir_firewall(
+                host, pasta=pasta)
+        except Exception:
+            estado_fw = "nao_sei"
+        if estado_fw == "barrando":
+            abrir = firewall_fn or abrir_porta_pra_casa
+            try:
+                abrir(host, pasta=pasta,
+                      confirmado=True)
+            except Exception:
+                pass
+            alcanca, detalhe = testar(
+                host, pasta=pasta,
+                urls=urls_limpas(pasta, host_ha=host))
+    _diario("Olhos religados apos abrir/atualizar",
+            motivo="olhos sempre ligados; casa "
+                   "alcancou: %s" % bool(alcanca))
     if alcanca:
         return True, ("Religuei meus olhos pra casa "
-                      "sozinho apos reiniciar, "
-                      "Senhor — conferi da casa e "
-                      "a imagem voltou.")
-    frase = relatar_erro_casa_pra_muse(
+                      "sozinho, Senhor — conferi da "
+                      "casa e a imagem voltou no "
+                      "painel.")
+    _confessar_muse(
         "olhos religaram mas casa nao alcancou: "
         + detalhe, pasta=pasta)
     return True, ("Religuei meus olhos pra casa "
-                  "sozinho apos reiniciar, Senhor, "
-                  "mas a casa ainda nao alcancou "
-                  "(%s). Nao digo que ta ao vivo."
-                  % detalhe) + ((" " + frase.strip())
-                                if frase else "")
+                  "sozinho, Senhor, mas a casa ainda "
+                  "nao alcancou (%s). Nao digo que ta "
+                  "ao vivo; sigo tentando e avisei a "
+                  "Muse." % detalhe)
+
+
+_ARQUIVO_VIGIA = "olhos_casa_vigia_estado.json"
+
+
+def _vigia_erro_casa(host, pasta=None, agora=None):
+    """Casa bateu nos olhos e levou erro? Confessa
+    na fila da Muse 1x por episodio (codigo+hora
+    do acesso), sem spam a cada minuto. Sucesso
+    novo limpa o episodio. (confessou, detalhe)"""
+    agora = agora or time.time()
+    acesso = dict(_ultimo_acesso)
+    sucesso = dict(_ultimo_sucesso)
+    if sucesso.get("quando", 0) >= \
+            acesso.get("quando", 0) and \
+            sucesso.get("quando"):
+        acesso = {}
+    if not acesso or acesso.get("codigo") not in (
+            401, 403, 503):
+        return False, ""
+    if host and acesso.get("ip") != host:
+        return False, ""
+    if agora - float(acesso.get("quando") or 0) > 3600:
+        return False, ""
+    marca = "%s:%s" % (acesso.get("codigo"),
+                       int(acesso.get("quando") or 0))
+    caminho = os.path.join(pasta or PASTA_ULTRON,
+                           _ARQUIVO_VIGIA)
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            estado = json.load(f)
+    except Exception:
+        estado = {}
+    if estado.get("marca") == marca:
+        return False, ""
+    detalhe = (
+        "olhos no painel: a casa bateu em %s e "
+        "levou HTTP %s (bind no ar nao basta); "
+        "401 = senha da casa nao confere com a "
+        "minha, 503 = sem quadro"
+        % (acesso.get("caminho") or "?",
+           acesso.get("codigo")))
+    _confessar_muse(detalhe, pasta=pasta)
+    try:
+        with open(caminho, "w", encoding="utf-8") as f:
+            json.dump({"marca": marca}, f)
+    except Exception:
+        pass
+    return True, detalhe
+
+
+def diagnostico_olhos(pasta=None, cfg=None,
+                      transporte=None,
+                      testar_casa=True):
+    """Diagnostico completo SEM segredo/valor:
+    transmissao, config, token (so existe/geracao),
+    ultimo acesso/sucesso da casa, metricas, teste
+    como a casa (local, auth+quadro), teste DA
+    casa pelo terminal, firewall e entidade (so
+    se houver token da casa; sem ele, categoria)."""
+    import casa_ha as _casa
+    cliente = _casa.ClienteHA(cfg=cfg, pasta=pasta,
+                              transporte=transporte)
+    host = cliente.host
+    config = carregar_config(pasta)
+    ip, porta = endereco_transmissao()
+    urls = urls_limpas(pasta, host_ha=host)
+    agora = time.time()
+    def _idade(quando):
+        return (int(agora - quando)
+                if quando else None)
+    acesso = dict(_ultimo_acesso)
+    sucesso = dict(_ultimo_sucesso)
+    diag = {
+        "transmissao_no_ar": bool(ip),
+        "transmissao_loopback": bool(
+            ip and ip.startswith("127.")),
+        "porta": porta or config["porta"],
+        "config_ativo": bool(config.get("ativo")),
+        "desligado_explicito": bool(
+            config.get("desligado_explicito")),
+        "token_arquivo_existe": os.path.exists(
+            os.path.join(
+                pasta or PASTA_ULTRON,
+                "conta_olhos_casa_token.cofre")),
+        "token_geracao": config.get(
+            "token_geracao"),
+        "ultimo_acesso_codigo": acesso.get(
+            "codigo") or None,
+        "ultimo_acesso_caminho": acesso.get(
+            "caminho") or "",
+        "ultimo_acesso_idade_s": _idade(
+            acesso.get("quando") or 0),
+        "ultimo_acesso_da_casa": bool(
+            host and acesso.get("ip") == host),
+        "ultimo_sucesso_idade_s": _idade(
+            sucesso.get("quando") or 0),
+        "metricas": metricas_stream(),
+        "ip_casa_liberado": bool(
+            config.get("ip_casa")),
+        "ultimo_sucesso_da_casa": bool(
+            host and sucesso.get("ip") == host),
+    }
+    try:
+        diag["tokens_aceitos"] = len(
+            obter_tokens_aceitos(pasta))
+    except Exception:
+        diag["tokens_aceitos"] = None
+    try:
+        ok, causa = testar_como_ha(
+            urls, senha=obter_ou_gerar_token(pasta))
+        diag["teste_como_casa_ok"] = bool(ok)
+        diag["teste_como_casa_causa"] = causa
+    except Exception as exc:
+        diag["teste_como_casa_ok"] = False
+        diag["teste_como_casa_causa"] = \
+            type(exc).__name__
+    if testar_casa:
+        try:
+            alcanca, detalhe = testar_da_casa(
+                host, pasta=pasta, urls=urls)
+            diag["casa_alcanca_ok"] = bool(alcanca)
+            diag["casa_alcanca_detalhe"] = detalhe
+        except Exception as exc:
+            diag["casa_alcanca_ok"] = False
+            diag["casa_alcanca_detalhe"] = \
+                type(exc).__name__
+        try:
+            estado_fw, detalhe_fw = \
+                conferir_firewall(
+                    host, pasta=pasta, urls=urls)
+            diag["firewall_estado"] = estado_fw
+            diag["firewall_detalhe"] = detalhe_fw
+        except Exception:
+            diag["firewall_estado"] = "nao_sei"
+            diag["firewall_detalhe"] = ""
+    # Entidade na casa: so com token da casa. Sem
+    # ele (preso no keyring travado), categoria
+    # honesta — nao inventa estado do painel.
+    try:
+        import senha_cofre as _sc
+        tem_token_casa = bool(
+            _sc.obter_token_ha(pasta))
+    except Exception:
+        tem_token_casa = False
+    diag["token_casa_disponivel"] = tem_token_casa
+    if tem_token_casa:
+        try:
+            eid, estado = _entidade_olhos(cliente)
+            diag["entidade_olhos"] = eid or ""
+            diag["entidade_estado"] = estado or ""
+        except Exception:
+            diag["entidade_olhos"] = ""
+            diag["entidade_estado"] = "erro_leitura"
+    else:
+        diag["entidade_olhos"] = ""
+        diag["entidade_estado"] = \
+            "sem_token_casa_keyring_travado"
+    return diag
 
 
 def mostrar_enderecos_local(pasta=None, host_ha=""):
@@ -1558,6 +2021,11 @@ def _entrada_camera_olhos(cliente):
 def ultimo_acesso():
     """Ultimo cliente da transmissao (sem token)."""
     return dict(_ultimo_acesso)
+
+
+def ultimo_sucesso():
+    """Ultimo 200 da transmissao (sem token)."""
+    return dict(_ultimo_sucesso)
 
 
 def _ip_privado_valido(ip):

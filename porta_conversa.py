@@ -23,7 +23,7 @@
 #   abre app conhecido na TV do quarto/sala, pelo
 #   caminho oficial ja provado e com efeito lido;
 # - segredo isolado recusado antes (conversa_muse);
-# - resposta sempre assinada ULTRON:, curta, em
+# - resposta sempre assinada DUKA:, curta, em
 #   portugues, sem endereco/token/entity vazado
 #   (prova_real.limpar_saida em toda saida).
 # Sem Qt aqui: tratador/cerebro injetaveis p/ teste.
@@ -204,6 +204,34 @@ def executar_relay_senhor(comando, pasta=None,
         return ("Relay recebido, MUSE, mas o pedido "
                 "veio negado — não mexi em nada.")
     norm = _norm(comando)
+    # v7.23.1: correcao de identidade do Senhor via
+    # Muse (19/12 12:38, ele longe): 'tem ninguem
+    # na foto do quarto agora' / 'na sala era eu'.
+    # Fechado: cancela pendencia/silencia fantasma
+    # ou resolve como Carlos sem amostra fraca.
+    try:
+        import presenca_casa as _pc_relay
+        _correcao = _pc_relay.\
+            reconhecer_correcao_identidade(comando)
+    except Exception:
+        _correcao = None
+    if _correcao:
+        if _correcao.get("tipo") == "negado":
+            return ("Relay recebido, MUSE, mas a "
+                    "correção veio negada — não "
+                    "mexi em nada.")
+        try:
+            _texto_corr, _estado_corr = _pc_relay.\
+                corrigir_identidade_senhor(
+                    comando, pasta=pasta)
+        except Exception:
+            return ("Tentei a correção de "
+                    "identidade pelo relay do "
+                    "Senhor, MUSE, mas tropecei "
+                    "aqui dentro — não fingi que "
+                    "corrigi.")
+        return ("Relay do Senhor feito, MUSE: "
+                + _limpar(_texto_corr))
     # v7.22.7: DeepSeek Harness (Senhor 18/12,
     # via Muse): instalar/abrir/status/remover
     # SOMENTE o pacote oficial pinado, isolado sem
@@ -310,7 +338,7 @@ def executar_relay_senhor(comando, pasta=None,
             return ("Tentei o diagnóstico do som, "
                     "MUSE, mas tropecei aqui "
                     "dentro.")
-        return ("ULTRON: Diagnóstico do som, "
+        return ("DUKA: Diagnóstico do som, "
                 "MUSE: " + _limpar(texto))
     if re.search(
             r"\b(?:testa|testar|teste|conserta|"
@@ -376,8 +404,9 @@ def executar_relay_senhor(comando, pasta=None,
                 "Cadu, testar o som, corrigir "
                 "os tokens dos cérebros, o "
                 "teste extremo fechado, espelhar "
-                "o papel de parede ou o DeepSeek "
-                "Harness isolado. "
+                "o papel de parede, o DeepSeek "
+                "Harness isolado ou a correção "
+                "de identidade dele. "
                 "Não mexi em nada; "
                 "o resto ele manda direto comigo.")
     nome = pedido.get("nome") or pedido.get("app")
@@ -417,7 +446,9 @@ _ACAO_SO_RESPOSTA = frozenset((
     "memoria_aprendida", "relatorio_aprendizado",
     # Leitura de estado com resposta pronta (teste
     # completo 18/12: porta recusava como acao).
-    "ia_basica_status", "autonomia_explicar"))
+    "ia_basica_status", "autonomia_explicar",
+    # Equipe leve (v7.26.1): papeis e leitura.
+    "equipe_papeis"))
 
 
 def _executar_leitura(acao, pasta=None):
@@ -451,6 +482,45 @@ def _executar_leitura(acao, pasta=None):
         if tipo == "casa_estado":
             import casa_ha as _casa
             return _casa.texto_estado(pasta=pasta)
+        if tipo == "equipe_resolver":
+            # Equipe leve sincrona pela porta
+            # (v7.26.1): mesmo freio/travas do
+            # equipe.py, executor = roteador sem
+            # loop. Acao de tela continua recusada
+            # dentro de cada tarefa.
+            import equipe as _eq
+            import comandos as _cmd_eq
+            def _executar_eq(texto):
+                atendido, resposta, sub = \
+                    _cmd_eq.processar_comando(
+                        texto,
+                        contexto={
+                            "origem": "porta_muse",
+                            "conversa_muse": True})
+                if not atendido:
+                    return {"ok": False,
+                            "texto": resposta or ""}
+                tipo_sub = (sub or {}).get(
+                    "tipo") if isinstance(
+                        sub, dict) else None
+                if tipo_sub and tipo_sub not in \
+                        _ACAO_SO_RESPOSTA:
+                    leitura = _executar_leitura(
+                        sub, pasta=pasta)
+                    if leitura:
+                        return {"ok": True,
+                                "texto": leitura}
+                    return {"ok": False,
+                            "texto":
+                            "ação de tela/PC, "
+                            "pela porta não "
+                            "executo"}
+                return {"ok": True,
+                        "texto": resposta or ""}
+            return _eq.executar(
+                acao.get("objetivo", ""),
+                _executar_eq,
+                pasta_dados=pasta)["texto"]
     except Exception:
         return ("Tentei ler agora, Senhor, mas a "
                 "leitura falhou aqui dentro — não "
@@ -496,7 +566,7 @@ def _cerebro_padrao(conteudo, pasta=None):
                     "cérebro local tá fora — não "
                     "mando pra nuvem.")
     prompt = (
-        "Você é o Ultron, assistente local da casa "
+        "Você é o DUKA (antes Ultron), assistente local da casa "
         "do Senhor, conversando com a Muse, sua "
         "professora, pela porta direta. Responda "
         "em português, curto e natural, como "
@@ -547,7 +617,7 @@ def responder(conteudo, pasta=None, versao="",
               registrar_fn=None, relay_fn=None,
               saude_fn=None):
     """Conteudo depois do 'MUSE:' -> (codigo,
-    frase sem prefixo). Quem chama assina ULTRON:.
+    frase sem prefixo). Quem chama assina DUKA:.
     tratador injetado (teste/entalho) tem
     prioridade; sem ele, roteador real local."""
     import conversa_muse as _cm
@@ -578,7 +648,7 @@ def responder(conteudo, pasta=None, versao="",
         frase = _cm.frase_confirmacao_orientacao(
             registrada=bool(registrada))
         # frase ja vem assinada; tira p/ quem chama.
-        return 200, frase.split("ULTRON:", 1)[-1] \
+        return 200, re.sub(r"(?i)^(DUKA|ULTRON)\s*:\s*", "", frase) \
             .strip()
     else:
         texto_rota = texto
@@ -597,6 +667,19 @@ def responder(conteudo, pasta=None, versao="",
         return 200, executar_relay_senhor(
             comando_relay, pasta=pasta,
             abrir_fn=relay_fn)
+    # Correcao de identidade sem a marca do Senhor
+    # nao executa pela porta (v7.23.1).
+    try:
+        import presenca_casa as _pc_sem_marca
+        _corr_sem = _pc_sem_marca.\
+            reconhecer_correcao_identidade(texto_rota)
+    except Exception:
+        _corr_sem = None
+    if _corr_sem and _corr_sem.get("comodo"):
+        return 200, ("Correção de identidade pela "
+                     "porta só com a marca do "
+                     "Senhor, MUSE — sem ela não "
+                     "mexi em nada.")
     recusa = bloqueio_acao(texto_rota)
     if recusa:
         return 200, recusa

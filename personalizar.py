@@ -37,7 +37,7 @@ import tema_cor
 from ultron import (RoboAvatar, APARENCIA_PADRAO, EXPRESSOES,
                     FORMATOS_OLHOS, ESTILOS_AVATAR)
 
-NOME_PADRAO = "Ultron"
+NOME_PADRAO = "DUKA"
 
 FUNDO_ESCURO = "#121316"
 COR_TEXTO = "#f4f4f5"
@@ -112,7 +112,12 @@ class TelaPersonalizar(QWidget):
         salva = dados.get("aparencia")
         if isinstance(salva, dict):
             self.aparencia.update(salva)
-        self.nome_assistente = dados.get("nome_assistente") or NOME_PADRAO
+        try:
+            import identidade_nome as _id_nome_pers
+            self.nome_assistente = \
+                _id_nome_pers.nome_efetivo(dados)[0]
+        except Exception:
+            self.nome_assistente = NOME_PADRAO
         self.tratamento = dados.get("tratamento", "informal") or "informal"
         self.expressao_previa = (
             self.aparencia.get("expressao")

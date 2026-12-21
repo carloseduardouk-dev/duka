@@ -729,7 +729,7 @@ def reconhecer(texto):
     if not bruto:
         return None
     t = _norm(bruto)
-    t = re.sub(r"^(ei |oi )?(ultron )+", "", t)
+    t = re.sub(r"^(ei |oi )?((duka|ultron|jarvis) )+", "", t)
     t = t.replace("olho de deuz", "olho de deus") \
          .replace("olio de deus", "olho de deus") \
          .replace("olho de deos", "olho de deus")

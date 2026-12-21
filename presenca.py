@@ -279,7 +279,7 @@ def montar_prompt_fala(evento, humor="", energia=None,
     """Prompt pro cerebro gerar a fala espontanea SO com fato
     real. O cerebro nao executa nada: so escreve a frase."""
     return (
-        "Você é o Ultron, morador do PC do Carlos (não é "
+        "Você é o DUKA (antes Ultron), morador do PC do Carlos (não é "
         "atendente nem assistente: proibido 'como posso "
         "ajudar', 'estou à disposição' e afins). Escreva UMA "
         "fala espontânea curta (1-2 frases, português "
