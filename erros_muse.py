@@ -1,4 +1,13 @@
-# erros_muse.py — Ultron v7.18.0
+# erros_muse.py — DUKA v7.24.7 (base v7.24.6)
+# v7.24.7: fila honesta (investigacao dos 9
+# pendentes 20/12 17:16): mesma causa nao entra
+# 2x com nomes diferentes (olhos_casa x ha_tv),
+# carimbo de hora nao fura o dedup (sala/rclone
+# 13:33,13:34,13:35 = 1 erro, nao 3), erro vazio
+# tira a causa da tarefa em vez de "sem causa",
+# transitorio de rede/sala expira em 2h igual
+# cerebro, e pendentes() funde duplicados velhos
+# ja na fila (vezes somam, nada some sem marca).
 # Ordem do Senhor (18/12 04:53): erro nao precisa
 # mostrar cru pra ele; manda direto pra Muse pedir
 # ajuda e ele so ve resumo curto/resolvido.
@@ -78,6 +87,35 @@ def _gravar(dados, pasta=None):
         return False
 
 
+def _normalizar_imp(texto):
+    """Impressao da CAUSA: sem data/hora/numero,
+    ordem das partes nao importa."""
+    base = str(texto or "").lower()
+    base = re.sub(r"\d{4}[/-]\d{2}[/-]\d{2}"
+                  r"([ t]\d{2}:\d{2}(:\d{2})?)?",
+                  "#", base)
+    base = re.sub(r"\b\d{2}:\d{2}(:\d{2})?\b",
+                  "#", base)
+    base = re.sub(r"[\d\u2022]+", "#", base)
+    base = " ".join(base.split())
+    if ";" in base:
+        cabeca, _, resto = base.partition(":")
+        partes = sorted(parte.strip() for parte
+                        in (resto or base).split(";")
+                        if parte.strip())
+        base = cabeca.strip() + ":" + ";".join(partes)
+    return base
+
+
+def _causa_de(reg):
+    erro = str((reg or {}).get("erro") or "")
+    if erro and erro != "sem causa":
+        return _normalizar_imp(erro)
+    pedido = str((reg or {}).get("pedido") or "")
+    return _normalizar_imp(pedido)
+
+
+
 def enfileirar(tarefa, erro, detalhes=None,
                pasta=None, agora=None, versao=""):
     """Guarda pedido de ajuda sanitizado pra Muse
@@ -85,33 +123,31 @@ def enfileirar(tarefa, erro, detalhes=None,
     so conta. Devolve registro ou None."""
     if os.environ.get("ULTRON_ERROS_MUSE_OFF") == "1":
         return None
-    tarefa_l = sanitizar(tarefa, 140) or "tarefa"
-    erro_l = sanitizar(erro, 500) or "sem causa"
-    # Impressao insensivel a ORDEM das partes
-    # ("a=x; b=y" == "b=y; a=x"): o mesmo erro de
-    # cerebros gerava 2 registros so por variar a
-    # ordem dos provedores (reteste 18/12 08:28).
-    _base_imp = re.sub(r"[\d•]+", "#",
-                       erro_l.lower())
-    if ";" in _base_imp:
-        _cabeca, _, _resto = _base_imp.partition(":")
-        _partes = sorted(
-            parte.strip() for parte in
-            (_resto or _base_imp).split(";")
-            if parte.strip())
-        _base_imp = (_cabeca.strip() + ":"
-                     + ";".join(_partes))
+    tarefa_bruta = sanitizar(tarefa, 500) or "tarefa"
+    erro_l = sanitizar(erro, 500)
+    if not erro_l:
+        # Causa vinha colada na tarefa ("sala do
+        # app: <erro rclone>") e o erro saia
+        # "sem causa": separa categoria x causa.
+        if ":" in tarefa_bruta:
+            _cat, _, _causa = tarefa_bruta.partition(":")
+            if _causa.strip():
+                tarefa_bruta = _cat.strip() or tarefa_bruta
+                erro_l = sanitizar(_causa, 500)
+        erro_l = erro_l or "sem causa"
+    tarefa_l = sanitizar(tarefa_bruta, 140) or "tarefa"
+    _base_imp = _normalizar_imp(erro_l)
     imp = hashlib.sha256(
-        (tarefa_l + "|" + _base_imp).encode(
-            "utf-8")).hexdigest()[:16]
+        _base_imp.encode("utf-8")).hexdigest()[:16]
     ts = agora or datetime.now()
     if isinstance(ts, (int, float)):
         ts = datetime.fromtimestamp(ts)
     with _LOCK:
         dados = _ler(pasta)
         for reg in dados["erros"]:
-            if reg.get("id") == imp and \
-                    not reg.get("visto"):
+            if not reg.get("visto") and (
+                    reg.get("id") == imp or
+                    _causa_de(reg) == _base_imp):
                 reg["vezes"] = int(
                     reg.get("vezes") or 1) + 1
                 reg["ultimo"] = ts.strftime(
@@ -133,7 +169,27 @@ def enfileirar(tarefa, erro, detalhes=None,
         }
         try:
             import avisos_muse as _am
-            _am.avisar_erro(tarefa_l,versao=versao,pasta=pasta)
+            # v7.23.8: cofre travado gera UMA causa
+            # (chaves/token presos) com varios sintomas
+            # (cerebro, olhos, casa) — um aviso so de
+            # cofre, sem 4 erros de abertura soltos.
+            _cofre = False
+            try:
+                import senha_cofre as _sc
+                _cofre = _sc.cofre_travado()
+            except Exception:
+                pass
+            if _cofre:
+                _am.enfileirar(
+                    "cofre",
+                    "cofre do sistema travado no PC, "
+                    "MUSE — chaves/token presos la "
+                    "dentro (cerebro, casa e olhos "
+                    "sentem). Desbloquear na tela do "
+                    "PC resolve; vigia tenta sozinha.",
+                    versao=versao, pasta=pasta)
+            else:
+                _am.avisar_erro(tarefa_l,versao=versao,pasta=pasta)
         except Exception:
             pass
         try:
@@ -149,21 +205,45 @@ def enfileirar(tarefa, erro, detalhes=None,
 
 
 def pendentes(pasta=None, agora=None):
-    # Erro de cerebro e transitorio: passou de 2h
-    # sem repetir, expira sozinho (marcado visto) —
-    # nao fica pendente pra sempre assustando aviso.
+    # Transitorio (cerebro, sala/rclone/rede):
+    # passou de 2h sem repetir, expira sozinho
+    # (marcado visto) — nao fica pendente pra
+    # sempre assustando aviso. Duplicado velho
+    # (mesma causa, nome diferente) funde no
+    # primeiro: vezes somam, ultimo avanca.
     from datetime import timedelta as _td
     agora = agora or datetime.now()
     with _LOCK:
         dados = _ler(pasta)
         mudou = False
+        vistos_causa = {}
+        for reg in dados["erros"]:
+            if reg.get("visto"):
+                continue
+            causa = _causa_de(reg)
+            if causa in vistos_causa:
+                dono = vistos_causa[causa]
+                dono["vezes"] = int(
+                    dono.get("vezes") or 1) + int(
+                    reg.get("vezes") or 1)
+                if str(reg.get("ultimo") or "") > \
+                        str(dono.get("ultimo") or ""):
+                    dono["ultimo"] = reg.get("ultimo")
+                reg["visto"] = True
+                reg["resolvido"] = "duplicado_mesma_causa"
+                mudou = True
+            else:
+                vistos_causa[causa] = reg
         for reg in dados["erros"]:
             if reg.get("visto"):
                 continue
             texto = (str(reg.get("pedido") or "")
                      + str(reg.get("erro") or "")).lower()
-            if "cerebro" not in texto and \
-                    "cérebro" not in texto:
+            transitorio = any(t in texto for t in (
+                "cerebro", "cérebro", "sala do app",
+                "rclone", "dropbox", "no such host",
+                "lookup api"))
+            if not transitorio:
                 continue
             try:
                 ultimo = datetime.strptime(

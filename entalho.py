@@ -1,4 +1,98 @@
-# entalho.py — Ultron v7.16.6 (base v7.16.5)
+# entalho.py — DUKA v7.26.3 (base v7.26.2)
+# v7.26.3: aula portugues/falar/correcao (ver
+# aula_falar/sala_app/conecta_tudo/aulas_muse);
+# chave que falhou nao vira tutorial na resposta
+# se ele nao perguntou da chave. TPR/estresse.
+# v7.26.2: foto de backup nao inunda a sala
+# (bug 20/12 20:59); so resumo agrupado raro.
+# v7.26.1: equipe pela porta (papeis leitura,
+# equipe_resolver sincrono com freio).
+# v7.26.0: equipe interna leve (equipe.py):
+# mestre quebra objetivo composto, papeis
+# executam, critico questiona, validador
+# confere, guardiao freia sistema+segredos.
+# v7.25.9: foto direta do app + erro oculto pela
+# porta 8767 (POST /foto, POST /diagnostico; GET
+# /fotos-recebidas e /diagnosticos so muse), sem
+# depender do correio; ver foto_direta_app e
+# conecta_tudo. Computador nunca reinicia.
+# v7.25.8: rodizio do descanso com seis
+# fotos da Yasmin (mais quatro 20/12 19:59).
+# v7.25.7: boot das fotos da Yasmin baixa so
+# as duas do correio (copyto), sem varrer a
+# caixa inteira; motivo gravado se falhar.
+# v7.25.6: descanso com as duas fotos da
+# Yasmin alternando (ordem 20/12 19:03);
+# boot baixa do correio e instala na casa
+# pelo terminal fechado; ver
+# boot_descanso_yasmin_7256.
+# v7.25.5: migracao do descanso pelo
+# terminal da casa no boot (token travado
+# impedia a vigia); ver terminal_casa.
+# v7.25.4: fundo do descanso relativo
+# (iframe+/local/descanso/fundo.html) — IP da
+# LAN quebrava fora de casa (print 20/12
+# 18:15); vigia migra a config velha sozinha.
+# v7.25.3: resolver o token sozinho (ordem
+# 20/12 17:58) — varredura legitima + boletim
+# caminho a caminho na sala; ver boot_token_7253.
+# v7.25.2: TV do quarto sem token tenta a
+# reserva ADB (ligar WAKEUP/power + abrir app),
+# confessa reserva/painel Casa do Duda dia 22;
+# TPR/resposta direta/cameras tablet intactos.
+# v7.25.1: sala antiga — procura copia .cofre
+# legivel em pasta antiga/backup, migra pro
+# cofre dele e prova a sala; sem copia confessa
+# (keyring travado, volta dia 22).
+# v7.25.0: TPR — resposta local direta (nome
+# antigo, familia, casa/TVs, pedido anterior)
+# e mencao a foto nao vira pedido de foto.
+# v7.24.9: cameras do app no tablet de volta —
+# porta autoriza celular E tablet do Senhor
+# (antes so o primeiro movel por nome; tablet
+# tomava 403 nas duas cameras, print 17:43).
+# Olhos pra casa v7.24.8 intactos.
+# v7.24.8: olhos pra casa sem esperar dia 22 —
+# so o IP da casa entra sem token no stream 8766
+# (token velho preso no keyring travado dava 401
+# no painel); qualquer outro IP segue com token.
+# Inclui a fila de erros honesta da v7.24.7.
+# v7.24.7: fila de erros honesta (dedup por
+# causa, transitorio expira, aviso sem chamar
+# fila velha de erro de abertura); ver
+# erros_muse/avisos_muse/modo_vivo.
+# v7.24.6: boot responde pedido direto pendente
+# antes de outro assunto (ordem 20/12 17:10).
+# v7.24.5: tarefa unica de boot dos olhos pra
+# casa (painel sem imagem) + vigia confessando
+# erro da casa; ver olhos_casa/boot_olhos_7245.
+# v7.24.4: tarefa unica de boot da sala/cofre
+# (boot_sala_cofre, ordem do Senhor 20/12
+# 14:13-14:15): diagnostico sem segredo, destrave
+# por dentro corrigido, migracao pro cofre dele,
+# reinicio meu 1x e/ou HA se precisar (computador
+# NUNCA), provas e resumo assinado na sala.
+# v7.24.3: sala rapida dos tres — GET /sala
+# inclui de=DUDA (historico local, teto 200) e
+# POST de=MUSE tipo=resposta (so muse) publica
+# assinado sem cerebro; sala/camera/fala/cofre
+# intactos.
+# v7.24.0: fala do app na porta 8767 (POST/GET
+# /fala -> WAV na mesma voz/config do PC,
+# fala_app+conecta_tudo); sala/cameras intactas.
+# v7.23.9: video ao vivo MJPEG das cameras na
+# porta 8767 (/camera/quarto.mjpeg e
+# /camera/sala.mjpeg, cameras_app+conecta_tudo);
+# snapshot .jpg continua, sala sem imagem confessa
+# o cofre em 503 assinado.
+# v7.23.6: cofre do sistema com limite de tempo
+# (travado nao pendura olhos/sala; confessa e a
+# vigia tenta de novo).
+# v7.23.5: cameras vivas pro app (/camera/sala e
+# /camera/quarto na 8767) + olhos no painel religam
+# sozinhos com vigia de 1 min (so 'dorme' fecha).
+# v7.23.4: sala dos tres DIRETA pela tailnet (POST/GET /sala na porta 8767, celular do dono + Muse com trava TOFU, resposta assinada DUKA) + sala pelo correio e porta nunca muda da v7.23.3.
+# v7.23.3: sala dos tres do app pelo correio (sala_app.py: entrada -> Conversa -> resposta assinada DUKA no respostas.json, presenca pro selo) + porta direta nunca fecha muda (erro vira HTTP 500/403 assinado + fila pra Muse).
 # v7.12.6: parear depuracao sem fio do tablet SO na
 # Conversa local: dialogo mascarado endereco+codigo,
 # uso unico, nunca Telegram/log/Diario. Telegram so
@@ -83,10 +177,10 @@
 # conversa/aprendizado, nunca comando abrir/chave
 # pelas palavras do texto; so saudacao e comando
 # curto de leitura executam, resto registra local
-# sanitizado e responde ULTRON: curto. Paramount+
+# sanitizado e responde DUKA: curto. Paramount+
 # com.cbs.ca, YouTube Music tvmusic, Live TV/Wi-Fi
 # Display Sink tambem no sistema (tv_apps).
-# v7.10.5: TV do quarto 192.168.2.113:44245
+# v7.10.5: TV do quarto 192.168.2.X:44245
 # (depuracao Wi-Fi ativa, foto dele) tentada
 # primeiro, 45241 aposentada; descoberta ADB so
 # no IP autorizado, package real dos 11, sem
@@ -133,7 +227,7 @@
 # HA direto + rotas aprendidas sao comando
 # LOCAL (casa_pagina.py), antes do cerebro;
 # Telegram so dono, aprovado barrado, grupo
-# silencio, MUSE:->ULTRON:. Procurar/mostrar
+# silencio, MUSE:->DUKA:. Procurar/mostrar
 # botao de reiniciar NUNCA arma confirmacao;
 # reiniciar HA x servidor/host so com sim
 # separado. Erro de camera V4L2 resumido 1x
@@ -147,7 +241,7 @@
 # navegador sao comando LOCAL (casa_pagina.py),
 # antes do cerebro; Telegram so dono, aprovado
 # barrado, grupo silencio, MUSE: pede e respondo
-# ULTRON:. API local direta (entidades/updates/
+# DUKA:. API local direta (entidades/updates/
 # log/BLE se exposto, confessando o que a API nao
 # mostra), foco/titulo conferidos via xdotool,
 # print so no pedido, OCR so na leitura, allowlist
@@ -757,7 +851,7 @@
 # Ultron conferindo o efeito relendo o disco. Pilula
 # nao espera rede/HA/cerebro: pesado segue em thread.
 # v7.3.1: casa viva — Home Assistant de verdade
-# (192.168.2.114): entidades/estado real, TV Philips/
+# (192.168.2.X): entidades/estado real, TV Philips/
 # Roku/Samsung controlada e conferida, comandos locais
 # "liga a tv"/"o que ta ligado em casa?", dispositivo
 # novo avisado uma vez, cache em segundo plano sem
@@ -1226,6 +1320,30 @@ if __name__ == "__main__":
         raise
     except Exception:
         pass
+    # v7.23.2 DUKA: instalacao ainda em .../jarvis
+    # agenda o ajudante externo de migracao (espera
+    # este processo sair, move pra DUKA, atualiza
+    # atalhos/autostart e relanca de la) e sai sem
+    # abrir janela da pasta antiga. Filha de reinicio
+    # sinaliza pronta antes de sair: quem assume e o
+    # ajudante, que relanca de DUKA (fallback jarvis
+    # confessado se a migracao falhar).
+    try:
+        import migracao_duka as _mig_duka
+        if _mig_duka.agendar_e_sair(
+                argv_extra=_sys_inst.argv[1:]):
+            if _os_inst.environ.get(
+                    "ULTRON_REINICIO_PAI_PID"):
+                try:
+                    import reiniciar as _rein_mig
+                    _rein_mig.sinalizar_pronto()
+                except Exception:
+                    pass
+            _sys_inst.exit(0)
+    except SystemExit:
+        raise
+    except Exception:
+        pass
     try:
         import os as _os_vigia
         import sys as _sys_vigia
@@ -1530,7 +1648,7 @@ except Exception:
 # CONFIGURAÇÕES DO ULTRON
 # ==========================================
 NOME_USUARIO = "Carlos"
-NOME_ASSISTENTE = "Ultron"
+NOME_ASSISTENTE = "DUKA"
 OLLAMA_URL = (os.environ.get("ULTRON_OLLAMA_GERAR_URL")
               or "http://localhost:11434/api/generate")
 # ==========================================
@@ -1655,6 +1773,9 @@ class WorkerSinal(QObject):
     # v7.2.3: resultado do lancamento da instancia nova
     # do reinicio (thread -> tela, sem travar a GUI).
     reinicio_evento = pyqtSignal(object)
+    # v7.24.4: tarefa de boot da sala pede meu
+    # reinicio (thread -> tela, 1x, marcador).
+    boot_sala_reiniciar = pyqtSignal()
     # v7.2.7: progresso da instalacao (baixando/
     # instalando/verificando) da thread pra Conversa.
     instalacao_progresso = pyqtSignal(str)
@@ -2094,7 +2215,7 @@ class EntalhoAssistente(QWidget):
         except Exception:
             pass
         # Nome e aparencia personalizados (aba Personalizar das Configurações, v5.7).
-        self.nome_assistente = self.dados_memoria.get("nome_assistente") or "Ultron"
+        self.nome_assistente = self._nome_assistente_efetivo()
         self.aparencia = self.dados_memoria.get("aparencia") or {}
         # v7.18.2: migracao pro avatar de fogo do video.
         # Aparencia antiga sem a marca vira Fogo e ja
@@ -2308,6 +2429,9 @@ class EntalhoAssistente(QWidget):
         self.worker.resposta_pronta.connect(self.receber_resposta_ia)
         self.worker.aviso_webcam.connect(self._receber_aviso_webcam)
         self.worker.estado_vigia.connect(self._atualizar_pilula)
+        self.worker.boot_sala_reiniciar.connect(
+            lambda: self.reiniciar_ultron(
+                origem="boot_sala_7244"))
         self.worker.evento_modo_vivo.connect(
             self._ao_evento_modo_vivo_ui)
         self.worker.autoconserto_pronto.connect(
@@ -2708,9 +2832,39 @@ class EntalhoAssistente(QWidget):
         # sozinho se o app resetar (escolha dele).
         QTimer.singleShot(9000,
                           self._reaplicar_robo_terminal)
-        # v7.15.2: olhos religam sozinhos apos
-        # atualizar/reiniciar se estavam ligados.
+        # v7.15.2/v7.23.5: olhos religam sozinhos
+        # apos atualizar/reiniciar/migrar — e a vigia
+        # de 1 min garante (tiro unico deixava o
+        # painel com olhos fechados se a porta/LAN
+        # nao estavam prontas aos 7 s). Ja no ar:
+        # silencio, sem custo. Dormindo/desligado
+        # explicito: nao mexe.
         QTimer.singleShot(7000, self._religar_olhos_casa)
+        # v7.24.4: tarefa unica de boot da sala/cofre
+        # (marcador anti-loop em boot_sala_cofre).
+        # Depois dos olhos/porta assentarem, em
+        # thread; concluida = silencio pra sempre.
+        # v7.24.6: pedido direto pendente responde
+        # no boot, antes de chave/aviso/outro assunto.
+        QTimer.singleShot(9000,
+                          self._boot_resposta_7246)
+        QTimer.singleShot(12000, self._boot_sala_7244)
+        # v7.24.5: tarefa unica dos olhos pra casa
+        # (diagnostico/conserto/resumo na sala).
+        QTimer.singleShot(16000, self._boot_olhos_7245)
+        QTimer.singleShot(19000, self._boot_cameras_7249)
+        QTimer.singleShot(22000, self._boot_tpr_7250)
+        QTimer.singleShot(25000, self._boot_tv_7252)
+        QTimer.singleShot(34000, self._boot_token_7253)
+        QTimer.singleShot(29000, self._boot_sala_7251)
+        QTimer.singleShot(38000,
+                          self._boot_yasmin_7256)
+        QTimer.singleShot(41000,
+                          self._boot_aula_7263)
+        self._timer_olhos_casa = QTimer()
+        self._timer_olhos_casa.timeout.connect(
+            self._religar_olhos_casa)
+        self._timer_olhos_casa.start(60 * 1000)
         # Graca do clique na manchete (v7.1.3): hover com
         # manchete clicavel espera 1 s antes de expandir.
         self._timer_expandir_manchete = QTimer()
@@ -6791,6 +6945,106 @@ class EntalhoAssistente(QWidget):
             self._mostrar_dia_conversa(dia)
         return True
 
+    def _ritual_cofre(self, pedido):
+        # v7.24.1 ritual do cofre (modelo do Senhor
+        # 12:29): permissao do DUKA na tela + senha
+        # pessoal mega forte mascarada; mostra uma
+        # vez, some sozinho. Valor nunca no chat.
+        import cofre_ritual as _cr
+        nome = str((pedido or {}).get("nome") or "")
+        if not _cr.tem_senha_pessoal():
+            senha, ok = QInputDialog.getText(
+                self, "Cofre do DUKA",
+                "Cria tua senha pessoal mega forte "
+                "(16+, maiuscula, minuscula, numero "
+                "e simbolo), Senhor:",
+                QLineEdit.Password)
+            if not ok or not senha:
+                return
+            senha2, ok2 = QInputDialog.getText(
+                self, "Cofre do DUKA",
+                "Repete a senha pessoal, Senhor:",
+                QLineEdit.Password)
+            if not ok2 or senha != senha2:
+                self.enviar_resposta_sistema(
+                    "Nao conferiu, Senhor. Nada criado.",
+                    falar=False)
+                return
+            criado, texto = _cr.definir_senha_pessoal(
+                senha)
+            self.enviar_resposta_sistema(
+                texto, falar=False)
+            if not criado:
+                return
+        resposta = QMessageBox.question(
+            self, "Cofre do DUKA",
+            "Permito mostrar %s uma vez, Senhor?" % nome,
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No)
+        if resposta != QMessageBox.Yes:
+            self.enviar_resposta_sistema(
+                "Sem minha permissao eu nao mostro, "
+                "Senhor.", falar=False)
+            return
+        _cr.confirmar_permissao()
+        senha, ok = QInputDialog.getText(
+            self, "Cofre do DUKA",
+            "Senha pessoal mega forte, Senhor:",
+            QLineEdit.Password)
+        if not ok:
+            return
+        frase = None
+        if _cr.tem_frase_recuperacao():
+            frase, okf = QInputDialog.getText(
+                self, "Cofre do DUKA",
+                "As 12 palavras do papel, Senhor:",
+                QLineEdit.Password)
+            if not okf:
+                return
+        valor, texto = _cr.revelar(
+            senha, frase_recuperacao=frase)
+        if not valor:
+            self.enviar_resposta_sistema(
+                texto, falar=False)
+            return
+        caixa = QMessageBox(self)
+        caixa.setWindowTitle("Cofre do DUKA")
+        caixa.setText(valor)
+        caixa.setInformativeText(
+            "Uma vez so, Senhor. Some em %d "
+            "segundos." % _cr.MOSTRA_S)
+        QTimer.singleShot(_cr.MOSTRA_S * 1000,
+                          caixa.close)
+        caixa.exec_()
+
+    def _frase_cofre(self):
+        # v7.24.1: 12 palavras SO nesta tela, uma
+        # vez; ele anota no papel fora do PC e
+        # confirma digitando de volta.
+        import cofre_ritual as _cr
+        frase, texto = _cr.gerar_frase_recuperacao()
+        if not frase:
+            self.enviar_resposta_sistema(
+                texto, falar=False)
+            return
+        caixa = QMessageBox(self)
+        caixa.setWindowTitle("Cofre do DUKA")
+        caixa.setText(frase)
+        caixa.setInformativeText(
+            "Anota no papel fora do PC, Senhor. "
+            "Nao fotografa, nao manda pra ninguem.")
+        caixa.exec_()
+        digitada, ok = QInputDialog.getText(
+            self, "Cofre do DUKA",
+            "Digita as 12 palavras de volta pra "
+            "confirmar que anotou, Senhor:",
+            QLineEdit.Password)
+        if not ok:
+            digitada = ""
+        _ativo, texto = _cr.confirmar_anotou(digitada)
+        self.enviar_resposta_sistema(
+            texto, falar=False)
+
     def _limpar_chat(self):
         # Botao Limpar: pergunta antes, limpa so o dia
         # exibido, memoria aprendida nao e tocada.
@@ -7327,10 +7581,28 @@ class EntalhoAssistente(QWidget):
             botao.setEnabled(False)
             botao.setText(texto)
 
+    def _nome_assistente_efetivo(self):
+        # v7.23.2: agora sou o DUKA (antes Ultron).
+        # Migracao unica do nome salvo; escolha do
+        # Senhor depois da marca e respeitada.
+        try:
+            import identidade_nome as _id_nome
+            nome, mudou = _id_nome.nome_efetivo(
+                self.dados_memoria)
+            if mudou:
+                dados = dict(self.dados_memoria or {})
+                dados["nome_assistente"] = nome
+                dados[_id_nome.MARCA_MIGRACAO_NOME] = True
+                salvar_memoria(dados)
+                self.dados_memoria = dados
+            return nome
+        except Exception:
+            return "DUKA"
+
     def aplicar_aparencia_personalizada(self):
         # Chamado pela aba Personalizar (tela de Configurações) ao salvar: aplica na hora.
         self.dados_memoria = carregar_memoria()
-        self.nome_assistente = self.dados_memoria.get("nome_assistente") or "Ultron"
+        self.nome_assistente = self._nome_assistente_efetivo()
         self.aparencia = self.dados_memoria.get("aparencia") or {}
         try:
             import tema_cor as _tema_salvar
@@ -7391,7 +7663,7 @@ class EntalhoAssistente(QWidget):
                 except Exception:
                     pass
         if nome is not None:
-            nome = str(nome).strip() or "Ultron"
+            nome = str(nome).strip() or "DUKA"
             self.nome_assistente = nome
             dados["nome_assistente"] = nome
             for lbl in getattr(self, "labels_nome", []):
@@ -8670,7 +8942,7 @@ class EntalhoAssistente(QWidget):
         area_ent_direita.setSpacing(6)
         area_ent_direita.setContentsMargins(0, 0, 0, 0)
 
-        lbl_ent_titulo = QLabel("Ultron")
+        lbl_ent_titulo = QLabel("DUKA")
         lbl_ent_titulo.setStyleSheet(f"font-size: {self.tamanho_atual + 2}px; font-weight: bold;")
         area_ent_direita.addWidget(lbl_ent_titulo)
         lbl_ent_desc = QLabel("A pílula no topo da tela e a atualização pelo zip.")
@@ -8863,7 +9135,7 @@ class EntalhoAssistente(QWidget):
         linha_paginas.setSpacing(6)
         self.botoes_pagina_ultron = {}
         for indice_pag, rotulo_pag in (
-                (0, "Ultron"), (1, "Papel vivo"),
+                (0, "DUKA"), (1, "Papel vivo"),
                 (2, "Voz")):
             b_pag = QPushButton(rotulo_pag)
             b_pag.setFixedHeight(28)
@@ -9656,11 +9928,14 @@ class EntalhoAssistente(QWidget):
         try:
             import olhos_casa as _oc_acorda
             _oc_acorda.definir_pausado_sono(False)
-            # Transmissao que estava ativa volta
-            # sozinha ao acordar/reiniciar.
-            if _oc_acorda.carregar_config().get(
-                    "ativo"):
-                _oc_acorda.iniciar()
+            # v7.23.5: acordou, olhos voltam pro
+            # painel sozinhos (sem depender da flag
+            # 'ativo'); desligado explicito respeitado
+            # dentro do religar.
+            threading.Thread(
+                target=lambda:
+                _oc_acorda.religar_se_estava_ativo(),
+                daemon=True).start()
         except Exception:
             pass
         if getattr(self, "_preview_antes_sono", False):
@@ -10816,7 +11091,7 @@ class EntalhoAssistente(QWidget):
             # atualizador. Tela oculta, sem duplicar.
             ("Música", 5, "#e879f9"),
             ("Meu PC", 3, "#94a3b8"),
-            ("Ultron", 7, "#fda4af"),
+            ("DUKA", 7, "#fda4af"),
             # Modo imersivo saiu do menu na v6.9.2 (Carlos:
             # nao tem nada de melhor). Codigo guardado em
             # imersivo.py pra voltar um dia, se ele pedir.
@@ -10901,7 +11176,7 @@ class EntalhoAssistente(QWidget):
         nomes = {
             0: "Pílula", 1: "Início", 2: "Memória",
             3: "Meu PC", 4: "Hábitos", 5: "Música",
-            6: "Modo imersivo", 7: "Ultron",
+            6: "Modo imersivo", 7: "DUKA",
             8: "Conversa", 9: "Celular",
             10: "Proteção", 11: "Notícias",
             12: "Configurações", 13: "Diário do Ultron",
@@ -11132,7 +11407,7 @@ class EntalhoAssistente(QWidget):
         # antigo chamando "Entalho" cai na tela Ultron, com o
         # destaque verde no item novo).
         if texto == "Entalho":
-            texto = "Ultron"
+            texto = "DUKA"
         # v7.1.3: Notificacoes (em breve) virou Noticias;
         # nome antigo cai na tela nova, destaque certo.
         if texto == "Notificações":
@@ -11145,7 +11420,7 @@ class EntalhoAssistente(QWidget):
         _INDICE_POR_NOME = {
             "Início": 1, "Memória": 2, "Meu PC": 3,
             "Hábitos": 4, "Música": 5,
-            "Modo imersivo": 6, "Ultron": 7, "Conversa": 8,
+            "Modo imersivo": 6, "DUKA": 7, "Conversa": 8,
             "Celular": 9, "Proteção": 10,
             # Nome antigo continua valendo (v7.7.7).
             "Proteção com rosto": 10,
@@ -11188,7 +11463,7 @@ class EntalhoAssistente(QWidget):
         elif indice == 6:
             self.menu_ativo_texto = "Modo imersivo"
         elif indice == 7:
-            self.menu_ativo_texto = "Ultron"
+            self.menu_ativo_texto = "DUKA"
         elif indice == 8:
             self.menu_ativo_texto = "Conversa"
         elif indice == 9:
@@ -11392,8 +11667,8 @@ class EntalhoAssistente(QWidget):
 
     def mostrar_voz_ultron(self):
         """Abre aba Ultron > Voz (v7.6.9)."""
-        self.menu_ativo_texto = "Ultron"
-        self.trocar_tela(7, "Ultron")
+        self.menu_ativo_texto = "DUKA"
+        self.trocar_tela(7, "DUKA")
         return self.mostrar_pagina_ultron(2)
 
     def mostrar_pagina_ultron(self, indice=0):
@@ -12739,7 +13014,7 @@ class EntalhoAssistente(QWidget):
         texto = self._mascarar_texto_seguro(
             formatar_com_tratamento(texto))
         # Conversa Muse<->Ultron (v7.9.4): resposta
-        # comeca 'ULTRON:', sem vocativo Senhor.
+        # comeca 'DUKA:', sem vocativo Senhor.
         _turno_muse = getattr(self, "_turno_atual",
                               None) or {}
         if _turno_muse.get("conversa_muse") or \
@@ -13329,7 +13604,22 @@ class EntalhoAssistente(QWidget):
         try:
             tipo = evento.get("tipo")
             mensagem = evento.get("mensagem")
-            if tipo == "atualizacao_correio":
+            if tipo == "sala_app_mensagem" and mensagem:
+                # Sala do app: entra como Conversa do
+                # Senhor (mesmos comandos/cerebro), sem
+                # apagar o que ele digita no PC.
+                if getattr(self, "historico_chat",
+                           None) is None:
+                    self._fila_modo_vivo.append(evento)
+                    return
+                self.enviar_mensagem(
+                    origem="sala", texto_direto=mensagem,
+                    contexto={
+                        "sala_id": evento.get("sala_id"),
+                        "papel": "dono",
+                        "sala_tipo": evento.get(
+                            "sala_tipo") or "conversa"})
+            elif tipo == "atualizacao_correio":
                 # Zip pelo correio instalado (toggle
                 # ligado): avisa e reinicia pelo caminho
                 # robusto, igual a automatica da Downloads.
@@ -14240,7 +14530,7 @@ class EntalhoAssistente(QWidget):
                     "com o relatório, mesmo se "
                     "alguma travar."
                     if _senhor_auto else
-                    "ULTRON: autodiagnóstico nas 6 "
+                    "DUKA: autodiagnóstico nas 6 "
                     "áreas rodando, MUSE — relatório "
                     "em até uns 30 s, mesmo com "
                     "área travada.",
@@ -15023,7 +15313,7 @@ class EntalhoAssistente(QWidget):
         cerebros' (v7.9.4): LOCAL, sem cerebro/key —
         funciona com todos os cerebros mortos, na
         Conversa, no Telegram do dono e com prefixo
-        MUSE: (responde ULTRON: sem Senhor). Erros
+        MUSE: (responde DUKA: sem Senhor). Erros
         vem do Diario + relatorios do correio, sem
         inventar. Telegram: so dono; aprovado
         barrado, grupo silencio."""
@@ -15317,7 +15607,7 @@ class EntalhoAssistente(QWidget):
         investigacao no navegador (v7.9.5): LOCAL,
         sem cerebro/key. Telegram so dono pareado
         privado; aprovado barrado, grupo silencio.
-        Com 'MUSE:' respondo 'ULTRON:' — orientacao
+        Com 'MUSE:' respondo 'DUKA:' — orientacao
         de leitura executa e confere; sensivel pede
         sim do Senhor. True se atendeu."""
         # v7.10.2: "sim, atualiza o home assistant"
@@ -15400,7 +15690,7 @@ class EntalhoAssistente(QWidget):
                     destino, frase)
             return True
         self.enviar_resposta_sistema(
-            "ULTRON: Olhando aqui — um instante."
+            "DUKA: Olhando aqui — um instante."
             if _muse else
             "Olhando aqui, Senhor — um instante.",
             falar=False)
@@ -15863,10 +16153,40 @@ class EntalhoAssistente(QWidget):
         if timer is None:
             timer = QTimer(self)
             timer.setSingleShot(True)
-            timer.timeout.connect(
-                lambda t=turno: self._despachar_telegram(t))
+            if turno.get("sala_id"):
+                timer.timeout.connect(
+                    lambda t=turno:
+                    self._despachar_sala(t))
+            else:
+                timer.timeout.connect(
+                    lambda t=turno:
+                    self._despachar_telegram(t))
             turno["timer"] = timer
         timer.start(500)
+
+    def _despachar_sala(self, turno):
+        # Resposta do turno da sala do app: junta as
+        # partes e publica assinada DUKA no correio
+        # (sala_app), em thread. Segredo filtrado la.
+        respostas = turno.get("respostas") or []
+        turno["respostas"] = []
+        vistas = []
+        for _r in respostas:
+            if _r not in vistas:
+                vistas.append(_r)
+        texto = "\n\n".join(vistas).strip()
+        if not texto:
+            return
+        sala_id = turno.get("sala_id") or ""
+        def _rodar_sala():
+            try:
+                import sala_app as _sala_resp
+                _sala_resp.publicar_resposta(
+                    texto, resposta_a=sala_id)
+            except Exception:
+                pass
+        threading.Thread(target=_rodar_sala,
+                         daemon=True).start()
 
     def _despachar_telegram(self, turno):
         respostas = turno.get("respostas") or []
@@ -16027,11 +16347,11 @@ class EntalhoAssistente(QWidget):
             normalizado = _re_presenca.sub(
                 r"\s+", " ", normalizado).strip()
             padroes = (
-                r"^(ei )?(ultron )?(voce|vc) (ta|esta) ai$",
-                r"^(ei )?(ultron )?(ta|esta) ai$",
+                r"^(ei )?((duka|ultron|jarvis) )?(voce|vc) (ta|esta) ai$",
+                r"^(ei )?((duka|ultron|jarvis) )?(ta|esta) ai$",
                 r"^(ei )?ultron$",
-                r"^(ei )?(ultron )?cade (voce|vc)$",
-                r"^(ei )?(ultron )?onde (voce|vc) (ta|esta)$",
+                r"^(ei )?((duka|ultron|jarvis) )?cade (voce|vc)$",
+                r"^(ei )?((duka|ultron|jarvis) )?onde (voce|vc) (ta|esta)$",
             )
             if not any(_re_presenca.match(p, normalizado)
                        for p in padroes):
@@ -16265,7 +16585,14 @@ class EntalhoAssistente(QWidget):
         # pra resposta voltar pro celular, sem mudar
         # comando, acao pendente nem cerebro.
         turno = (self._novo_turno_telegram(contexto)
-                 if origem == "telegram" else None)
+                 if origem in ("telegram", "sala")
+                 else None)
+        if origem == "sala" and turno is not None:
+            # Sala do app (v7.23.3): mesmo turno do
+            # Telegram, resposta volta pro respostas.json
+            # assinada DUKA em vez do bot.
+            turno["sala_id"] = (contexto or {}).get(
+                "sala_id")
         anterior = getattr(self, "_turno_atual", None)
         self._turno_atual = turno
         # v7.5.4: aprovado nao confirma, nao cancela,
@@ -16300,7 +16627,7 @@ class EntalhoAssistente(QWidget):
         # v7.12.1: orientacao MUSE: NUNCA dispara
         # comando pelas palavras dentro dela (nem
         # print, nem defesa, nem local). So registro
-        # + resposta ULTRON: no fluxo Muse abaixo.
+        # + resposta DUKA: no fluxo Muse abaixo.
         _eh_muse = False
         try:
             import conversa_muse as _cm_topo
@@ -16387,7 +16714,7 @@ class EntalhoAssistente(QWidget):
         # saudacao simples e comando local CURTO de
         # leitura ja existente executam; orientacao
         # de qualquer tamanho registra aprendizado
-        # local sanitizado e responde 'ULTRON:' curto
+        # local sanitizado e responde 'DUKA:' curto
         # sem Senhor, sem abrir app/TV, sem chave e
         # sem cerebro. Aprovado nao ganha o canal;
         # grupo silencio. Segredo isolado com prefixo
@@ -16530,7 +16857,7 @@ class EntalhoAssistente(QWidget):
             # Comando curto de leitura ja existente
             # (inventario/aprende a casa/conta
             # erros): segue o fluxo local de sempre,
-            # resposta ULTRON: sem Senhor.
+            # resposta DUKA: sem Senhor.
             if _classe_muse != "autodiagnostico":
                 texto = _conteudo_muse
         elif origem != "telegram":
@@ -19140,12 +19467,12 @@ class EntalhoAssistente(QWidget):
         passos.append(tela(5, "Música"))
         passos.append(tela(3, "Meu PC"))
         passos.append((
-            "Ultron",
-            lambda: (self.trocar_tela(7, "Ultron"),
+            "DUKA",
+            lambda: (self.trocar_tela(7, "DUKA"),
                      self.mostrar_pagina_ultron(0))))
         passos.append((
             "Ultron — Papel vivo",
-            lambda: (self.trocar_tela(7, "Ultron"),
+            lambda: (self.trocar_tela(7, "DUKA"),
                      self.mostrar_pagina_ultron(1))))
         passos.append((
             "Ultron — Voz",
@@ -19472,7 +19799,7 @@ class EntalhoAssistente(QWidget):
                         anterior.get("config_aba")
                         or "painel")
                 elif tela == 7:
-                    self.trocar_tela(7, "Ultron")
+                    self.trocar_tela(7, "DUKA")
                     self.mostrar_pagina_ultron(
                         anterior.get(
                             "pagina_ultron") or 0)
@@ -20171,7 +20498,187 @@ class EntalhoAssistente(QWidget):
         threading.Thread(target=_rodar, daemon=True).start()
 
 
+    def _boot_sala_7244(self):
+        # v7.24.4: uma vez so (marcador com fases).
+        # Reinicio meu volta pra thread da tela pelo
+        # sinal; computador nunca e reiniciado aqui.
+        if getattr(self, "_boot_sala_rodando", False):
+            return
+        self._boot_sala_rodando = True
+        def _rodar():
+            try:
+                import boot_sala_cofre as _boot
+                _boot.executar_uma_vez(
+                    reiniciar_eu_fn=lambda:
+                        self.worker.
+                        boot_sala_reiniciar.emit())
+            except Exception:
+                pass
+            finally:
+                self._boot_sala_rodando = False
+        threading.Thread(
+            target=_rodar, daemon=True,
+            name="duka-boot-sala-7244").start()
+
+    def _boot_resposta_7246(self):
+        if getattr(self, "_boot_resposta_rodando",
+                   False):
+            return
+        self._boot_resposta_rodando = True
+        def _rodar():
+            try:
+                import boot_resposta_direta_7246 \
+                    as _boot
+                _boot.executar_uma_vez()
+            except Exception:
+                pass
+            finally:
+                self._boot_resposta_rodando = False
+        threading.Thread(
+            target=_rodar, daemon=True,
+            name="duka-boot-resposta-7246").start()
+
+    def _boot_olhos_7245(self):
+        if getattr(self, "_boot_olhos_rodando", False):
+            return
+        self._boot_olhos_rodando = True
+        def _rodar():
+            try:
+                import boot_olhos_7245 as _boot
+                _boot.executar_uma_vez()
+            except Exception:
+                pass
+            finally:
+                self._boot_olhos_rodando = False
+        threading.Thread(
+            target=_rodar, daemon=True,
+            name="duka-boot-olhos-7245").start()
+
+    def _boot_cameras_7249(self):
+        if getattr(self, "_boot_cameras_rodando", False):
+            return
+        self._boot_cameras_rodando = True
+        def _rodar():
+            try:
+                import boot_cameras_7249 as _boot
+                _boot.executar_uma_vez()
+            except Exception:
+                pass
+            finally:
+                self._boot_cameras_rodando = False
+        threading.Thread(
+            target=_rodar, daemon=True,
+            name="duka-boot-cameras-7249").start()
+
+    def _boot_tpr_7250(self):
+        if getattr(self, "_boot_tpr_rodando", False):
+            return
+        self._boot_tpr_rodando = True
+        def _rodar():
+            try:
+                import boot_tpr_7250 as _boot
+                _boot.executar_uma_vez()
+            except Exception:
+                pass
+            finally:
+                self._boot_tpr_rodando = False
+        threading.Thread(
+            target=_rodar, daemon=True,
+            name="duka-boot-tpr-7250").start()
+
+    def _boot_tv_7252(self):
+        if getattr(self, "_boot_tv_rodando", False):
+            return
+        self._boot_tv_rodando = True
+        def _rodar():
+            try:
+                import boot_tv_quarto_7252 as _boot
+                _boot.executar_uma_vez()
+            except Exception:
+                pass
+            finally:
+                self._boot_tv_rodando = False
+        threading.Thread(
+            target=_rodar, daemon=True,
+            name="duka-boot-tv-7252").start()
+
+    def _boot_sala_7251(self):
+        if getattr(self, "_boot_sala7251_rodando", False):
+            return
+        self._boot_sala7251_rodando = True
+        def _rodar():
+            try:
+                import boot_sala_antiga_7251 as _boot
+                _boot.executar_uma_vez()
+            except Exception:
+                pass
+            finally:
+                self._boot_sala7251_rodando = False
+        threading.Thread(
+            target=_rodar, daemon=True,
+            name="duka-boot-sala-7251").start()
+
+    def _boot_token_7253(self):
+        if getattr(self, "_boot_token7253_rodando", False):
+            return
+        self._boot_token7253_rodando = True
+        def _rodar():
+            try:
+                import boot_token_7253 as _boot
+                _boot.executar_uma_vez()
+            except Exception:
+                pass
+            finally:
+                self._boot_token7253_rodando = False
+        threading.Thread(
+            target=_rodar, daemon=True,
+            name="duka-boot-token-7253").start()
+
+    def _boot_yasmin_7256(self):
+        if getattr(self, "_boot_yasmin_rodando",
+                   False):
+            return
+        self._boot_yasmin_rodando = True
+        def _rodar():
+            try:
+                import boot_descanso_yasmin_7256 \
+                    as _boot
+                texto = _boot.executar_uma_vez()
+                if texto:
+                    self.enviar_resposta_sistema(
+                        texto, falar=False)
+            except Exception:
+                pass
+            finally:
+                self._boot_yasmin_rodando = False
+        threading.Thread(
+            target=_rodar, daemon=True,
+            name="duka-boot-yasmin-7256").start()
+
+    def _boot_aula_7263(self):
+        if getattr(self, "_boot_aula_rodando", False):
+            return
+        self._boot_aula_rodando = True
+        def _rodar():
+            try:
+                import boot_aula_7263 as _boot
+                _boot.executar_uma_vez()
+            except Exception:
+                pass
+            finally:
+                self._boot_aula_rodando = False
+        threading.Thread(
+            target=_rodar, daemon=True,
+            name="duka-boot-aula-7263").start()
+
     def _religar_olhos_casa(self):
+        # v7.23.5: uma religacao por vez (vigia de
+        # 1 min + abertura nao empilham retentativas)
+        # e tropeco confessa na fila da Muse em vez
+        # de sumir no except mudo.
+        if getattr(self, "_religando_olhos", False):
+            return
+        self._religando_olhos = True
         def _rodar():
             try:
                 import olhos_casa as _oc
@@ -20180,8 +20687,16 @@ class EntalhoAssistente(QWidget):
                 if texto:
                     self.enviar_resposta_sistema(
                         texto, falar=False)
-            except Exception:
-                pass
+            except Exception as exc:
+                try:
+                    import olhos_casa as _oc2
+                    _oc2._confessar_muse(
+                        "religar olhos tropecou: %s"
+                        % type(exc).__name__)
+                except Exception:
+                    pass
+            finally:
+                self._religando_olhos = False
         threading.Thread(target=_rodar,
                          daemon=True).start()
 
@@ -20195,6 +20710,11 @@ class EntalhoAssistente(QWidget):
                     cfg_r).host
                 texto_r = _term_r.garantir_robo(
                     host_r)
+                texto_d = _term_r.\
+                    migrar_descanso_relativo(
+                        host_r)
+                if texto_d:
+                    texto_r = texto_d
                 if texto_r:
                     self.enviar_resposta_sistema(
                         texto_r, falar=False)
@@ -21955,6 +22475,11 @@ class EntalhoAssistente(QWidget):
             threading.Thread(
                 target=_rodar_defesa_roteador,
                 daemon=True).start()
+        elif tipo == "cofre_frase":
+            self._frase_cofre()
+        elif tipo == "cofre_ritual":
+            self._ritual_cofre(
+                (acao or {}).get("pedido") or {})
         elif tipo == "surpresa_agora":
             # Iniciativa surpresa (v7.20.0): catalogo
             # fechado, Diario registrado, aprende do gosto.
@@ -22210,6 +22735,91 @@ class EntalhoAssistente(QWidget):
                     pass
             threading.Thread(target=_rodar_autonomia,
                              daemon=True).start()
+        elif tipo == "equipe_resolver":
+            # Equipe leve (v7.26.0): papeis no mesmo
+            # processo, executor = roteador real sem
+            # loop de equipe/autonomia.
+            self._fila_autoconserto_turnos.append(
+                getattr(self, "_turno_atual", None))
+            def _rodar_equipe(acao=acao):
+                try:
+                    import equipe as _eq
+                    import comandos as _cmd_eq
+                    objetivo = (acao or {}).get(
+                        "objetivo", "")
+                    def _executar_eq(texto):
+                        tratado, resposta, sub = \
+                            _cmd_eq.processar_comando(
+                                texto)
+                        if not tratado:
+                            return {"ok": False,
+                                    "texto":
+                                    resposta or ""}
+                        if sub and sub.get(
+                                "tipo") in (
+                                "equipe_resolver",
+                                "autonomia_resolver",
+                                "ia_basica_resolver"):
+                            return {"ok": False,
+                                    "texto":
+                                    "não entro em "
+                                    "loop"}
+                        if sub and sub.get(
+                                "tipo") in (
+                                "autocuidado",
+                                "se_consertar"):
+                            import autocuidado \
+                                as _ac_eq
+                            if sub["tipo"] == \
+                                    "se_consertar":
+                                return _ac_eq.\
+                                    se_consertar()
+                            return {"ok": True,
+                                    "texto":
+                                    _ac_eq.
+                                    executar_ciclo(
+                                        forcar=True)
+                                    ["texto"]}
+                        return {"ok": True,
+                                "texto":
+                                resposta or ""}
+                    resultado = _eq.executar(
+                        objetivo, _executar_eq)
+                    texto = resultado["texto"]
+                    try:
+                        import modo_vivo as _mv_eq
+                        _servico = _mv_eq.\
+                            obter_modo_vivo(
+                                janela=self)
+                        _servico.motor.registrar(
+                            "equipe",
+                            "Equipe: %s"
+                            % objetivo[:120],
+                            motivo="papeis leves, "
+                                   "freio sistema/"
+                                   "segredos",
+                            resultado=(
+                                "resolveu"
+                                if resultado.get(
+                                    "ok")
+                                else "parcial/"
+                                     "freio"),
+                            origem="equipe")
+                    except Exception:
+                        pass
+                except Exception:
+                    texto = ("A equipe tropeçou, "
+                             "Senhor — guardei no "
+                             "Diário e não forcei "
+                             "nada perigoso.")
+                try:
+                    self.worker.autoconserto_pronto.\
+                        emit(texto)
+                except Exception:
+                    pass
+            threading.Thread(
+                target=_rodar_equipe,
+                daemon=True).start()
         elif tipo == "autonomia_desfazer":
             self._fila_autoconserto_turnos.append(
                 getattr(self, "_turno_atual", None))
@@ -23503,16 +24113,28 @@ class EntalhoAssistente(QWidget):
                 and f.get("provedor")
                 and not f.get("descansando")]
             pedido_chave = ""
+            # Aula 20/12: respondeu o pedido, nao
+            # emenda tutorial de chave. Guia segue
+            # 1x/dia pelo Telegram; tutorial aqui so
+            # se ele perguntou da chave/cerebro.
+            _pergunta_chave = any(
+                p in str(pergunta or "").lower()
+                for p in ("chave", "groq", "gemini",
+                          "nvidia", "cerebro",
+                          "cérebro"))
             if invalidas_ok and (aviso or confissao):
                 self._pedidos_chave_detectados = [
                     (prov, "invalida")
                     for prov in invalidas_ok]
-                try:
-                    import segredo_conversa as _sc2
-                    pedido_chave = _sc2.pedido_chave_nova(
-                        invalidas_ok[0], "invalida")
-                except Exception:
-                    pedido_chave = ""
+                if _pergunta_chave:
+                    try:
+                        import segredo_conversa as _sc2
+                        pedido_chave = \
+                            _sc2.pedido_chave_nova(
+                                invalidas_ok[0],
+                                "invalida")
+                    except Exception:
+                        pedido_chave = ""
                 # Link + guia pro Telegram sozinho,
                 # sem o Senhor pedir (08:41).
                 self._avisar_guia_key_proativo(
@@ -23534,17 +24156,25 @@ class EntalhoAssistente(QWidget):
                 and f.get("motivo") == "chave_invalida"
                 and f.get("provedor")]
             if invalidas:
-                # Pede chave nova UMA por vez, dizendo
-                # servico e motivo, sem ecoar a antiga.
                 self._pedidos_chave_detectados = [
                     (prov, "invalida")
                     for prov in invalidas]
-                try:
-                    import segredo_conversa as _sc
-                    return _sc.pedido_chave_nova(
-                        invalidas[0], "invalida")
-                except Exception:
-                    pass
+                # Aula 20/12 (falha 20:57 foto+recado
+                # virou Groq): sem cerebro, confessa
+                # curto o pedido que nao deu. Tutorial
+                # de chave so se ele perguntou dela.
+                if any(p in str(pergunta or "")
+                       .lower()
+                       for p in ("chave", "groq",
+                                 "gemini", "nvidia",
+                                 "cerebro",
+                                 "cérebro")):
+                    try:
+                        import segredo_conversa as _sc
+                        return _sc.pedido_chave_nova(
+                            invalidas[0], "invalida")
+                    except Exception:
+                        pass
             return aviso
         return frase_sem_cerebro_curta()
 
