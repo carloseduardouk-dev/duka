@@ -39,8 +39,15 @@ _CAMINHO_LIXEIRA = os.path.expanduser("~/.local/share/Trash")
 _CAMINHO_APT = "/var/cache/apt/archives"
 _CAMINHO_LOG = "/var/log"
 
-# Pasta do Ultron: nunca entrar aqui, nem por engano.
-_PASTA_ULTRON = os.path.expanduser("~/jarvis")
+# Pasta do DUKA (antes jarvis): nunca entrar aqui.
+# Relativa a este arquivo (oculto/ mora dentro dela),
+# com os nomes antigos de reserva.
+_PASTA_ULTRON = os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))
+_PASTAS_PROTEGIDAS = (
+    _PASTA_ULTRON,
+    os.path.expanduser("~/DUKA"),
+    os.path.expanduser("~/jarvis"))
 
 # Servicos que podem ser desligados sem quebrar o sistema, e so se
 # estiverem de fato rodando. Qualquer outro e tratado como essencial.
@@ -57,7 +64,8 @@ _SERVICOS_ESSENCIAIS = {
 def _dentro_da_pasta_ultron(caminho):
     try:
         real = os.path.realpath(caminho)
-        return real == _PASTA_ULTRON or real.startswith(_PASTA_ULTRON + os.sep)
+        return any(real == p or real.startswith(p + os.sep)
+                   for p in _PASTAS_PROTEGIDAS)
     except Exception:  # noqa: BLE001
         return False
 

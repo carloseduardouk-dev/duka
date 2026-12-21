@@ -37,7 +37,7 @@ def _sem_acento(texto):
 def _norm(texto):
     t = re.sub(r"\s+", " ", _sem_acento(texto).lower())
     t = t.strip(" .!?")
-    t = re.sub(r"^(ultron|ei ultron|por favor)[ ,]+", "", t)
+    t = re.sub(r"^(duka|ultron|jarvis|ei duka|ei ultron|por favor)[ ,]+", "", t)
     t = re.sub(r"[ ,]+por favor$", "", t)
     return t
 

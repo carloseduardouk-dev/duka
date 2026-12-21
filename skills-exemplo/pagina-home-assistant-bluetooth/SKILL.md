@@ -6,7 +6,7 @@ Com "MUSE:" respondo "ULTRON:" resumido.
 
 - "olha a página do home assist" / "abre a página do
   assistente da casa" — foca a janela já aberta ou abre
-  a URL que responde (192.168.2.114 sem porta = 80, ou
+  a URL que responde (192.168.2.X sem porta = 80, ou
   :8123), conferindo título/foco via xdotool. Nunca
   digita senha/token. Print só no pedido (ou ver pelo
   Telegram), Telegram + correio (5 mais novos), legenda
