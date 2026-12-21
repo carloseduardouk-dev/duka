@@ -1022,9 +1022,30 @@ class VigiaComodos(object):
                             semelhante_negado(
                                 cfg_parcial, parcial,
                                 agora):
+                        # v7.23.1 cortado na borda:
+                        # melhor parcial entre leituras
+                        # + celular/movimento/YOLO.
+                        _mov_parcial = False
+                        if len(historico_parcial) >= 2:
+                            _mov_parcial = _ip_vigia.\
+                                movimento_entre(
+                                    historico_parcial[0],
+                                    historico_parcial[-1])
                         achado_parcial = _ip_vigia.\
-                            reconhecer(
-                                cfg_parcial, parcial)
+                            reconhecer_combinado_cortado(
+                                cfg_parcial,
+                                historico_parcial
+                                or [parcial],
+                                celular_presente=
+                                self._celular_agora(
+                                    agora),
+                                movimento=_mov_parcial,
+                                pessoa_yolo=any(
+                                    d.get("categoria")
+                                    == "pessoa"
+                                    for d in analise.get(
+                                        "deteccoes")
+                                    or []))
                         if achado_parcial and \
                                 achado_parcial.get(
                                     "nome") not in nomes:
@@ -1109,6 +1130,31 @@ class VigiaComodos(object):
                 return
         except Exception:
             pass
+        # v7.23.1: uma pergunta de desconhecido por
+        # episodio da casa. Suprimido nao consome o
+        # episodio deste comodo: depois da janela, se
+        # a pessoa continuar, pergunta de novo.
+        if sem_nome:
+            try:
+                import presenca_casa as _pc_casa
+                from datetime import datetime as _dt_casa
+                _cfg_casa = _pc_casa.carregar_config(
+                    self.pasta)
+                _teste_pedido = agora <= max(
+                    float(_cfg_casa.get(
+                        "teste_parcial_ate") or 0),
+                    float(_cfg_casa.get(
+                        "registrar_parcial_ate") or 0),
+                    float(_cfg_casa.get(
+                        "teste_identidade_ate") or 0))
+                if _pc_casa.\
+                        pergunta_desconhecido_casa_bloqueada(
+                            _cfg_casa, agora, sem_nome,
+                            forcar=_teste_pedido,
+                            comodo=comodo):
+                    return
+            except Exception:
+                pass
         self._episodios[comodo] = agora
         if not self.avisar:
             return
@@ -1188,7 +1234,8 @@ class VigiaComodos(object):
                     andar=andar if sem_nome == 1
                     else None,
                     parcial=parcial if sem_nome == 1
-                    else None)
+                    else None,
+                    quantidade_sem_nome=sem_nome)
         except Exception:
             episodio_id = None
         if not episodio_id:

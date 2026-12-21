@@ -651,7 +651,7 @@ def reconhecer_confirmacao_usuario(texto):
     chama confere): 'abriu' solto nao e comando."""
     t = _norm(texto)
     t = re.sub(r"^(ei|oi|ola) ", "", t)
-    t = re.sub(r"^ultron ", "", t).strip()
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis) ", "", t).strip()
     if not t or len(t.split()) > 8:
         return None
     if re.search(r"\b(nao|nunca|nem)\s+"

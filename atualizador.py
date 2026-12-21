@@ -355,6 +355,12 @@ NUNCA_SOBRESCREVER = (ARQUIVO_VERSAO, ARQUIVO_MARCADOR,
                       # entidades conhecidas — estado
                       # local, nunca do zip.
                       "casa_ha_token.cofre",
+                      # v7.24.1: cofre do DUKA + ritual
+                      # (hash da senha pessoal, uso
+                      # interno sem valor) — local.
+                      "cofre_senha_pessoal.json",
+                      "cofre_uso_interno.json",
+                      "cofre_recuperacao.json",
                       "casa_ha_entidades.json",
                       "casa_aprendizado.json",
                       "casa_cenas.json",
@@ -530,7 +536,28 @@ NUNCA_SOBRESCREVER = (ARQUIVO_VERSAO, ARQUIVO_MARCADOR,
                       # v7.10.6: orientacoes da Muse
                       # registradas local (sanitizadas)
                       # sao estado local fora do zip.
-                      "orientacoes_muse.json")
+                      "orientacoes_muse.json",
+                      # v7.23.5: olhos no painel + sala
+                      # + cameras sao estado local —
+                      # config/cofre/TOFU nunca vem do
+                      # zip nem e sobrescrito (token da
+                      # casa preservado na migracao).
+                      "olhos_casa.json",
+                      "conta_olhos_casa_token.cofre",
+                      "cameras_comodos.json",
+                      "sala_app_estado.json",
+                      "porta_muse_aparelho.json",
+                      # v7.24.4: marcador da tarefa
+                      # unica de boot da sala/cofre —
+                      # estado local, nunca do zip
+                      # (senao repetiria em loop).
+                      "boot_sala_7244_estado.json",
+                      # v7.24.5: marcador da tarefa
+                      # dos olhos + episodio da vigia.
+                      "boot_olhos_7245_estado.json",
+                      "boot_resposta_7246_estado.json",
+                      "olhos_casa_vigia_estado.json",
+                      "porta_sala_aparelho.json")
 
 _RE_VERSAO = re.compile(r"v?(\d+)\.(\d+)(?:\.(\d+))?")
 
@@ -590,11 +617,11 @@ def versao_detectada(pasta=None):
     pasta = pasta or PASTA_PADRAO
     cabecalho = _ler_primeiras_linhas(
         os.path.join(pasta, "entalho.py"), 600)
-    m = re.search(r"Ultron\s+(v\d+\.\d+(?:\.\d+)?)", cabecalho)
+    m = re.search(r"(?:DUKA|Ultron)\s+(v\d+\.\d+(?:\.\d+)?)", cabecalho)
     if m:
         return _versao_de_texto(m.group(1))
     leia = _ler_primeiras_linhas(os.path.join(pasta, "LEIA-ME.md"))
-    m = re.search(r"Ultron\s+(v\d+\.\d+(?:\.\d+)?)", leia)
+    m = re.search(r"(?:DUKA|Ultron)\s+(v\d+\.\d+(?:\.\d+)?)", leia)
     if m:
         return _versao_de_texto(m.group(1))
     return ""
@@ -1086,7 +1113,7 @@ def validar_zip(caminho_zip):
                         % (destino, exc.msg))
                 if destino == "entalho.py":
                     m = re.search(
-                        rb"Ultron\s+(v\d+\.\d+(?:\.\d+)?)",
+                        rb"(?:DUKA|Ultron)\s+(v\d+\.\d+(?:\.\d+)?)",
                         codigo[:600])
                     if m:
                         versao = _versao_de_texto(
@@ -1099,7 +1126,7 @@ def validar_zip(caminho_zip):
                         "utf-8", "replace")
                 except Exception:
                     texto = ""
-                m = re.search(r"Ultron\s+(v\d+\.\d+(?:\.\d+)?)",
+                m = re.search(r"(?:DUKA|Ultron)\s+(v\d+\.\d+(?:\.\d+)?)",
                               texto)
                 if m:
                     versao = _versao_de_texto(m.group(1))
@@ -1445,7 +1472,7 @@ def procurar_zip_novo(pasta=None, downloads=None):
     for nome in nomes:
         if not nome.lower().endswith(".zip"):
             continue
-        if not nome.lower().startswith("ultron"):
+        if not nome.lower().startswith(("ultron", "duka")):
             continue
         tupla = _tupla_versao(nome)
         if tupla is None:
@@ -1677,7 +1704,7 @@ def reconhecer_pedido_autoatualizacao(texto):
         return None
     t = _limpo_pedido(original)
     t = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t)
-    t = re.sub(r"^ultron[, ]+", "", t).strip()
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t).strip()
     if not t:
         return None
     # Instrucao permanente nao e ordem de agora.
@@ -1751,7 +1778,7 @@ def _zips_ultron_em(pasta_busca, rotulo):
     for nome in nomes:
         baixo = nome.lower()
         if not baixo.endswith(".zip") \
-                or not baixo.startswith("ultron"):
+                or not baixo.startswith(("ultron", "duka")):
             continue
         tupla = _tupla_versao(nome)
         if tupla is None:

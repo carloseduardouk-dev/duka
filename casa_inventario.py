@@ -1280,7 +1280,7 @@ def reconhecer(texto):
     if pedido_rota:
         return pedido_rota
     t = _norm(bruto)
-    t = re.sub(r"^(?:ei |oi |ola )?(?:ultron )+", "", t)
+    t = re.sub(r"^(?:ei |oi |ola )?(?:(?:duka|ultron|jarvis) )+", "", t)
     t = re.sub(r"\s+(?:por favor|pfv|ai|agora)$", "",
                t).strip()
     if not t or len(t.split()) > 18:

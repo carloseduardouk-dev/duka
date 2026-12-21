@@ -1,4 +1,226 @@
-# Ultron v7.22.9
+# DUKA v7.26.5
+
+- **TPR/estresse achou e corrigiu**: "reinicia você, DUKA, não o computador" (21:10) caiu no cérebro sem chave — a trava de `comandos._comando_reiniciar` via "computador" e recusava, mesmo negado. Agora a cláusula negada e o vocativo saem antes da trava; reiniciar o PC continua fora. Reaplicado na sala: ele reinicia, volta sozinho e responde de novo. Computador nunca reinicia.
+
+# DUKA v7.26.4
+
+- **TPR/estresse da aula achou e corrigiu**: ao vivo na sala 21:08 ele respondeu "Foto da quarto" — artigo errado em `sala_app.responder_pedido_foto`. Agora é foto da sala / do quarto, reaplicado na sala. Resto da aula v7.26.3 intacto.
+
+# DUKA v7.26.3
+
+- **Aula da Muse 20/12 21:00 — português, falar e correção** (ordem do Senhor; falha das 20:57: foto com recado "o que é isso?" virou tutorial da chave do Groq). Incorpora a v7.26.2 (backup não inunda a sala, só resumo agrupado raro). Português curto sem repetir frase e Senhor sempre (`aula_falar.limpar_resposta` na sala, lições no topo de `aulas_muse`, trecho na persona). Falar só quando importa: rotina/backup não fala (trava na rota `/fala`) e anúncio foto por foto não entra na conversa (`sala_app.acrescentar_resposta`); Diário guarda o metadado. Correção: foto+recado responde o recado ou confessa que não vê o conteúdo e chama a Muse na sala; comando desconhecido/impossível/ambíguo/menção confessa curto e oferece o que sabe; dois pedidos locais juntos respondem os dois; chave que falhou não vira tutorial na resposta se ele não perguntou da chave (guia 1x/dia no Telegram intacto). TPR/estresse reaplicado na sala. Sala dia 22 e Groq seguem bloqueios honestos. Computador nunca reinicia.
+
+# DUKA v7.25.3
+
+- **Resolver o token sozinho** (ordens do Senhor 20/12 17:58): varredura legítima em todo .cofre (pasta atual/antiga/backup/Downloads), segredo genérico da Conversa, config antiga e coleções do keyring da sessão; candidato só vale se a casa aceitar; resolvendo, sala provada com 2 fotos frescas + TV do quarto lida; não resolvendo, boletim caminho a caminho na sala com o único passo que só o Senhor tem. Sem brute force, sem adivinhar senha, sem expor valor, sem cunhar token pela sessão do navegador sem ordem explícita dele. TV/TPR/sala antiga intactos.
+
+# DUKA v7.25.2
+
+- **TV do quarto sem token tenta a reserva ADB** (pedido do Senhor 20/12 17:51 "liga a tv do quarto" recusado sem tentar): ligar/abrir app no quarto sem token do assistente da casa redescobre a porta ADB da Philips pareada (mDNS/sondagem no IP autorizado), acorda com WAKEUP/power se dormindo, confere no dumpsys e confessa que foi reserva ADB, não o HA. TV em standby profundo sem rede: confessa onde travou e indica tocar no cartão **TV Quarto** no painel **Casa do Duda** até o desbloqueio único dia 22 — sem pedir token novo colado. Sala antiga v7.25.1, TPR v7.25.0, resposta direta e câmeras no tablet intactos. Computador nunca reiniciado.
+
+# DUKA v7.25.1
+
+- **Sala antiga revisada** (ordem do Senhor 20/12 17:52 + foto 17:54 do painel): código da sala idêntico ao antigo; o antigo guardava o token só no cofre do sistema e apagava a cópia em arquivo, por isso a sala só funcionava com o cofre destravado e travou junto. Tarefa única de boot procura cópia antiga legível (.cofre, só nome/tamanho/data) em pasta velha/backup, migra pro cofre do DUKA e prova 2 fotos frescas da sala; sem cópia, confessa na sala e volta no desbloqueio único dia 22, nunca mais travando assim. Olhos do painel entram no mesmo resumo (entidade velha, conserto precisa do token). Computador nunca reiniciado, nenhum segredo exposto.
+
+# DUKA v7.25.0
+
+- **TPR (Teste, Recuperação, Prova)** ordem do Senhor 20/12 17:46: catálogo testado na sala; erros em nome antigo Ultron (pulou pra Groq), casa/TVs (repetiu a sala), pedido anterior (repetiu a sala) e mãe/pai (resposta parcial). Correção: resposta local direta pra esses itens e menção a foto não vira pedido de foto. Sala/dia 22 e Groq seguem bloqueios honestos confessados direto.
+
+# DUKA v7.24.9
+
+- **Câmeras do app no tablet de volta** (print do Senhor 17:43, Sala e Quarto SEM IMAGEM com recusa): a porta direta só autorizava o primeiro aparelho móvel por nome na tailnet; o tablet, segundo aparelho dele, tomava 403 nas duas câmeras. Agora todos os aparelhos Android/iOS dele na rede privada entram (celular e tablet); casa/notebook Linux seguem fora, nada aberto pra internet. Olhos pra casa da v7.24.8 intactos — casa vê quarto e app vê quarto juntos. Sala segue honesta até o desbloqueio único dia 22.
+
+# DUKA v7.24.8
+
+- **Olhos no painel sem esperar dia 22** (print do Senhor 17:41, stream Conectando/preto): a casa batia e levava 401 porque a senha que ela guarda é o token velho preso no keyring travado. Agora só o IP da casa entra sem token no stream dos olhos (destino aprovado, firewall só pra ela); qualquer outro aparelho segue precisando do token. Sala/quarto/voz/cofre/resposta direta intactos.
+- Inclui a v7.24.7: fila de erros honesta (dedup por causa, transitório expira).
+
+# DUKA v7.24.7
+
+## O que muda
+- **Fila de erros honesta** (Muse investigou os 9 pendentes confessados na abertura da v7.24.6): mesma causa não entra duas vezes com nomes diferentes (olhos_casa × ha_tv era o mesmo erro), carimbo de hora não fura o dedup (sala/rclone 13:33, 13:34 e 13:35 era 1 erro de DNS, não 3), erro vazio tira a causa da tarefa em vez de sair "sem causa", transitório de sala/rede expira em 2h igual cérebro, e duplicado velho já na fila funde no primeiro (vezes somam).
+- **Aviso de atualização sem susto falso**: não chama mais fila velha de "erro(s) na abertura" — diz erro(s) pendente(s) na fila, nem tudo é de agora.
+- Sala/olhos seguem esperando o desbloqueio único na tela do PC dia 22; quarto, voz, cofre e resposta direta da v7.24.6 intactos. Computador nunca reiniciado.
+
+---
+
+# DUKA v7.24.6
+
+## O que muda
+- **Resposta direta primeiro** (ordem do Senhor 20/12 17:10, depois de pedir a sala às 17:07 e eu pular pra chave do Groq): regra permanente nas duas personas do cérebro — pergunta/pedido direto do Senhor merece resposta direta primeiro (feito, ou bloqueio confessado com porquê e quando resolve), outro assunto só depois, curto. Nunca trocar o assunto sem responder.
+- **Foto de cômodo sempre responde**: busca com prazo duro de 8s; sala bloqueada confessa direto que o token segue preso no cofre do sistema e só volta no desbloqueio único na tela do PC dia 22. Pedido pendente persiste e é respondido no boot, antes de chave/aviso/outro assunto — reinício no meio não apaga a pergunta.
+- Resumo assinado DUKA na sala uma vez, confessando o episódio e a regra. Computador nunca reiniciado.
+
+---
+
+# DUKA v7.24.4
+
+## O que muda
+- **Tarefa única de boot da sala/cofre** (ordem do Senhor 20/12 14:13–14:15): ao abrir nesta versão, uma vez só (marcador com fases, sem loop), eu diagnostico o cofre **sem valor de segredo em log/Diário/sala** (arquivo próprio existe/decifra, keyring presente/travado, categoria do destrave, token da casa e senha do PC no meu cofre sim/não), tento destravar por dentro e migrar token da casa + senha do PC pro meu cofre, confiro quarto/olhos, sala e voz, e publico resumo curto assinado **DUKA** na sala dos três.
+- **Destrave corrigido na causa provável**: senha com newline no stdin do `gnome-keyring-daemon --unlock` (nunca argv/log/tela), `DBUS_SESSION_BUS_ADDRESS`/`XDG_RUNTIME_DIR` descobertos da sessão gráfica se faltarem, prova por `is_locked()` depois (returncode sozinho não prova) e `colecao.unlock()` com prazo em thread se o daemon aceitar mas a coleção existente seguir travada. Só a senha já guardada legitimamente no meu cofre; sem chutar, sem força bruta, sem enfraquecer.
+- **Causa raiz do 503**: salvar a senha guardava só no keyring e apagava meu arquivo cifrado — sem arquivo, não havia senha legítima pra destravar por dentro com o Senhor longe. Agora meu cofre é a casa da senha (arquivo cifrado 600 primeiro, keyring reserva), igual ao token da casa.
+- **Reinícios autorizados**: se a sala seguir sem imagem, reinício rápido do Home Assistant só se houver token pra isso e/ou me reinicio 1x, confessando antes na sala e provando a volta no resumo. **O computador nunca é desligado/reiniciado.**
+- **Painel da casa no boletim** (foto do Senhor 14:21: "Na casa eu vejo a sala mas o duka nao"): o resumo confessa que a **Câmera da casa está ao vivo na sala** (a câmera funciona na casa; falta eu pegar a imagem por caminho legítimo — entidade da sala com o token no meu cofre, motionEye aberto já tentado), o estado dos **Olhos do Ultron no painel** separado do snapshot do quarto, e as **TVs indisponíveis/desligadas** sem inventar causa. Se a casa reiniciar no teste, o resumo prova a Câmera da casa antes/depois e o que acontece com os Olhos.
+- **Provas**: autodiagnóstico + autoavaliação local com nota honesta (parcial confessada, sem nota inventada; não é a Prova Real inteira). Frase de 12 palavras **não** nasce de longe — pendente pra tela do PC com o Senhor dia 22.
+
+## Teste no PC de verdade
+1. Versão **v7.24.4**; na sala dos três chega o aviso/resumo assinado DUKA com sala sim/não, reinícios, nota e pendência do dia 22.
+2. Se a sala destravou: aba Casa do app com Sala viva e `/saude` mostrando token/senha no meu cofre. Se não: dia 22, desbloquear o cofre do sistema na tela do PC uma vez (ou salvar a senha em Configurações → Senha) e eu migro tudo sozinho.
+
+---
+
+# Antes (v7.24.0)
+
+## O que muda
+- **Minha voz do PC no app** (Senhor pediu a fala do APK igual à do PC, sem TTS genérico): `POST http://ultron-pc:8767/fala` com JSON `{"texto": "..."}` — e `GET /fala?texto=...` idem — devolve **200 `audio/wav`** sintetizado **neste PC com a mesma voz/config da Conversa**: motor ativo, modelo ativo do Piper (a **Cadu pt-BR**), tom grave e pausa salvos, velocidade calma salva. **Não toca som no PC**, não depende do cofre (voz/ajustes são arquivos locais em `voz/`/`motores/`), e a config é relida a cada pedido (trocar voz/tom na tela vale sem reiniciar). **Mesma autorização da sala/câmeras** (só celular do dono + Muse na tailnet, resto **403 claro**); a porta segue escutando só no endereço tailnet, nunca LAN/internet.
+- **Limites honestos**: até **3 frases curtas / ~400 caracteres** — passou, corta e avisa no cabeçalho `X-DUKA-Cortou: 1` (Diário só metadado, nunca o texto). Texto vazio, código, URL/caminho ou cara de segredo = **400 JSON assinado DUKA sem repetir o conteúdo**. Sem a voz do PC instalada/pronta = **503 honesto, nunca voz genérica no lugar**. Cabeçalhos `X-DUKA-Voz` e `X-DUKA-Cache` dizem qual voz falou e se veio do cache.
+- **Cache leve**: frase repetida na mesma config volta do cache em `voz/cache_fala_app/` (fora do zip, sobrevive ao update; teto de tamanho/quantidade/idade, poda sozinho). Trocar voz/tom/velocidade muda a chave — nunca serve áudio da config velha. Uma síntese por vez, pra não atropelar os olhos/conversa no PC fraco.
+- Sala e câmeras (snapshot + MJPEG) **intactas**.
+
+## Teste no PC de verdade
+1. Versão **v7.24.0**; pedir a fala no app (quando o APK apontar pro `/fala`): a voz que sai no celular é a **Cadu grave/calmo do PC**, não voz genérica do Android.
+2. Frase repetida responde rápido (cache); texto com link/código é recusado confessando; sem voz instalada, motivo exato em 503.
+
+---
+
+# Antes (v7.23.9)
+
+## O que muda
+- **Vídeo ao vivo de verdade nas câmeras** (Senhor achou em 20/12 12:18 que a aba Casa era só foto trocando — era mesmo, snapshot): `GET /camera/quarto.mjpeg` e `GET /camera/sala.mjpeg` na mesma porta direta da tailnet (**http://ultron-pc:8767**), **MJPEG contínuo** (`multipart/x-mixed-replace; boundary=frame`, cada parte `image/jpeg` com `Content-Length`), **mesma autorização das câmeras .jpg** (só celular do dono + Muse, resto **403 claro**). Leve pro PC fraco: **~640 px, ~6 fps, JPEG qualidade média**; busca/encode lento **degrada o fps do vídeo (até 2 fps), nunca os olhos/reconhecimento**. Cliente desconectou = para de gerar/buscar na hora; poucos vídeos simultâneos por vez. **Snapshot .jpg continua igual** nos quatro caminhos.
+- **Quarto** reusa o quadro/cache dos olhos (sem segunda captura da webcam; cache do JPEG agora é por perfil, então o vídeo do app em 640 px não mistura com o painel da casa em 400 px). "dorme" fecha o vídeo do quarto confessando.
+- **Sala** busca na casa/motionEye na LAN **sem senha nenhuma**: com o token da casa (cofre destravado) pelo assistente da casa, reaproveitando a câmera descoberta por 30 s em vez de listar a casa a cada quadro; sem token, tenta o motionEye aberto na LAN (snapshot 8765 e stream de vídeo 8081) — só serve se entregar JPEG aberto, **401/fechado confessa o cofre travado em 503 assinado DUKA com o motivo exato, nunca stream fingido, sem chutar senha e sem enfraquecer segredo**. Quando o Senhor desbloquear o cofre na tela do PC, a vigia existente ressincroniza e o vídeo da sala volta sozinho na próxima abertura (e até no meio de um vídeo que estava tentando).
+
+## Teste no PC de verdade
+1. Versão **v7.23.9**; aba Casa do app (quando o APK apontar pro `.mjpeg`): Quarto em vídeo contínuo, não foto trocando. Sala em vídeo se o motionEye entregar aberto na LAN ou o cofre estiver destravado; senão motivo exato do cofre.
+2. Fechar a aba/app para o vídeo (sem processo gerando quadro à toa); "dorme" fecha o Quarto confessando.
+
+---
+
+# Antes (v7.23.8)
+
+## O que muda
+- **Sala sem token da casa**: com o cofre travado e o Senhor longe, tenta o snapshot direto do motionEye na rede da casa, **sem senha nenhuma** — só serve se o serviço entregar JPEG aberto na LAN; se pedir autenticação, confessa o cofre travado (nada de chutar senha padrão, nada de enfraquecer segredo).
+- **Um aviso só pro cofre travado** em vez de 4 erros de abertura soltos (cérebro/casa/olhos são sintomas da mesma causa: chaves presas no cofre).
+
+## Teste no PC de verdade
+1. Versão **v7.23.8**; aba Casa: Quarto vivo; Sala viva se o motionEye entregar aberto, senão motivo exato do cofre.
+
+---
+
+# Antes (v7.23.7)
+
+## O que muda
+- **Cofre travado não mata os olhos**: prova real da v7.23.6 mostrou o cofre do sistema travado no PC (token da casa e dos olhos lá dentro) — Quarto já serve imagem real nos quatro caminhos, Sala confessa o motivo exato. Agora a transmissão dos olhos sobe com token no arquivo cifrado mesmo com o cofre travado e, quando o Senhor desbloquear o cofre na tela do PC, a vigia ressincroniza sozinha a senha que a casa conhece (painel e Sala voltam sem comando, em até 1 min). Desbloquear o cofre usando senha guardada **não** é feito sem ordem explícita do Senhor.
+- `/saude` mostra `cofre_travado`; erro da Sala diz o passo exato.
+
+## Teste no PC de verdade
+1. Versão **v7.23.7**; aba Casa: Quarto vivo. Sala/painel: se pedir desbloqueio do cofre na tela do PC, desbloqueia uma vez e espera 1 min — volta sozinho.
+
+---
+
+# Antes (v7.23.6)
+
+## O que muda
+- **Câmeras nos quatro caminhos que o app procura**: `/camera/sala.jpg` e `/camera/quarto.jpg` (app instalado do Senhor) **e** `/camera/sala` e `/camera/quarto` (APK novo), todos na porta direta da tailnet, JPEG atual, só celular do dono + Muse, resto 403 claro, câmera fora 503 assinado DUKA. Causa do "SEM IMAGEM" de 20/12 11:57: na v7.23.4 o endpoint não existia; a v7.23.5 subiu só sem `.jpg` e a prova real pegou a transmissão dos olhos travada (abaixo).
+- **Cofre do sistema com limite de tempo** (prova real da v7.23.5: olhos fora do ar e câmera da sala pendurada minutos, sem confissão): keyring travado esperando desbloqueio na tela do PC não pendura mais religação nem câmera — cai pra confissão honesta, vigia tenta de novo sozinha, e token existente **não** é regenerado enquanto o cofre estiver travado (não invalida a senha da casa).
+- **"DUKA, me mostre a sala" na sala**: o app não mostra anexo na conversa, então ele confere o snapshot atual de verdade e responde assinado apontando pra **aba Casa**, onde a imagem entra; sem imagem, confessa o motivo. Nunca foto velha/inventada.
+- Quarto pede quadros rápidos aos olhos no snapshot; `/saude` mostra estado real dos olhos (abertos/quadro/motivo/cedida).
+
+## Teste no PC de verdade
+1. Versão **v7.23.6** na Início; aba **Casa** do app com Sala e Quarto vivos (app instalado, sem atualizar APK).
+2. Painel **Casa do Duda**: Olhos do Ultron com imagem. Se o cofre pedir desbloqueio na tela do PC, desbloqueia uma vez que a vigia religa sozinha.
+3. Na sala: "DUKA, me mostre a sala" → resposta assinada apontando pra aba Casa com imagem atual.
+
+---
+
+# Antes (v7.23.5)
+
+## O que muda
+- **Câmeras vivas pro app** (aba Casa): `GET /camera/sala` e `GET /camera/quarto` na mesma porta direta da tailnet (**http://ultron-pc:8767**, escutando só no IP tailnet do PC, nunca LAN/internet). Devolve **snapshot JPEG atual**: Sala = câmera da casa pelo assistente da casa (caminho que já existia), Quarto = Olhos do PC reaproveitando o quadro da transmissão, sem segunda captura da webcam. Só o **celular do dono e a Muse** (trava TOFU, igual à sala); qualquer outro aparelho recebe **403 claro**. Sem segredo no app/correio. Câmera fora = **503 JSON assinado DUKA** ("sem imagem agora, Senhor — motivo"), nunca imagem inventada nem velha fingindo atual (cache curto de 3 s só pra não martelar a casa/PC). "dorme" fecha os olhos do quarto.
+- **Olhos no painel Casa do Duda religam sozinhos** (causa achada 20/12: a religação era um tiro único 7 s após abrir, sem nova tentativa e com erro engolido — porta ocupada pelo processo velho na migração/atualização, rede de casa ainda não pronta com bind só dentro do PC, ou flag "ativo" perdida deixavam a transmissão morta com os olhos em si ligados). Agora: retentativas com espera + vigia de 1 min, religa mesmo sem a flag "ativo" (só "dorme" ou desligar explícito param), rebind automático quando a rede de casa volta, **token do cofre preservado** (config perdido não rotaciona mais e não invalida a senha que a casa guarda), regra do firewall restaurada **só pro IP da casa** se estiver barrando, e se não conseguir confessa na fila da Muse sem spam. `/saude` mostra `olhos_casa_no_ar`.
+- Sala dos três direta/correio, porta nunca muda e pasta DUKA continuam iguais.
+
+## Teste no PC de verdade
+1. Versão **v7.23.5** na Início. No painel **Casa do Duda**, cartão **Olhos do Ultron** com imagem viva (sem dizer comando nenhum).
+2. No app, aba **Casa**: Sala e Quarto mostram imagem atual; atualizando, a imagem muda.
+3. Diz **"dorme"**: Quarto responde sem imagem confessando que tá dormindo; **"acorda"** volta sozinho, inclusive no painel.
+
+---
+
+# Antes (v7.23.4)
+
+## O que muda
+- **Sala dos três DIRETA pela tailnet** (ordem do Senhor 20/12 10:55: "nós três conversando na conversa do APK, pelo Tailscale, igual no PC"): o DUKA serve `POST /sala` e `GET /sala` na mesma porta direta (**http://ultron-pc:8767/sala**, escutando só no IP tailnet do PC, nunca LAN/internet). O app manda `{id, de, texto, tipo, quando}`, a mensagem entra na Conversa pelo mesmo turno do Telegram — mesmos comandos e cérebro, "Senhor", freio sistema/segredos — e a resposta volta **assinada DUKA** no formato do protocolo, preservando as mensagens da MUSE. Id repetido não duplica (mesmo espaço de id do correio: chegou pelos dois caminhos, processa uma vez). Segredo é recusado sem guardar nem repetir. `tipo:"suporte"` fica guardado e avisado ao Senhor, sem resposta comum fingindo conversa. Presença recente no GET acende o selo "DUKA do PC: ok, conectado", sem spam.
+- **Quem entra na sala**: só o celular do dono (Android/iOS da tailnet, trava TOFU no primeiro ID visto) e o aparelho muse (TOFU de sempre). Casa, notebook e qualquer outro aparelho recebem **403 claro** — nunca conexão fechada muda. Sem token/segredo no app nem no código; a identidade é a da rede privada. As outras rotas da porta continuam só-muse.
+- Sala pelo correio (v7.23.3), porta nunca muda e renomeação jarvis→DUKA (v7.23.2) continuam dentro. Descida do correio agora mescla respostas por id: não apaga resposta DUKA local ainda não subida nem mensagem da MUSE.
+
+## Teste no PC de verdade
+1. Versão **v7.23.4** na Início, nome **DUKA**, pasta **`~/DUKA`** no lugar de `~/jarvis`.
+2. No app (com o endereço direto embutido na próxima versão do APK): selo **"DUKA do PC: ok, conectado"**, manda "ei DUKA, tá aí?" e a resposta assinada DUKA aparece na conversa em segundos, uma vez só.
+3. Comando pela sala responde; segredo é recusado sem repetir; SUPORTE chega avisado no PC sem resposta comum.
+
+---
+
+# Antes (v7.23.3)
+
+## O que muda
+- **DUKA do PC trabalhando na sala do app** (ordem do Senhor 20/12: "vamos fazer nosso duka no PC começar a trabalhar"): de minuto em minuto ele baixa só a sala do correio (`/Ultron-Correio/sala/`), lê mensagem nova do app em `sala/entrada/` **uma vez só** (id guardado local, fora do zip), entrega pra Conversa pelo mesmo caminho do Telegram — mesmos comandos e cérebro, freio sistema/segredos — e a resposta volta **assinada DUKA** no `respostas.json`, preservando as mensagens da MUSE. Segredo na sala não é guardado nem repetido: ele manda colar na Conversa do PC ou no Telegram privado. Cada mensagem registra no Diário; erro confessa uma vez e vai pra fila oculta da Muse, sem spam.
+- **Selo "DUKA do PC: ok, conectado"**: ao acordar (e quando o sinal envelhece) ele deixa uma mensagem de presença na sala — "DUKA do PC acordado, Senhor — tô na sala (v7.23.3)" — sem encher a sala a cada ciclo. Limite honesto: o app lê as respostas do arquivo no **Drive**; o DUKA sobe pro correio do Dropbox e, se houver remote Drive no rclone dele, atualiza o Drive também — sem remote Drive, quem sincroniza correio→Drive é a Muse.
+- **Porta direta nunca fecha muda** (20/12: "Empty reply from server" em todas as rotas): qualquer tropeço interno agora responde HTTP 500 assinado DUKA: e registra tipo do erro + rota no Diário e na fila oculta da Muse (sem endereço/segredo); falha na checagem de autorização vira recusa 403 clara. A trava continua a mesma: só o aparelho muse da rede privada.
+- Renomeação da v7.23.2 continua valendo nesta versão: pasta `jarvis`→`DUKA` com backup/rollback, assina **DUKA:**, "Ultron" legado funciona.
+
+## Teste no PC de verdade
+1. Versão **v7.23.3** na Início, nome **DUKA**, pasta **`~/DUKA`** no lugar de `~/jarvis`.
+2. No app: selo **"DUKA do PC: ok, conectado"** e mensagem de presença dele na sala. Manda "ei DUKA, tá aí?" pelo app: resposta assinada DUKA na sala em poucos minutos, uma vez só.
+3. Comando pela sala (ex.: "que horas são?") responde; mensagem com cara de segredo é recusada sem repetir o segredo.
+
+---
+
+# Antes (v7.23.2)
+
+## O que muda
+- **Agora sou o DUKA** (ordem do Senhor 19/12: "A pasta jarvis mude para DUKA"): nome de 4 letras, igual MUSE/KARA; o robozinho verde holograma é o DUKA. Antes Ultron, agora DUKA — histórico do Diário e da memória **não** é reescrito. Chamada nova "DUKA"/"ei DUKA" funciona em todo lugar onde "Ultron" funcionava; "Ultron"/"Jarvis" continuam aceitos como apelido legado silencioso, mas ele se apresenta e assina **DUKA:** (a assinatura antiga ULTRON: ainda é aceita na leitura, sem duplicar). Senhor, personalidade e regras iguais.
+- **Pasta `jarvis` vira `DUKA` sozinha, com segurança**: ao abrir/atualizar rodando de dentro de `~/jarvis`, ele agenda um ajudante externo e sai; o ajudante espera o processo sair, move a pasta inteira pra `~/DUKA` (estado local, cofre, memória, Diário e filas vão junto — nada disso está no zip), atualiza autostart (`duka.desktop`), atalhos de menu/Área de Trabalho, comando de terminal (`duka`, com `ultron` legado funcionando) e configs que apontavam pro caminho antigo, confere e relança de DUKA, registrando no Diário e avisando a Muse. Se falhar, **volta pra jarvis e confessa**. Se já estiver em DUKA, não faz nada. Se já existir uma pasta DUKA ao lado, **não sobrescreve**: confessa uma vez e espera a decisão do Senhor.
+- **Instalação nova nasce em DUKA**: instaladores/bootstrap Linux (`~/DUKA`) e Windows (`%USERPROFILE%\DUKA`), atalho/autostart DUKA, comando `duka` (legado `ultron` mantido). Atualização pelo correio continua igual e **não recria jarvis** (zip `ultron-v*.zip` e futuro `duka-v*.zip` aceitos).
+- **Telegram**: nome de exibição do bot vira **DUKA** pelo caminho legítimo da Bot API (`setMyName`, mesmo token já usado pro menu). O **username @UltronPC_BOT não muda por código** — continua sendo o endereço; trocar username é decisão/manual no BotFather, fora desta versão.
+- **Não mudou nesta versão** (externo, mudaria a fila): repositório GitHub e correio Dropbox `/Ultron-Correio/` seguem com o nome antigo — pendência/decisão futura do Senhor, sem quebrar atualização.
+
+## Teste no PC de verdade
+1. Confere a versão **v7.23.2** na Início e o nome **DUKA** na tela/pílula. Diz **"ei DUKA, tá aí?"** e depois **"Ultron, tá aí?"**: os dois respondem, ele se apresenta como DUKA.
+2. Confere a pasta: **`~/DUKA`** no lugar de `~/jarvis`, com memória/cofre/Diário dentro. Fecha pra pílula e abre de novo: volta normal, uma cópia só.
+3. Reinicia o PC (ou sai e entra na sessão): ele acorda sozinho pelo autostart **duka.desktop**. No Telegram, o nome de exibição é DUKA e as respostas assinam **DUKA:**.
+
+---
+
+# Antes (v7.23.1)
+
+## O que muda
+- **Quarto vazio não fotografa mais** (print 19/12 05:28, cama vazia): presença fraca/persistida, movimento/sombra ou cama diferente sozinhos viram só estado interno — foto/pergunta de desconhecido/entrada só com evidência forte no quadro atual (rosto, corpo confirmado com caixa, YOLO pessoa, parcial real sustentado ou teste pedido pelo Senhor), sustentada como antes.
+- **Uma pergunta de desconhecido por episódio da casa** (sala 05:27 + quarto 05:28): janela curta de 5 min (configurável `pergunta_desconhecido_casa_janela_min`, persistida); outro cômodo não repete foto/pergunta pelo mesmo episódio, salvo pessoa adicional de verdade ou teste pedido. Depois da janela, se a pessoa continuar, pode perguntar de novo.
+- **Senhor cortado na borda da sala** (05:27, tronco/braço/tatuagem): tenta o melhor parcial entre as leituras e, abaixo do limiar normal, só nomeia com todos os sinais juntos — tatuagem conhecida (≥2 amostras, score ≥0,86 com margem, tocando a borda), celular dele na rede, parcial mexendo e YOLO pessoa. Sem um sinal, não chuta; reconhecido continua sem foto/pergunta.
+- **Correção de identidade pelo relay da Muse** (Senhor longe, 19/12 12:38): item fechado novo — "MUSE: o Senhor pediu: tem ninguém na foto do quarto agora" cancela a pendência daquele cômodo, marca foto vazia, silencia o fantasma e não registra ninguém; "MUSE: o Senhor pediu: na sala era eu de manhã cedo" resolve como Carlos e só aprende parcial/corpo se houver assinatura pendente válida daquela foto/cômodo (sem medida boa, nenhuma amostra inventada). Negação e frase sem a marca do Senhor não executam pela porta.
+
+## Teste no PC de verdade
+1. Confere a versão **v7.23.1** na Início. Passa cortado/perto na borda da sala de manhã: ele reconhece (sem foto) ou, sem certeza, pergunta **uma vez só**.
+2. Quarto vazio de manhã (cama arrumada/desarrumada, sombra): **nenhuma** foto/pergunta de pessoa no quarto; e nada de segunda pergunta um minuto depois da sala.
+3. Desconhecido real sustentado no quadro: **uma** foto/pergunta; responde "tem ninguém na foto": cancela sem registrar ninguém. Longe de casa, a Muse pode relayar "o Senhor pediu: tem ninguém na foto do quarto agora" / "na sala era eu".
+
+---
+
+# Antes (v7.23.0)
+
+## O que muda
+- **Mapa da casa tocável no painel Casa do Duda**: botão grande **Mapa da casa** na vista principal abre a vista do mapa, com um bloco grande tocável por cômodo real (Segurança, Quarto, Sala e os que existirem de verdade). Tocar num cômodo abre a subvista dele; dentro, tocar num aparelho controlável (TV, luz, tomada, ventilador, ar, cortina) **liga/desliga**, segurar abre detalhes, sensor e câmera abrem detalhes, e **Voltar ao mapa** retorna. Sem planta inventada: a geometria da casa não é conhecida, então o mapa é por cômodos reais, só com aparelho real anunciado — fechadura/alarme/pessoa continuam fora dos cartões tocáveis.
+- Comando: **"cria o mapa da casa tocável"** (também "coloca a planta da casa no painel", "atualiza o mapa da casa") aplica no painel que já existe, com backup antes, conferência relendo, preservando vista principal, descanso/wallpanel e vistas do Senhor; **"tira o mapa da casa do painel"** remove só o mapa; negação não mexe; "mapa da família" continua sendo localização das pessoas. Remontar o painel ("cria o painel da casa") já nasce com o mapa e não apaga o descanso configurado.
+
+## Teste no PC de verdade
+1. Confere a versão **v7.23.0** na Início e diz **"cria o mapa da casa tocável"**: ele confirma os cômodos relendo o painel.
+2. No painel da casa (monitor do servidor/tablet/celular), toca **Mapa da casa** → toca **Quarto** → toca na TV: liga/desliga; segura: abre detalhes. **Voltar ao mapa** volta.
+3. Diz **"não cria o mapa da casa"**: nada muda. Diz **"tira o mapa da casa do painel"** e depois **"desfaz a última mudança do painel"**: mapa sai e volta pelo backup.
+
+---
+
+# Antes (v7.22.9)
 
 ## O que muda
 - **Humor com timing na conversa** (aula da Muse): ele já tinha ironia seca de mordomo; agora aprende **quando** usar. Provocação brincando ("preguiçoso", "tá dormindo?", "só um robô", "vai dominar o mundo? 😂", risada sozinha) recebe **uma tirada curta de volta, local e na hora**, sem xingar e sem humilhar — e volta ao assunto. **Comando direto não vira palco** ("liga a luz kkk" liga a luz, não responde piada no lugar) e **assunto sério continua sem ironia**. Nos cérebros (nuvem, local, paralelo) a regra de timing entra no prompt: erro com humor seco de si mesmo, nunca dele; piada não se anuncia nem se explica; callback da vida deles (casa, café, moto, PC) vale mais que piada pronta. E o Senhor ajusta falando: **"mais humor"**, **"menos piada"**, **"sem piada hoje"** (guardado local, vale pra todos os cérebros) e **"pode zoar"** pra liberar de novo. Aula nova no currículo dele: "Humor com timing, igual gente".

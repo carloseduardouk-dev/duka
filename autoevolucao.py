@@ -362,7 +362,7 @@ def _prompt_ideias(revisao):
         "- %s: %s" % (nome, spec["descricao"])
         for nome, spec in sorted(CATALOGO_AUTOAJUSTES.items()))
     return (
-        "Você é o Ultron, morador autônomo do PC do Carlos. "
+        "Você é o DUKA (antes Ultron), morador autônomo do PC do Carlos. "
         "Pense em como VOCÊ pode melhorar e gere EXATAMENTE 3 "
         "ideias concretas, dizendo qual escolheria e por quê. "
         "Ideia de ajuste seguro usa SÓ um autoajuste do catálogo "

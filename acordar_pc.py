@@ -53,7 +53,8 @@ from datetime import datetime
 ARQ_PREFERENCIA = "acordar_pc.json"
 ARQ_LOG_ABERTURA = "ultron-abertura.log"
 ARQ_DIARIO = "diario_ultron.json"
-NOME_DESKTOP = "ultron.desktop"
+NOME_DESKTOP = "duka.desktop"
+NOME_DESKTOP_LEGADO = "ultron.desktop"
 ATRASO_AUTOSTART_S = 8
 ESPERA_SESSAO_AUTOSTART_S = 90
 _LOG_MAX_BYTES = 128 * 1024
@@ -107,7 +108,7 @@ def conteudo_desktop(pasta=None, python=None):
         "[Desktop Entry]",
         "Version=1.0",
         "Type=Application",
-        "Name=Ultron",
+        "Name=DUKA",
         "GenericName=Assistente Pessoal Inteligente",
         "Comment=Acorda com o PC e mora no topo da tela",
         "Exec=%s %s --autostart" % (
@@ -118,7 +119,7 @@ def conteudo_desktop(pasta=None, python=None):
         "Icon=%s" % _icone_tema(pasta),
         "Terminal=false",
         "Categories=Utility;Office;",
-        "Keywords=assistente;ia;jarvis;ultron;",
+        "Keywords=assistente;ia;duka;jarvis;ultron;",
         "StartupNotify=false",
         "X-GNOME-Autostart-enabled=true",
         "X-GNOME-Autostart-Delay=%d" % ATRASO_AUTOSTART_S,
@@ -256,6 +257,23 @@ def _escrever_desktop(home=None, env=None, pasta=None):
         return False
 
 
+def _remover_autostart_legado(home=None, env=None):
+    """v7.23.2: a entrada antiga ultron.desktop sai
+    quando a duka.desktop ja esta certa (senao abre
+    duas vezes no boot). So remove se for a dele
+    (Exec com entalho.py)."""
+    legado = os.path.join(pasta_autostart(home, env),
+                          NOME_DESKTOP_LEGADO)
+    try:
+        dados = _ler_desktop(legado) or {}
+        if "entalho.py" in dados.get("Exec", ""):
+            os.remove(legado)
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def garantir_autostart(home=None, env=None, pasta=None):
     """Valida e repara a entrada dele; confere relendo.
 
@@ -268,10 +286,13 @@ def garantir_autostart(home=None, env=None, pasta=None):
                 "estado": estado_autostart(home, env, pasta)}
     antes = estado_autostart(home, env, pasta)
     if antes["correto"]:
+        _remover_autostart_legado(home, env)
         return {"feito": "nada", "estado": antes}
     if not _escrever_desktop(home, env, pasta):
         return {"feito": "erro", "estado": antes}
     depois = estado_autostart(home, env, pasta)
+    if depois["correto"]:
+        _remover_autostart_legado(home, env)
     feito = "criou" if not antes["existe"] else "reparou"
     if not depois["correto"]:
         feito = "erro"
@@ -294,6 +315,7 @@ def definir_autostart(ligado, home=None, env=None,
         try:
             if os.path.isfile(caminho):
                 os.remove(caminho)
+            _remover_autostart_legado(home, env)
         except Exception:
             ok = False
     estado = estado_autostart(home, env, pasta)
@@ -502,7 +524,7 @@ def reconhecer_comando_acordar(texto):
     """
     t = re.sub(r"\s+", " ", _sem_acento(texto)).strip(" .!?")
     t = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t)
-    t = re.sub(r"^ultron[, ]+", "", t).strip(" .!?")
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t).strip(" .!?")
     if not t or len(t) > 120:
         return None
     # v7.7.1: abrir APP com destino dito ("abre o

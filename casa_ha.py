@@ -13,7 +13,7 @@
 # ANUNCIADO (source/activity/app anunciado) ou
 # package REAL do inventario (pm list da reserva
 # ADB, 44245 conhecida primeiro no IP autorizado
-# 192.168.2.113 — ver tv.py). Inventario manda;
+# 192.168.2.X — ver tv.py). Inventario manda;
 # candidato contradito/sem inventario nao tenta.
 # YouTube abriu de verdade e ele nao confirmou:
 # aceito sem evidencia = 'mandei abrir, se abriu
@@ -116,7 +116,7 @@
 # cerebros disponiveis, so o que leu de verdade,
 # resumido. 'Em casa' segue no casa_ligados.
 # v7.5.1 (print do Senhor 2026-12-15 01:17): o HA
-# dele abre no navegador SEM porta (192.168.2.114,
+# dele abre no navegador SEM porta (192.168.2.X,
 # porta 80), mas o Ultron forcava :8123 e nao
 # alcancava. Ele diagnosticou: 'acho que ele nao
 # conecta por causa da porta'. Agora: porta
@@ -177,7 +177,7 @@
 # sem token/servidor fora do ar = o que falta + proximo
 # passo. Nunca relatorio de cerebro morto pra isto.
 # v7.3.1: interacao viva com o Home Assistant de verdade
-# (HAOS no all-in-one, 192.168.2.114): testar conexao,
+# (HAOS no all-in-one, 192.168.2.X): testar conexao,
 # listar entidades e estado real (GET /api/states),
 # controlar TV Philips/Roku/Samsung (media_player:
 # ligar/desligar/volume/pausar/tocar/abrir app/mandar
@@ -218,7 +218,7 @@ from datetime import datetime
 PASTA_ULTRON = os.path.dirname(os.path.abspath(__file__))
 ARQUIVO_CONFIG = "casa_ha_config.json"
 ARQUIVO_ENTIDADES = "casa_ha_entidades.json"
-URL_PADRAO = "http://192.168.2.114"
+URL_PADRAO = "http://192.168.2.X"
 # Sem porta digitada, estas sao as tentativas (nesta
 # ordem quando nada foi guardado ainda). A que
 # responder fica guardada e vai primeiro depois.
@@ -488,12 +488,12 @@ def _analisar_url(bruta):
         return "", "", None, (
             "Endereço do Home Assistant estranho, "
             "Carlos — confere na tela Casa (tipo "
-            "http://192.168.2.114).")
+            "http://192.168.2.X).")
     if partes.scheme not in ("http", "https") or not host:
         return "", "", None, (
             "Endereço do Home Assistant estranho, "
             "Carlos — confere na tela Casa (tipo "
-            "http://192.168.2.114).")
+            "http://192.168.2.X).")
     if not _host_local(host):
         return "", "", None, (
             "Esse endereço (%s) é da internet, "
@@ -501,7 +501,7 @@ def _analisar_url(bruta):
             "Assistant dentro de casa — o token "
             "não sai da rede local. Usa o IP "
             "dele aqui de casa (tipo "
-            "192.168.2.114)." % host)
+            "192.168.2.X)." % host)
     return partes.scheme, host, porta, ""
 
 
@@ -522,8 +522,8 @@ def portas_para_tentar(esquema, porta_explicita=None,
 
 
 def normalizar_url(bruta, porta_guardada=0):
-    """(url, erro). Aceita '192.168.2.114',
-    'http://192.168.2.114', 'homeassistant.local'.
+    """(url, erro). Aceita '192.168.2.X',
+    'http://192.168.2.X', 'homeassistant.local'.
     A URL devolvida e a PRIMEIRA tentativa: porta
     digitada manda; sem ela, a guardada que respondeu
     antes, senao 80 (e o cliente tenta 8123 depois).
@@ -2889,9 +2889,10 @@ def _cliente_tv_ha(cfg, pasta, transporte):
     if not cliente.token:
         return cliente, (
             "Assistente da casa sem token, Senhor "
-            "— sem ele não mexo na TV. Cola o "
-            "token na Conversa do PC ou na aba "
-            "Casa (só o senhor).")
+            "— o token existe, segue preso no "
+            "cofre do sistema travado e só volta "
+            "no desbloqueio único dia 22; não "
+            "precisa colar outro.")
     return cliente, ""
 
 
@@ -3115,18 +3116,34 @@ def abrir_app_tv(app_nome, alvo="", cfg=None,
                         "caminho_aprendizado")
                     or "ha_play_media_conhecido",
                     pacote_inventario)
+            if categoria == "precisa_parear":
+                passo = (
+                    "Próximo passo: confere a TV "
+                    "ligada no Wi-Fi com a "
+                    "Depuração sem fio ATIVADA e "
+                    "diz 'parear tv' que eu guio.")
+            else:
+                # v7.25.2: TV em standby profundo
+                # sem rede nao responde ADB; o
+                # painel que ele ve liga pelo
+                # cartao enquanto o token (dia
+                # 22) nao volta. Sem pedir token.
+                passo = (
+                    "Se ela tá em standby profundo "
+                    "sem rede, eu não alcanço daqui: "
+                    "no painel Casa do Duda que o "
+                    "senhor vê, tocar no cartão TV "
+                    "Quarto liga ela, e aí eu abro "
+                    "o app pela reserva ADB — "
+                    "enquanto o token não volta "
+                    "dia 22.")
             texto = (
                 "Não abri %s no quarto, Senhor: %s "
-                "E a reserva ADB também não "
-                "confirmou (%s). Próximo passo: "
-                "confere a TV ligada no Wi-Fi com a "
-                "Depuração sem fio ATIVADA (na sua "
-                "foto: 192.168.2.113:44245) e diz "
-                "'parear tv' que eu guio, ou "
-                "'lista completa de tudo que tá "
-                "instalado na tv' pra eu ler os "
-                "packages reais. Não abri no PC."
-                % (app_nome, texto_ha, texto_adb))
+                "Tentei a reserva ADB direta e ela "
+                "também não confirmou (%s). %s "
+                "Não abri no PC."
+                % (app_nome, texto_ha, texto_adb,
+                   passo))
             return _falha_final(
                 texto,
                 "%s; adb=%s" % (causa, categoria),
@@ -3585,10 +3602,18 @@ def controlar_tv_ha(acao, alvo="", valor=None,
                     transporte=None, dormir=None,
                     relatar_erro=None,
                     enviar_wol=None, arp=None,
-                    transporte_ecp=None):
+                    transporte_ecp=None,
+                    runner_adb=None, which_adb=None,
+                    transporte_mdns=None,
+                    descobrir_adb_fn=None,
+                    sondar_adb_fn=None):
     """Ligar/desligar/volume/mudo/play/pause da TV
-    SO pelo assistente da casa (v7.7.4), feature
-    anunciada e efeito conferido relendo.
+    pelo assistente da casa, feature anunciada e
+    efeito conferido relendo. v7.25.2: LIGAR a TV
+    do quarto sem token/HA fora nao corta na
+    recusa — tenta a reserva ADB direta pareada
+    (redescobre porta, WAKEUP/power, confere) e
+    confessa que foi reserva, nao o HA.
     (ok, texto_curto)."""
     dormir = dormir or time.sleep
     if acao == "abrir_app":
@@ -3596,7 +3621,12 @@ def controlar_tv_ha(acao, alvo="", valor=None,
             valor or "", alvo=alvo, cfg=cfg,
             pasta=pasta, transporte=transporte,
             dormir=dormir, relatar_erro=relatar_erro,
-            transporte_ecp=transporte_ecp)
+            transporte_ecp=transporte_ecp,
+            runner_adb=runner_adb,
+            which_adb=which_adb,
+            transporte_mdns=transporte_mdns,
+            descobrir_adb_fn=descobrir_adb_fn,
+            sondar_adb_fn=sondar_adb_fn)
     if acao == "ligar_e_abrir":
         # v7.13.1 sequencia da sala: Samsung liga,
         # confere, Roku abre o app (ECP confirmado).
@@ -3633,13 +3663,66 @@ def controlar_tv_ha(acao, alvo="", valor=None,
                                    transporte)
     destino = _resolver_destino(alvo, cliente.cfg) \
         or "quarto"
+
+    def _ligar_quarto_reserva(causa_ha):
+        """Sem token/HA fora: reserva ADB direta
+        pra ligar o quarto, confessada. Sala nunca
+        entra aqui (Philips pareada e a do quarto)."""
+        try:
+            import tv as _tv_reserva
+            resultado = _tv_reserva.ligar_tv_adb(
+                runner=runner_adb, which=which_adb,
+                pasta_dados=pasta, dormir=dormir,
+                transporte_mdns=transporte_mdns,
+                descobrir_fn=descobrir_adb_fn,
+                sondar_fn=sondar_adb_fn)
+        except Exception:
+            resultado = {
+                "ok": False,
+                "categoria": "excecao",
+                "texto": "reserva ADB tropeçou"}
+        texto_adb = resultado.get("texto") or ""
+        if resultado.get("ok"):
+            if destino in ("quarto", "sala"):
+                _guardar_destino(destino, cfg, pasta)
+            return True, (
+                "Pronto, Senhor: liguei a TV do "
+                "quarto — %s. Causa no assistente "
+                "da casa: %s" % (texto_adb, causa_ha))
+        _relatar_tv(
+            relatar_erro,
+            "ligar TV do quarto sem token (reserva "
+            "ADB)", texto_adb,
+            "%s; adb=%s" % (
+                causa_ha,
+                resultado.get("categoria")
+                or "falhou"))
+        if resultado.get("categoria") == \
+                "mandou_sem_confirmar":
+            return False, (
+                "Senhor: %s. Causa no assistente "
+                "da casa: %s" % (texto_adb, causa_ha))
+        return False, (
+            "Não liguei a TV do quarto, Senhor: "
+            "%s Tentei a reserva ADB direta: %s. "
+            "Se ela tá em standby profundo sem "
+            "rede, eu não alcanço daqui: no "
+            "painel Casa do Duda que o senhor vê, "
+            "tocar no cartão TV Quarto liga ela "
+            "enquanto o token não volta dia 22."
+            % (causa_ha, texto_adb))
+
     if erro:
+        if acao == "ligar" and destino == "quarto":
+            return _ligar_quarto_reserva(erro)
         _relatar_tv(relatar_erro,
                     "TV pelo assistente da casa (%s)"
                     % acao, erro, "sem token/endereco")
         return False, erro
     resumidas, erro = _estados_tv_ha(cliente, pasta)
     if erro:
+        if acao == "ligar" and destino == "quarto":
+            return _ligar_quarto_reserva(erro)
         _relatar_tv(relatar_erro,
                     "TV pelo assistente da casa (%s)"
                     % acao, erro, "servidor fora do ar")
@@ -5067,7 +5150,10 @@ def executar_pedido(pedido, cfg=None, pasta=None,
                     "'coloca a TV do quarto no painel', "
                     "'tira o tablet do painel' ou "
                     "'desfaz a última mudança do "
-                    "painel'. Câmera em tela cheia no "
+                    "painel'. Mapa tocável por cômodo: "
+                    "'cria o mapa da casa tocável' "
+                    "(toca no cômodo, depois no "
+                    "aparelho). Câmera em tela cheia no "
                     "monitor do servidor: 'coloca a "
                     "câmera da casa na tela'; pra "
                     "voltar, 'voltar casa'. Tempo da "
@@ -5102,7 +5188,9 @@ def executar_pedido(pedido, cfg=None, pasta=None,
                 "descanso_negado",
                 "app_tela_reiniciar",
                 "app_tela_consulta",
-                "app_tela_negado"):
+                "app_tela_negado",
+                "mapa_tocavel", "mapa_tirar",
+                "mapa_negado"):
             _ok_e, texto_e = _painel.editar_painel(
                 pedido, cfg=cfg, pasta=pasta,
                 transporte=transporte,
@@ -5792,7 +5880,7 @@ def reconhecer_casa(texto):
     do PC de sempre)."""
     t = re.sub(r"\s+", " ", _sem_acento(texto).lower())
     t = t.strip(" .!?")
-    t = re.sub(r"^(ultron|ei ultron|por favor)[ ,]+", "", t)
+    t = re.sub(r"^(duka|ultron|jarvis|ei duka|ei ultron|por favor)[ ,]+", "", t)
     t = re.sub(r"[ ,]+por favor$", "", t)
     # v7.17.4: tailscale ANTES de qualquer reinicio
     # da casa ("reinicia o tailscale na casa" virou

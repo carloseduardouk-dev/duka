@@ -128,7 +128,7 @@ def _montar_relatorio(prontas, senhor, parcial=False):
         cab = ("Relatório parcial, Senhor — "
                "o que já conferi:"
                if senhor else
-               "ULTRON: relatório parcial, MUSE:")
+               "DUKA: relatório parcial, MUSE:")
     else:
         cab = ("Autodiagnóstico pronto, Senhor — "
                "conserto seguro eu faço sem sim:"
@@ -178,7 +178,7 @@ def estado_parcial(senhor=True, agora=None):
                         ", ".join(faltam),
                         _fmt_s(max(0.0,
                                    prazo - passou))))
-        return ("ULTRON: autodiagnóstico rodando, "
+        return ("DUKA: autodiagnóstico rodando, "
                 "MUSE: %d/%d prontas (%s); faltam "
                 "%s; prazo %s s." % (
                     len(feitas), len(AREAS),

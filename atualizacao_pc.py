@@ -185,7 +185,7 @@ def reconhecer_pedido(texto):
         return None
     t = _limpo(original)
     t = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t)
-    t = re.sub(r"^ultron[, ]+", "", t).strip()
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t).strip()
     if not t:
         return None
     # Trava da casa primeiro, antes de tudo: qualquer
@@ -302,7 +302,7 @@ def reconhecer_ambiguo(texto):
         return False
     t = _limpo(original)
     t = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t)
-    t = re.sub(r"^ultron[, ]+", "", t).strip()
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t).strip()
     if not t or _tem_alvo_casa(t) or _tem_alvo_pc(t):
         return False
     if any(marca in t for marca in (

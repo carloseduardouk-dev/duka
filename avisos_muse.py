@@ -51,12 +51,12 @@ def enfileirar(tipo,mensagem,versao="",erros=0,pasta=None,agora=None):
         for r in d["avisos"]:
             if r.get("id")==imp and not r.get("visto"):
                 r["vezes"]=int(r.get("vezes") or 1)+1
-                r["ultimo"]=ts.strftime("%Y-%m-%d %H:%M"); r["erros"]=erros; r["mensagem"]="ULTRON: "+mensagem
+                r["ultimo"]=ts.strftime("%Y-%m-%d %H:%M"); r["erros"]=erros; r["mensagem"]="DUKA: "+mensagem
                 _gravar(d,pasta); return dict(r)
         r={"id":imp,"tipo":tipo,"quando":ts.strftime("%Y-%m-%d %H:%M"),
            "ultimo":ts.strftime("%Y-%m-%d %H:%M"),"vezes":1,"visto":False,
            "versao":versao,"erros":erros,
-           "mensagem":"ULTRON: "+mensagem}
+           "mensagem":"DUKA: "+mensagem}
         d["avisos"].append(r); d["avisos"]=d["avisos"][-MAX_FILA:]
         return dict(r) if _gravar(d,pasta) else None
 def avisar_atualizacao(versao,erros=0,pasta=None):
@@ -66,7 +66,7 @@ def avisar_atualizacao(versao,erros=0,pasta=None):
                    versao=versao,pasta=pasta)
     except Exception: pass
     msg="Atualizei pra %s, MUSE — %s."%(versao or "versão nova",
-        "sem erros na abertura" if not erros else "%d erro(s) na abertura, olha a fila"%erros)
+        "sem erros pendentes na fila" if not erros else "%d erro(s) pendente(s) na fila pra olhar (nem tudo e de agora)"%erros)
     return enfileirar("atualizacao",msg,versao,erros,pasta)
 def avisar_erro(tarefa,versao="",pasta=None):
     return enfileirar("erro","Tropecei em %s, MUSE — erro na fila pra você olhar."%(_limpo(tarefa,120) or "uma tarefa"),versao,1,pasta)

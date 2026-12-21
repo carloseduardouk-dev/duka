@@ -554,7 +554,7 @@ def reconhecer(texto):
     conversa comum ('vou na biblioteca', 'baixa o
     volume', 'liga a luz') nao e roubada."""
     t = _norm(texto)
-    t = re.sub(r"^(ei |oi )?(ultron )+", "", t)
+    t = re.sub(r"^(ei |oi )?((duka|ultron|jarvis) )+", "", t)
     t = re.sub(r"\s+(por favor|pfv|viu|ai)$", "", t)
     if not t or len(t.split()) > 9:
         return None

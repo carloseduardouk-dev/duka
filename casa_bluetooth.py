@@ -66,7 +66,7 @@ def _norm(texto):
                 if not unicodedata.combining(c))
     t = re.sub(r"[^a-z0-9 ]+", " ", t.lower())
     t = re.sub(r"\s+", " ", t).strip()
-    t = re.sub(r"^(?:ei |oi |ola )?(?:ultron )+", "", t)
+    t = re.sub(r"^(?:ei |oi |ola )?(?:(?:duka|ultron|jarvis) )+", "", t)
     return t.strip()
 
 
