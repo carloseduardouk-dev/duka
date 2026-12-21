@@ -10,7 +10,7 @@
 # e comando local CURTO de leitura ja existente
 # (inventario/aprende a casa/conta erros) executam;
 # todo o resto registra aprendizado local
-# sanitizado e responde ULTRON: curto, sem abrir
+# sanitizado e responde DUKA: curto, sem abrir
 # app/TV, sem pedir/coletar chave e sem rebaixar
 # rota confirmada. Duvida = orientacao vence.
 # Chave real so segue o fluxo seguro se for segredo
@@ -19,7 +19,7 @@
 # pelo Telegram. Mensagem do dono pareado comecando
 # com 'MUSE:' (caixa/espaco variam: 'Muse: oi',
 # 'MUSE: oi Ultron') e a Muse falando atraves dele.
-# Resposta comeca com 'ULTRON:', SEM chamar de
+# Resposta comeca com 'DUKA:', SEM chamar de
 # Senhor nessa troca — colega de equipe, frase
 # curta. Sem prefixo, tudo como sempre (Senhor).
 # - Saudacao/simples resolve LOCAL, sem key/cerebro.
@@ -71,30 +71,31 @@ def _norm(texto):
 def resposta_simples(conteudo, versao=""):
     """Saudacao/simples local, sem key. Frase ja no
     tom colega (sem Senhor, sem prefixo — quem
-    chama poe 'ULTRON:'). None = nao e simples."""
+    chama poe 'DUKA:'). None = nao e simples."""
     norm = _norm(conteudo)
     if not norm:
         return "Oi, MUSE — manda a mensagem que eu levo pro Senhor."
     if re.fullmatch(
-            r"(oi|ola|eae|hey|opa)( ultron)?", norm):
+            r"(oi|ola|eae|hey|opa)( (duka|ultron|jarvis))?", norm):
         return "Oi, MUSE — tô aqui, de olho na casa pro Senhor."
-    if norm in ("bom dia", "bom dia ultron"):
+    if norm in ("bom dia", "bom dia duka", "bom dia ultron"):
         return "Bom dia, MUSE — tô aqui, de olho na casa pro Senhor."
-    if norm in ("boa tarde", "boa tarde ultron"):
+    if norm in ("boa tarde", "boa tarde duka", "boa tarde ultron"):
         return "Boa tarde, MUSE — tô aqui, de olho na casa pro Senhor."
-    if norm in ("boa noite", "boa noite ultron"):
+    if norm in ("boa noite", "boa noite duka", "boa noite ultron"):
         return "Boa noite, MUSE — tô aqui, de olho na casa pro Senhor."
     if re.fullmatch(
             r"(como (voce |vc )?(esta|ta)|tudo bem|"
-            r"como vai)( ultron)?", norm):
+            r"como vai)( (duka|ultron|jarvis))?", norm):
         return ("Tô bem, MUSE, de olho na casa e no "
                 "PC. E você?")
     if re.fullmatch(
             r"(quem e voce|quem e vc|se apresenta|"
             r"qual seu nome)", norm):
-        return ("Sou o Ultron, assistente local da "
-                "casa do Senhor. Cérebro trocável, "
-                "memória local.")
+        return ("Sou o DUKA, assistente local da "
+                "casa do Senhor — antes Ultron, agora "
+                "DUKA. Cérebro trocável, memória "
+                "local.")
     if re.fullmatch(
             r"(qual (a )?sua versao|que versao|"
             r"versao)", norm):
@@ -102,10 +103,10 @@ def resposta_simples(conteudo, versao=""):
             return "Tô na %s, MUSE." % versao
         return "Não consegui ler minha versão agora, MUSE."
     if re.fullmatch(r"(obrigado|obrigada|valeu|"
-                    r"brigado)( ultron)?", norm):
+                    r"brigado)( (duka|ultron|jarvis))?", norm):
         return "De nada, MUSE. Tamo junto."
     if re.fullmatch(r"(tchau|ate logo|fui|"
-                    r"boa noite)( ultron)?", norm):
+                    r"boa noite)( (duka|ultron|jarvis))?", norm):
         return "Até já, MUSE. Fico de olho aqui."
     if re.fullmatch(
             r"(o que voce sabe fazer|o que vc sabe|"
@@ -117,7 +118,7 @@ def resposta_simples(conteudo, versao=""):
 
 
 def para_ultron(frase):
-    """Resposta da troca: comeca 'ULTRON:', sem
+    """Resposta da troca: comeca 'DUKA:', sem
     vocativo Senhor. Nao mexe em 'Senhor' que e
     mencao de verdade no meio ('casa do Senhor')."""
     texto = str(frase or "").strip()
@@ -132,10 +133,13 @@ def para_ultron(frase):
                    texto)
     texto = re.sub(r"(^|[.!?]\s+)[Ss]enhor,\s*",
                    r"\1", texto)
-    if texto.lower().startswith("ultron:"):
-        return "ULTRON:" + texto[len("ultron:"):]
-    # Primeira letra maiuscula apos o prefixo.
-    return "ULTRON: " + texto[0].upper() + texto[1:]
+    # Assinatura nova DUKA:; a antiga ULTRON: e
+    # aceita e convertida, sem duplicar.
+    texto = re.sub(r"(?i)^(DUKA|ULTRON)\s*:\s*",
+                   "", texto)
+    if not texto:
+        return "DUKA:"
+    return "DUKA: " + texto[0].upper() + texto[1:]
 
 
 # ---------------- v7.10.6: orientacao x comando --
@@ -374,28 +378,28 @@ def registrar_orientacao_local(conteudo, pasta=None,
 
 def frase_confirmacao_orientacao(registrada=True,
                                  rota=None):
-    """ULTRON: curto confirmando entendimento sem
+    """DUKA: curto confirmando entendimento sem
     fingir execucao. rota: dict opcional com
     'preservada'/'tarefa'/'caminho' da rota HA/TV."""
     if rota and rota.get("preservada"):
-        return ("ULTRON: Entendi, MUSE — registrei "
+        return ("DUKA: Entendi, MUSE — registrei "
                 "a orientação e a rota confirmada "
                 "%s segue valendo, sem rebaixar. "
                 "Não executei abertura nem pedi "
                 "chave por ela."
                 % rota.get("tarefa", "aprendida"))
     if rota and rota.get("tarefa"):
-        return ("ULTRON: Entendi, MUSE — aprendi a "
+        return ("DUKA: Entendi, MUSE — aprendi a "
                 "rota %s -> %s pra conferir no "
                 "efeito, sem executar abertura nem "
                 "pedir chave agora."
                 % (rota["tarefa"],
                    rota.get("caminho", "")))
     if registrada:
-        return ("ULTRON: Entendi, MUSE — registrei "
+        return ("DUKA: Entendi, MUSE — registrei "
                 "a orientação local. Não executei "
                 "abertura nem pedi chave por ela; "
                 "rota confirmada segue valendo.")
-    return ("ULTRON: Entendi, MUSE — não consegui "
+    return ("DUKA: Entendi, MUSE — não consegui "
             "registrar aqui, mas não executei "
             "abertura nem pedi chave por ela.")

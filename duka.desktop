@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=DUKA
+GenericName=Assistente Pessoal Inteligente
+Comment=Assistente Pessoal Inteligente — mora no topo da tela
+Exec=/usr/bin/python3 /home/duda/DUKA/entalho.py
+Path=/home/duda/DUKA
+Icon=/home/duda/DUKA/icone-ultron.png
+Terminal=false
+Categories=Utility;Office;
+Keywords=assistente;ia;duka;jarvis;ultron;sexta-feira;robô;
+StartupNotify=false

@@ -66,7 +66,7 @@ except Exception:
 
 TITULOS_STATUS = {
     "cerebro": "Cérebro",
-    "entalho": "Ultron",  # tela renomeada na v6.7.6
+    "entalho": "DUKA",  # tela renomeada na v6.7.6
     "visual": "Visual",
     "tarefas": "Tarefas",
     "rotinas": "Rotinas",

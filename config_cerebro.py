@@ -60,7 +60,7 @@ class TelaCerebroTab(QWidget):
             # que TelaCerebro e resolver_provedor() esperam.
             janela_principal = SimpleNamespace(
                 tamanho_atual=tamanho_padrao,
-                nome_assistente="Ultron",
+                nome_assistente="DUKA",
                 modo_cerebro="auto",
                 cerebro_ativo="ollama",
                 modelo_ativo="qwen3.5:4b",
@@ -75,7 +75,7 @@ class TelaCerebroTab(QWidget):
             or tamanho_padrao
         )
         self.tamanho_atual = tamanho
-        nome = getattr(janela_principal, "nome_assistente", "Ultron") or "Ultron"
+        nome = getattr(janela_principal, "nome_assistente", "DUKA") or "DUKA"
 
         self.setStyleSheet("background-color: #121316; color: #f4f4f5;")
         layout = QVBoxLayout(self)

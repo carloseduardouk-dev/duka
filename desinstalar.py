@@ -53,7 +53,7 @@ def reconhecer(texto):
         return False
     t = _norm(bruto).strip(" .!")
     t = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t)
-    t = re.sub(r"^ultron[, ]+", "", t).strip(" .!")
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t).strip(" .!")
     if not t:
         return False
     if re.search(r"\b(nao|nunca|jamais|como|onde|"

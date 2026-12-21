@@ -719,7 +719,7 @@ def reconhecer_correio(texto):
     if not bruto:
         return None
     t = _sem_acento(bruto).lower().strip(" .!?")
-    t = re.sub(r"^(ei |oi |ola )?(ultron )+", "", t)
+    t = re.sub(r"^(ei |oi |ola )?((duka|ultron|jarvis) )+", "", t)
     if t in ("correio", "coreio", "e o correio",
              "o correio", "caixa de correio",
              "caixa do correio"):

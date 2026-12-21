@@ -51,7 +51,7 @@ def _sem_acento(texto):
 def _norm(texto):
     t = re.sub(r"\s+", " ", _sem_acento(texto).lower())
     t = t.strip(" .!?")
-    t = re.sub(r"^(ultron|ei ultron|por favor)[ ,]+", "", t)
+    t = re.sub(r"^(duka|ultron|jarvis|ei duka|ei ultron|por favor)[ ,]+", "", t)
     t = re.sub(r"[ ,]+por favor$", "", t)
     return t
 
@@ -175,7 +175,7 @@ def _meminfo(raiz_proc):
 def _processos(raiz_proc, limite=400):
     """[(nome, rss_mb)] dos maiores, agrupando Ultron/
     Ollama/navegador. Leitura de /proc, sem sudo."""
-    grupos = {"Ultron": 0.0, "Ollama": 0.0,
+    grupos = {"DUKA": 0.0, "Ollama": 0.0,
               "navegador": 0.0}
     outros = []
     try:
@@ -208,8 +208,8 @@ def _processos(raiz_proc, limite=400):
                   "edge", "opera", "vivaldi")):
             grupos["navegador"] += rss
         elif "entalho" in cmd or "ultron" in cmd or \
-                "jarvis" in cmd:
-            grupos["Ultron"] += rss
+                "jarvis" in cmd or "/duka/" in cmd:
+            grupos["DUKA"] += rss
         else:
             outros.append((comm, rss))
     outros.sort(key=lambda x: -x[1])
@@ -416,7 +416,7 @@ def gargalos(d):
         achados.append((60, "processador a %.0f °C — "
                         "calor derruba desempenho" % temp))
     grupos = (d or {}).get("proc_grupos") or {}
-    for nome in ("navegador", "Ollama", "Ultron"):
+    for nome in ("navegador", "Ollama", "DUKA"):
         rss = grupos.get(nome) or 0
         if rss >= 1500:
             achados.append((55, "%s usando %.1f GB de "
@@ -504,7 +504,7 @@ def texto_diagnostico(d=None):
                       "neste PC — não chuto")
     grupos = d.get("proc_grupos") or {}
     pesados = ["%s %s MB" % (n, _fmt(grupos[n]))
-               for n in ("Ultron", "Ollama", "navegador")
+               for n in ("DUKA", "Ollama", "navegador")
                if grupos.get(n)]
     if pesados:
         linhas.append("• Quem pesa na memória: " +
