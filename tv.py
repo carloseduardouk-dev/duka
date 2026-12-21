@@ -1,7 +1,7 @@
 # tv.py — Ultron v7.10.5 (base v7.10.4)
 # v7.10.5 (foto real do Senhor, 16/12 madrugada):
 # depuracao Wi-Fi ATIVA na Philips do quarto,
-# 192.168.2.113:44245, ja com dispositivo pareado.
+# 192.168.2.X:44245, ja com dispositivo pareado.
 # 44245 e a porta candidata conhecida: primeira a
 # tentar, antes de qualquer sondagem; a velha
 # 45241 esta aposentada (nao e principal, nao
@@ -263,7 +263,7 @@ def _norm_frase_tv(texto):
     t = _sem_acento(str(texto or "")).lower()
     t = re.sub(r"[^a-z0-9 ]+", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
-    t = re.sub(r"^(ei |oi |ola )?(ultron )+", "", t)
+    t = re.sub(r"^(ei |oi |ola )?((duka|ultron|jarvis) )+", "", t)
     t = re.sub(r"^(por favor |pfv )", "", t)
     t = re.sub(r"\s+(por favor|pfv|agora|ai|viu)$", "", t)
     return t.strip()
@@ -586,10 +586,10 @@ def tocar_roku_ecp(tv, busca="", http=None,
 # cabo). Nao fingir confirmado sem teste real.
 ARQ_ESTADO_TV = "tv_estado.json"
 # v7.10.5 (foto do Senhor): Philips do quarto com
-# depuracao Wi-Fi ativa em 192.168.2.113:44245 e
+# depuracao Wi-Fi ativa em 192.168.2.X:44245 e
 # dispositivo ja pareado. 44245 tenta PRIMEIRO
 # (antes de mDNS/sondagem); 45241 aposentada.
-IP_TV_QUARTO_CONHECIDO = "192.168.2.113"
+IP_TV_QUARTO_CONHECIDO = "192.168.2.X"
 PORTA_ADB_CONHECIDA_QUARTO = 44245
 PORTAS_ADB_APOSENTADAS = frozenset((45241,))
 # Portas efemeras tipicas da depuracao sem fio do
@@ -749,7 +749,7 @@ def reconhecer_parear_tv(texto):
     t = _sem_acento(bruto).lower()
     t = re.sub(r"[^a-z0-9 ]+", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
-    t = re.sub(r"^(ei |oi |ola )?(ultron )+", "", t)
+    t = re.sub(r"^(ei |oi |ola )?((duka|ultron|jarvis) )+", "", t)
     if not t or re.search(
             r"\b(nao|nunca|nem|cancela|esquece)\b", t):
         return None
@@ -1446,6 +1446,122 @@ def _ler_app_foco_tv(runner, alvo):
     return m.group(1) if m else ""
 
 
+def _acordar_tv_adb(runner, alvo, dormir):
+    """Acorda a Philips pela reserva ADB (v7.25.2):
+    tela dormindo (dumpsys power) -> WAKEUP (224),
+    confere; segue dormindo -> POWER (26) 1x, confere.
+    Tela ja acordada nao recebe tecla nenhuma (POWER
+    alterna e desligaria). Sem leitura: so WAKEUP
+    (nunca desliga), sem POWER cego.
+    (acordada True/False/None, mandou_tecla)."""
+    tela = _ler_tela_tv(runner, alvo)
+    if tela is True:
+        return True, False
+    _rodar_adb(runner, [
+        "adb", "-s", alvo, "shell", "input",
+        "keyevent", str(KEYEVENTS_TV["ligar_tela"])])
+    dormir(1.2)
+    tela = _ler_tela_tv(runner, alvo)
+    if tela is True:
+        return True, True
+    if tela is False:
+        _rodar_adb(runner, [
+            "adb", "-s", alvo, "shell", "input",
+            "keyevent", "26"])
+        dormir(1.5)
+        tela = _ler_tela_tv(runner, alvo)
+    return tela, True
+
+
+def ligar_tv_adb(runner=None, which=None,
+                 pasta_dados=None, dormir=None,
+                 transporte_mdns=None,
+                 descobrir_fn=None,
+                 ip_autorizado="",
+                 sondar_fn=None):
+    """RESERVA ADB pra LIGAR a TV do quarto
+    (v7.25.2): sem token do assistente da casa, o
+    'liga a tv do quarto' nao corta mais na recusa —
+    redescobre a porta (mDNS/sondagem no IP
+    autorizado), conecta pareado, acorda (WAKEUP/
+    POWER se dormindo) e confere no dumpsys power.
+    TV em standby profundo sem rede = inalcancavel
+    confessado com onde travou. Dict {ok, texto,
+    categoria, aceito} igual abrir_app_adb."""
+    import time as _time
+    dormir = dormir or _time.sleep
+    estado = carregar_estado_tv(pasta_dados)
+    nome_tv = estado["nome"]
+    resultado = {"ok": False, "texto": "",
+                 "categoria": "", "aceito": False}
+    which = which or shutil.which
+    if not which("adb"):
+        resultado.update(
+            categoria="sem_adb",
+            texto="reserva ADB sem o adb no PC")
+        return resultado
+    runner = runner or _adb_runner_padrao
+    ligacao, alvo, detalhe = \
+        _conectar_com_redescoberta(
+            runner, estado, pasta_dados,
+            transporte_mdns=transporte_mdns,
+            descobrir_fn=descobrir_fn,
+            ip_autorizado=ip_autorizado,
+            sondar_fn=sondar_fn)
+    if ligacao == "precisa_parear":
+        resultado.update(
+            categoria="precisa_parear",
+            texto="reserva ADB: " + FRASE_PAREAR_ADB)
+        return resultado
+    if ligacao != "conectado":
+        resultado.update(
+            categoria="inalcancavel",
+            texto="reserva ADB não alcançou a %s "
+                  "(%s)" % (nome_tv,
+                            detalhe or alvo))
+        return resultado
+    tela_antes = _ler_tela_tv(runner, alvo)
+    if tela_antes is True:
+        resultado.update(
+            ok=True, aceito=True, categoria="ok",
+            texto="foi reserva ADB, não foi o "
+                  "assistente da casa: a %s já "
+                  "estava ligada (conferi no "
+                  "dumpsys power)" % nome_tv)
+        return resultado
+    acordada, _mandou = _acordar_tv_adb(
+        runner, alvo, dormir)
+    resultado["aceito"] = True
+    if acordada is True:
+        foco = _ler_app_foco_tv(runner, alvo)
+        resultado.update(
+            ok=True, categoria="ok",
+            texto="foi reserva ADB, não foi o "
+                  "assistente da casa: acordei a "
+                  "%s (WAKEUP/power) e conferi "
+                  "acordada no dumpsys power%s"
+                  % (nome_tv,
+                     ("; em foco: %s" % foco)
+                     if foco else ""))
+        return resultado
+    if acordada is None:
+        resultado.update(
+            categoria="mandou_sem_confirmar",
+            texto="reserva ADB mandei acordar a "
+                  "%s (WAKEUP) e ela aceitou, mas "
+                  "não consegui ler o estado da "
+                  "tela pra confirmar — se acendeu "
+                  "aí, diz 'ligou'" % nome_tv)
+        return resultado
+    resultado.update(
+        categoria="nao_acordou",
+        texto="reserva ADB conectou na %s, mandei "
+              "WAKEUP e POWER, mas ela seguiu "
+              "dormindo no dumpsys power"
+              % nome_tv)
+    return resultado
+
+
 def _erro_relatorio_tv(acao, categoria, alvo,
                        detalhe=""):
     causas = {
@@ -1802,11 +1918,9 @@ def abrir_app_adb(app, nome_app="", runner=None,
             detalhe="pacotes=%d sem %s"
                     % (len(instalados), app))
     resultado["pacote"] = pacote
-    if _ler_tela_tv(runner, alvo) is False:
-        _rodar_adb(runner, [
-            "adb", "-s", alvo, "shell", "input",
-            "keyevent", str(KEYEVENTS_TV["ligar_tela"])])
-        dormir(0.8)
+    # v7.25.2: acorda conferindo (WAKEUP, e POWER
+    # so se seguir dormindo) antes de lancar o app.
+    _acordar_tv_adb(runner, alvo, dormir)
     # Foco ja no app (ou variante conhecida dele).
     variantes = {pacote} | {
         c for c in CANDIDATOS_APPS_TV.get(app, ())

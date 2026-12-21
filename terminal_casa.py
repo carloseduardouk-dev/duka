@@ -257,12 +257,13 @@ def instalar_wallpanel_js(host, conteudo_js,
 # Idempotente: mesmo hash = nada muda.
 _SCRIPT_FUNDO_DESCANSO = (
     "NOME=\"$1\"; ESPERADO=\"$2\"; "
-    "case \"$NOME\" in sol|nublado|chuva) ;; "
+    "case \"$NOME\" in sol|nublado|chuva|yasmin1|yasmin2|yasmin3|yasmin4|yasmin5|yasmin6) "
+    "EXT=jpg;; fundo) EXT=html;; "
     "*) echo nome-recusado; exit 8;; esac; "
     "CFG=/config; [ -d \"$CFG\" ] || "
     "CFG=/homeassistant; "
     "mkdir -p \"$CFG/www/descanso\" || exit 5; "
-    "DEST=\"$CFG/www/descanso/$NOME.jpg\"; "
+    "DEST=\"$CFG/www/descanso/$NOME.$EXT\"; "
     "if [ -f \"$DEST\" ] && command -v sha256sum "
     ">/dev/null 2>&1; then "
     "ATUAL=$(sha256sum \"$DEST\" | cut -d' ' -f1); "
@@ -292,11 +293,14 @@ def instalar_fundo_descanso(host, nome, dados,
     fechado (base64 no stdin, hash conferido)."""
     import base64 as _b64
     import hashlib as _hashlib
-    if nome not in ("sol", "nublado", "chuva"):
+    if nome not in ("sol", "nublado", "chuva",
+                    "yasmin1", "yasmin2", "yasmin3",
+                    "yasmin4", "yasmin5",
+                    "yasmin6", "fundo"):
         return False, "nome de fundo recusado"
     if not host:
         return False, "endereco da casa desconhecido"
-    if not dados or len(dados) > 500000:
+    if not dados or len(dados) > 600000:
         return False, "fundo com tamanho estranho"
     if not os.path.exists(caminho_privada(pasta)):
         return False, (
@@ -317,6 +321,182 @@ def instalar_fundo_descanso(host, nome, dados,
         "o terminal da casa recusou: %s"
         % (saida.splitlines()
            or ["sem resposta"])[0][:140])
+
+
+
+# v7.25.5: fundo do descanso relativo sem
+# depender do token da casa (travado no
+# keyring; vigia da casa nem lia entidades).
+# Pelo terminal fechado: poe fundo.html e
+# troca image_url com IP da LAN por
+# iframe+/local/... no storage do Lovelace,
+# backup antes; mudou = reinicio rapido do
+# core pra config nova valer (painel volta
+# sozinho). Idempotente.
+_SCRIPT_DESCANSO_RELATIVO = (
+    "CFG=/config; [ -d \"$CFG\" ] || "
+    "CFG=/homeassistant; "
+    "mkdir -p \"$CFG/www/descanso\" || exit 5; "
+    "base64 -d > \"$CFG/www/descanso/"
+    "fundo.html.ultron-tmp\" || exit 6; "
+    "mv \"$CFG/www/descanso/"
+    "fundo.html.ultron-tmp\" "
+    "\"$CFG/www/descanso/fundo.html\"; "
+    "MUDOU=0; ACHOU=0; "
+    "for F in \"$CFG\"/.storage/lovelace.*; do "
+    "[ -f \"$F\" ] || continue; "
+    "case \"$F\" in *.bak*) continue;; esac; "
+    "grep -q 'local/descanso' \"$F\" "
+    "2>/dev/null || continue; ACHOU=1; "
+    "if grep -q 'iframe+/local/descanso' "
+    "\"$F\" 2>/dev/null; then continue; fi; "
+    "cp \"$F\" \"$F.bak-ultron-descanso\"; "
+    "sed -i 's#https\\?://[^\" ]*/local/"
+    "descanso/\\(sol\\|nublado\\|chuva\\)"
+    "\\.jpg#iframe+/local/descanso/"
+    "fundo.html?g=\\1#g' \"$F\"; "
+    "grep -q 'iframe+/local/descanso' \"$F\" "
+    "&& MUDOU=1; done; "
+    "if [ \"$MUDOU\" = 1 ]; then "
+    "ha core restart >/dev/null 2>&1; "
+    "echo migrado; "
+    "elif [ \"$ACHOU\" = 1 ]; then "
+    "echo ja-relativo; else echo sem-achado; fi")
+CATALOGO_ESCRITA["descanso_relativo"] = \
+    _SCRIPT_DESCANSO_RELATIVO
+
+# v7.25.8: g=yasmin alterna yasmin1..yasmin6 a
+# cada 60 s com crossfade; foto que falhar cai
+# pro fundo do clima (nublado), nunca tela preta.
+_HTML_FUNDO = (
+    "<!doctype html><html><head>"
+    "<meta charset=utf-8><style>"
+    "html,body{margin:0;height:100%;"
+    "background:#000;overflow:hidden}"
+    "img{position:absolute;inset:0;width:100%;"
+    "height:100%;object-fit:cover;display:block;"
+    "transition:opacity 1.5s ease}"
+    "</style></head><body>"
+    "<img id=a alt=''><img id=b alt=''>"
+    "<script>"
+    "var g=new URLSearchParams(location.search)"
+    ".get('g');"
+    "var A=document.getElementById('a'),"
+    "B=document.getElementById('b');"
+    "if(g=='yasmin'){"
+    "var fotos=['yasmin1.jpg','yasmin2.jpg','yasmin3.jpg','yasmin4.jpg','yasmin5.jpg','yasmin6.jpg'],i=0,"
+    "frente=A,tras=B;"
+    "frente.onerror=function(){"
+    "frente.onerror=null;frente.src='nublado.jpg'};"
+    "frente.src=fotos[0];tras.style.opacity=0;"
+    "setInterval(function(){"
+    "i=(i+1)%fotos.length;"
+    "tras.onerror=function(){"
+    "tras.onerror=null;tras.src='nublado.jpg'};"
+    "tras.onload=function(){"
+    "tras.style.opacity=1;frente.style.opacity=0;"
+    "var t=frente;frente=tras;tras=t};"
+    "tras.src=fotos[i]},60000);"
+    "}else{"
+    "if(['sol','nublado','chuva']"
+    ".indexOf(g)<0)g='nublado';"
+    "B.style.display='none';A.src=g+'.jpg';"
+    "}"
+    "</script></body></html>").encode("utf-8")
+
+
+def migrar_descanso_relativo(host, pasta=None,
+                             executor=None):
+    """Texto curto ou '': migra o fundo do
+    descanso pra relativo pelo terminal."""
+    import base64 as _b64
+    if not host or not os.path.exists(
+            caminho_privada(pasta)):
+        return ""
+    comando = "sh -c '%s'" % (
+        CATALOGO_ESCRITA["descanso_relativo"]
+        .replace("'", "'\\''"))
+    codigo, saida, _p = _rodar_ssh(
+        host, comando, pasta, executor,
+        entrada=_b64.b64encode(
+            _HTML_FUNDO).decode())
+    if codigo == 0 and "migrado" in saida:
+        _diario("Descanso relativo",
+                motivo="image_url sem IP da LAN; "
+                       "core reiniciado")
+        return ("Fundo do descanso arrumado, "
+                "Senhor: sem IP da rede local, "
+                "funciona em casa e de fora. "
+                "A casa reiniciou rapidinho e "
+                "o painel volta sozinho.")
+    return ""
+
+# v7.25.6: descanso com fotos da Yasmin (ordem
+# 20/12 19:03, so as duas por enquanto) ou volta
+# pro clima. Pelo terminal fechado, sem token da
+# casa: troca o g= do image_url no storage do
+# Lovelace (backup antes), reinicia o core uma
+# vez se mudou. Idempotente.
+def _script_descanso_grupo(destino):
+    return (
+        "CFG=/config; [ -d \"$CFG\" ] || "
+        "CFG=/homeassistant; "
+        "MUDOU=0; ACHOU=0; JA=0; "
+        "for F in \"$CFG\"/.storage/lovelace.*; do "
+        "[ -f \"$F\" ] || continue; "
+        "case \"$F\" in *.bak*) continue;; esac; "
+        "grep -q 'local/descanso' \"$F\" "
+        "2>/dev/null || continue; ACHOU=1; "
+        "if grep -q 'fundo.html?g=" + destino + "' "
+        "\"$F\" 2>/dev/null; then JA=1; continue; fi; "
+        "cp \"$F\" \"$F.bak-ultron-descanso\"; "
+        "sed -i 's#fundo\\.html?g="
+        "\\(sol\\|nublado\\|chuva\\|yasmin\\)"
+        "#fundo.html?g=" + destino + "#g; "
+        "s#https\\?://[^\" ]*/local/descanso/"
+        "\\(sol\\|nublado\\|chuva\\)\\.jpg"
+        "#iframe+/local/descanso/fundo.html?g="
+        + destino + "#g' \"$F\"; "
+        "grep -q 'fundo.html?g=" + destino + "' "
+        "\"$F\" && MUDOU=1; done; "
+        "if [ \"$MUDOU\" = 1 ]; then "
+        "ha core restart >/dev/null 2>&1; "
+        "echo aplicado; "
+        "elif [ \"$JA\" = 1 ]; then echo ja-estava; "
+        "elif [ \"$ACHOU\" = 1 ]; then "
+        "echo sem-troca; else echo sem-achado; fi")
+
+
+CATALOGO_ESCRITA["descanso_yasmin"] = \
+    _script_descanso_grupo("yasmin")
+CATALOGO_ESCRITA["descanso_clima"] = \
+    _script_descanso_grupo("nublado")
+
+
+def aplicar_descanso_grupo(host, grupo,
+                           pasta=None, executor=None):
+    """(ok, detalhe): aponta o descanso pra
+    'yasmin' (rodizio das fotos) ou 'nublado'
+    (clima; a vigia ajusta depois)."""
+    chave = ("descanso_yasmin" if grupo == "yasmin"
+             else "descanso_clima")
+    if not host or not os.path.exists(
+            caminho_privada(pasta)):
+        return False, "sem chave do terminal da casa"
+    comando = "sh -c '%s'" % (
+        CATALOGO_ESCRITA[chave].replace(
+            "'", "'\\''"))
+    codigo, saida, _p = _rodar_ssh(
+        host, comando, pasta, executor)
+    linha = (saida.splitlines()
+             or ["sem resposta"])[0][:80]
+    if codigo == 0 and linha in ("aplicado",
+                                 "ja-estava"):
+        _diario("Descanso " + grupo,
+                motivo="image_url g=" + grupo
+                + " pelo terminal; " + linha)
+        return True, linha
+    return False, linha
 
 
 CATALOGO_LEITURA["robo_estado"] = (

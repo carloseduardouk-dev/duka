@@ -53,7 +53,7 @@ def registrar(tipo,tarefa,detalhe="",versao="",pasta=None,agora=None):
         r={"id":imp,"tipo":tipo,"quando":ts.strftime("%Y-%m-%d %H:%M"),
            "ultimo":ts.strftime("%Y-%m-%d %H:%M"),"vezes":1,"visto":False,
            "versao":versao,"tarefa":tarefa,"detalhe":detalhe,
-           "mensagem":"ULTRON: %s em %s, MUSE."%(
+           "mensagem":"DUKA: %s em %s, MUSE."%(
                "Acertei" if tipo=="acerto" else "Tropecei",tarefa)}
         d["resultados"].append(r); d["resultados"]=d["resultados"][-MAX_FILA:]
         return dict(r) if _gravar(d,pasta) else None

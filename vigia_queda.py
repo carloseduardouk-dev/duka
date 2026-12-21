@@ -412,7 +412,7 @@ def _notificar_desistencia(tentativas):
         if not caminho:
             return False
         subprocess.run(
-            [caminho, "Ultron",
+            [caminho, "DUKA",
              "Caí %d vezes seguidas e desisti de me "
              "reabrir sozinho pra não entrar em loop, "
              "Carlos. Me abre de novo quando puder que "
@@ -668,6 +668,17 @@ class _Vigia(object):
 
 def supervisionar(comando=None, pasta=None, argv=None):
     pasta = pasta or pasta_ultron()
+    # v7.23.2 DUKA: vigia lancado direto de .../jarvis
+    # agenda a migracao externa e sai; o ajudante
+    # relanca de DUKA com o proprio vigia.
+    try:
+        import migracao_duka as _mig_duka
+        if _mig_duka.agendar_e_sair(
+                pasta=pasta,
+                argv_extra=list(argv if argv is not None else sys.argv[1:])):
+            return 0
+    except Exception:
+        pass
     if comando is None:
         argumentos = [str(a) for a in
                       (sys.argv[1:] if argv is None else argv)

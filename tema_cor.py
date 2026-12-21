@@ -558,10 +558,10 @@ def reconhecer_comando_cor(texto):
                             reverse=True))
     padroes = (
         # "fica rosa" / "muda pra roxo" / "volta pro verde"
-        r"^(ei )?(ultron )?" + _VERBOS_COR + r"\s+" +
+        r"^(ei )?((duka|ultron|jarvis) )?" + _VERBOS_COR + r"\s+" +
         _PREP_COR + r"(?P<cor>" + cores + r")$",
         # "troca sua cor pra azul" / "muda a cor pra rosa"
-        r"^(ei )?(ultron )?" + _VERBOS_COR +
+        r"^(ei )?((duka|ultron|jarvis) )?" + _VERBOS_COR +
         r"\s+(a |sua |tua )?cor\s+" + _PREP_COR +
         r"(?P<cor>" + cores + r")$",
         # "quero voce dourado" / "te quero rosa"
@@ -570,7 +570,7 @@ def reconhecer_comando_cor(texto):
         # "cor rosa" / "sua cor: roxo"
         r"^(sua |a )?cor[: ]\s*(?P<cor>" + cores + r")$",
         # "fica rosa pra mim" / "muda pra roxo ai"
-        r"^(ei )?(ultron )?" + _VERBOS_COR + r"\s+" +
+        r"^(ei )?((duka|ultron|jarvis) )?" + _VERBOS_COR + r"\s+" +
         _PREP_COR + r"(?P<cor>" + cores +
         r")\s+(pra mim|ai|por favor|pfv)$",
     )

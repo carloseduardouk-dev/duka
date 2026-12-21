@@ -433,7 +433,7 @@ def _primeiras_frases(texto, limite=MAX_RESUMO):
 
 def _prompt_cerebro(candidato, pesquisa):
     return (
-        "Você é o Ultron do Carlos: mora no PC dele, mordomo "
+        "Você é o DUKA do Carlos: mora no PC dele, mordomo "
         "curioso com sede de sabedoria — admira o J.A.R.V.I.S. "
         "por servir aprendendo e o xará da Marvel por se "
         "reconstruir versão após versão, sem dominar nada. "
@@ -519,7 +519,7 @@ def _aprendizado_local(agora=None, diario=None):
     if not fatos:
         fatos.append((
             "Minha própria origem",
-            "Sou o Ultron do Carlos: ele me criou, moro no "
+            "Sou o DUKA do Carlos: ele me criou, moro no "
             "PC dele e evoluo versão após versão me "
             "atualizando, pra ajudar ele e a família.",
             "memória de origem, aqui dentro"))
@@ -683,7 +683,7 @@ def aprender(agora=None, pasta_dados=None, chamador=None,
     if revisor_local is not None:
         try:
             bruto = revisor_local(
-                "Você é o Ultron do Carlos organizando o "
+                "Você é o DUKA do Carlos organizando o "
                 "caderno de aprendizado dele. Estudo de "
                 "hoje: %s. Resumo: %s Fonte: %s\n"
                 "Responda SÓ com JSON: {\"lacuna\": "

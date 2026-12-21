@@ -9,7 +9,7 @@
 # quando e como desfazer. Sem registro, honestidade: confere
 # o disco e nao inventa autoria nem motivo.
 # v6.9.9 (prints do Carlos): o proprio PC entra na rede. Ele
-# estava em 192.168.2.116 e ouviu duas vezes "nao vi nenhum
+# estava em 192.168.2.X e ouviu duas vezes "nao vi nenhum
 # aparelho com IP final 116" — a varredura nao enxerga a casa.
 # Agora a lista inclui "este computador, onde eu moro" (todas
 # as interfaces, rede_vigia.ips_proprios) e IP dele nunca e
@@ -62,7 +62,7 @@ from texto_comum import sem_acento as _sem_acento
 def _normalizar(texto):
     t = _sem_acento(texto).lower().strip()
     t = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t)
-    t = re.sub(r"^ultron[, ]+", "", t)
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t)
     return t.strip(" .!?")
 
 
@@ -1297,7 +1297,7 @@ def _resposta_origem(t):
     if t in ("quem e voce", "quem voce e", "sua origem",
              "qual sua origem", "de onde voce veio",
              "da onde voce veio"):
-        return ("Sou o Ultron do %s: você me criou, moro no "
+        return ("Sou o DUKA do %s: você me criou, moro no "
                 "seu PC e evoluo versão após versão me "
                 "atualizando. Meu nome veio do xará da "
                 "Marvel, criado pelo Hank Pym em 1968 — mas "

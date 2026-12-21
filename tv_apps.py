@@ -599,7 +599,7 @@ _DESTINO_LISTA_TV = (
 def reconhecer_apps_tv(texto):
     t = _norm_frase(texto)
     t = re.sub(r"^(ei|oi|ola|hey) ", "", t)
-    t = re.sub(r"^ultron ", "", t)
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis) ", "", t)
     # "pede/manda/fala (pro ultron) a lista..." e o
     # pedido dele do mesmo jeito.
     t = re.sub(r"^(pede|pedir|manda|mandar|fala|"

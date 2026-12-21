@@ -1,0 +1,1040 @@
+# sala_app.py — DUKA v7.26.4 (base v7.26.3)
+# v7.26.4: TPR achou 'Foto da quarto' 21:08 —
+# artigo certo: foto da sala / do quarto.
+# v7.26.3 aula 20/12 21:00: foto+recado responde
+# o recado ou confessa e chama a Muse (nunca
+# tutorial de chave); comando desconhecido/
+# impossivel/ambiguo confessa curto; rotina de
+# backup/fila nao anuncia na conversa; resposta
+# sem frase repetida e com Senhor. Ver aula_falar.
+# v7.24.6 (ordem do Senhor 20/12 17:10): pedido
+# direto merece resposta direta PRIMEIRO. Foto de
+# comodo com prazo (nunca trava sem responder),
+# sala bloqueada confessa cofre + dia 22, pedido
+# pendente persiste e e respondido no boot antes
+# de qualquer outro assunto (chave/aviso/fila).
+# v7.24.4: resumo da tarefa unica de boot da sala
+# entra assinado DUKA com id fixo (volta de
+# reinicio nao duplica) via acrescentar_resposta
+# + subir_respostas existentes.
+# v7.24.3: GET /sala inclui de=DUDA (historico
+# local teto 200, ordem cronologica, dedup id,
+# suporte incluso); POST de=MUSE tipo=resposta
+# (so origem muse) publica assinado sem cerebro
+# nem resposta DUKA; segredo recusado sem repetir.
+# Sala dos tres do app do celular (DUDA/DUKA/MUSE)
+# pelo correio: o app sobe mensagem-duda-<ts>.json em
+# /Ultron-Correio/sala/entrada/ (file request, sem
+# senha no app) e le respostas assinadas em
+# respostas.json {"sala":"duka","versao":1,
+# "mensagens":[{"id","de":"MUSE|DUKA","texto",
+# "quando"}]}. O DUKA do PC vigia a entrada na pasta
+# local do correio (baixada pelo rclone de sempre),
+# processa cada mensagem UMA vez (estado local fora
+# do zip), responde assinando DUKA preservando as
+# mensagens da MUSE, e sobe o respostas.json de volta
+# pelo rclone. Se houver remote Drive no rclone dele,
+# tenta tambem atualizar duka-sala-respostas.json la
+# (e de la que o app le hoje); sem remote Drive, o
+# correio e a verdade e a Muse sincroniza pro Drive.
+# Segredo nunca entra na sala: texto passa pelo mesmo
+# filtro do correio antes de subir. Sem Qt.
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+from datetime import datetime, timezone, timedelta
+
+PASTA_ULTRON = os.path.dirname(os.path.abspath(__file__))
+ARQUIVO_ESTADO = "sala_app_estado.json"
+BRT = timezone(timedelta(hours=-3))
+MAX_MENSAGENS = 200
+_LOCK = threading.Lock()
+
+
+def _pasta_correio(pasta_dados=None):
+    try:
+        import correio as _c
+        return _c.pasta_correio(pasta_dados)
+    except Exception:
+        return os.path.join(pasta_dados or PASTA_ULTRON,
+                            "correio")
+
+
+def pasta_sala(pasta_dados=None):
+    return os.path.join(_pasta_correio(pasta_dados), "sala")
+
+
+def _caminho_estado(pasta_dados=None):
+    return os.path.join(pasta_dados or PASTA_ULTRON,
+                        ARQUIVO_ESTADO)
+
+
+def carregar_estado(pasta_dados=None):
+    try:
+        with open(_caminho_estado(pasta_dados),
+                  encoding="utf-8") as f:
+            dados = json.load(f)
+        return dados if isinstance(dados, dict) else {}
+    except Exception:
+        return {}
+
+
+def _salvar_estado(estado, pasta_dados=None):
+    try:
+        caminho = _caminho_estado(pasta_dados)
+        tmp = caminho + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(estado, f, ensure_ascii=False)
+        os.replace(tmp, caminho)
+        return True
+    except Exception:
+        return False
+
+
+def texto_limpo(texto):
+    """Mesmo filtro do correio: linha com segredo ou
+    documento sai inteira, nunca sobe pra sala."""
+    try:
+        import correio as _c
+        limpo, _removidas = _c.texto_seguro(texto)
+        return limpo
+    except Exception:
+        return re.sub(r"\b(senha|token|api[_ ]?key)\b"
+                      r"\s*[:=]\s*\S+", "[oculto]",
+                      str(texto or ""), flags=re.I).strip()
+
+
+def ler_entrada(pasta_dados=None):
+    """Mensagens novas do app na entrada local, em
+    ordem de chegada. Arquivo quebrado e ignorado sem
+    travar a fila (fica pra Muse olhar)."""
+    entrada = os.path.join(pasta_sala(pasta_dados),
+                           "entrada")
+    mensagens = []
+    try:
+        nomes = sorted(os.listdir(entrada))
+    except Exception:
+        return mensagens
+    for nome in nomes:
+        if not nome.lower().endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(entrada, nome),
+                      encoding="utf-8") as f:
+                dados = json.load(f)
+        except Exception:
+            continue
+        if not isinstance(dados, dict):
+            continue
+        texto = str(dados.get("texto") or "").strip()
+        if not texto:
+            continue
+        mensagens.append({
+            "id": str(dados.get("id") or nome[:-5]),
+            "de": str(dados.get("de") or "DUDA"),
+            "texto": texto,
+            "tipo": str(dados.get("tipo") or "conversa"),
+            "quando": str(dados.get("quando") or ""),
+            "arquivo": nome,
+        })
+    mensagens.sort(key=lambda m: (m["quando"], m["id"]))
+    return mensagens
+
+
+def ler_respostas(pasta_dados=None):
+    caminho = os.path.join(pasta_sala(pasta_dados),
+                           "respostas.json")
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            dados = json.load(f)
+        if isinstance(dados, dict) and isinstance(
+                dados.get("mensagens"), list):
+            return dados
+    except Exception:
+        pass
+    return {"sala": "duka", "versao": 1, "mensagens": []}
+
+
+def _agora_iso(agora=None):
+    return (agora or datetime.now(BRT)).isoformat(
+        timespec="seconds")
+
+
+def acrescentar_resposta(texto, de="DUKA",
+                        pasta_dados=None, agora=None,
+                        resposta_a="", id_msg="",
+                        quando_iso="", tipo=""):
+    """Acrescenta resposta assinada preservando tudo
+    que ja estava (inclusive MUSE). Devolve a
+    mensagem gravada ou None se so sobrou segredo."""
+    limpo = texto_limpo(texto)
+    if not limpo:
+        return None
+    # Aula 20/12: backup/fila/foto recebida nao
+    # anuncia na conversa (Diario ja guarda).
+    # Resposta a pedido direto nunca e rotina.
+    try:
+        import aula_falar as _aula
+        if de == "DUKA" and not resposta_a and \
+                _aula.eh_anuncio_rotina(limpo):
+            return None
+        if de == "DUKA":
+            limpo = _aula.limpar_resposta(
+                limpo,
+                garantir_senhor=bool(resposta_a))
+    except Exception:
+        pass
+    if not limpo:
+        return None
+    with _LOCK:
+        dados = ler_respostas(pasta_dados)
+        if id_msg and any(
+                str(m.get("id")) == str(id_msg)
+                for m in dados.get("mensagens") or []
+                if isinstance(m, dict)):
+            return None  # id repetido nao duplica
+        quando = agora or datetime.now(BRT)
+        msg = {
+            "id": str(id_msg) or "%s-%s" % (
+                de.lower(),
+                quando.strftime(
+                    "%Y%m%d-%H%M%S%f")[:-3]),
+            "de": de,
+            "texto": limpo,
+            "quando": str(quando_iso) or
+                      _agora_iso(quando),
+        }
+        if tipo:
+            msg["tipo"] = tipo
+        if resposta_a:
+            msg["resposta_a"] = resposta_a
+        dados["mensagens"].append(msg)
+        dados["mensagens"] = dados["mensagens"][
+            -MAX_MENSAGENS:]
+        pasta = pasta_sala(pasta_dados)
+        os.makedirs(pasta, exist_ok=True)
+        caminho = os.path.join(pasta, "respostas.json")
+        tmp = caminho + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(dados, f, ensure_ascii=False)
+        os.replace(tmp, caminho)
+        return msg
+
+
+def _rodar(args, timeout=45):
+    try:
+        proc = subprocess.run(args, capture_output=True,
+                              text=True, timeout=timeout)
+        return proc.returncode, proc.stdout or "", \
+            proc.stderr or ""
+    except Exception as exc:
+        return None, "", str(exc)
+
+
+def subir_respostas(pasta_dados=None, runner=None,
+                    caminho_rclone=None):
+    """Sobe o respostas.json local pro correio pelo
+    rclone de sempre (copyto, sem apagar nada) e, se
+    houver remote Drive, tenta atualizar o arquivo que
+    o app le. Devolve {correio: bool, drive: bool,
+    erro: str} honesto."""
+    resultado = {"correio": False, "drive": False,
+                 "erro": ""}
+    local = os.path.join(pasta_sala(pasta_dados),
+                         "respostas.json")
+    if not os.path.exists(local):
+        resultado["erro"] = "sem respostas.json local"
+        return resultado
+    rodar = runner or _rodar
+    try:
+        import correio as _c
+        rclone, remoto, erro = _c.detectar_remoto(
+            runner=runner, caminho_rclone=caminho_rclone)
+    except Exception as exc:
+        rclone, remoto, erro = "", "", str(exc)
+    if erro:
+        resultado["erro"] = erro
+        return resultado
+    rc, _saida, erro_txt = rodar([
+        rclone, "copyto", local,
+        "%s:%s/sala/respostas.json" % (
+            remoto, _c.PASTA_REMOTA),
+        "--timeout", "30s"])
+    resultado["correio"] = (rc == 0)
+    if rc != 0:
+        resultado["erro"] = re.sub(
+            r"\s+", " ", str(erro_txt or ""))[:160]
+    # Drive: so se o Senhor tiver remote drive no
+    # rclone; atualizar o mesmo nome na raiz mantem o
+    # arquivo que o app le pelo link embutido.
+    try:
+        rc2, saida2, _e2 = rodar([rclone, "listremotes"])
+        nomes = [n.strip().rstrip(":")
+                 for n in (saida2 or "").splitlines()
+                 if n.strip()]
+        for nome in nomes:
+            if nome.lower() in ("drive", "gdrive",
+                                "google-drive",
+                                "googledrive"):
+                rc3, _s3, _e3 = rodar([
+                    rclone, "copyto", local,
+                    "%s:duka-sala-respostas.json" % nome,
+                    "--timeout", "30s"])
+                resultado["drive"] = (rc3 == 0)
+                break
+    except Exception:
+        pass
+    return resultado
+
+
+def presenca_necessaria(pasta_dados=None, agora=None,
+                        janela_min=25):
+    """Selo do app acende com resposta DUKA nos
+    ultimos 30 min; presenca so se nao houver uma
+    recente (sem spam a cada ciclo)."""
+    dados = ler_respostas(pasta_dados)
+    agora = agora or datetime.now(BRT)
+    for msg in reversed(dados.get("mensagens") or []):
+        if str(msg.get("de") or "").upper() != "DUKA":
+            continue
+        try:
+            quando = datetime.fromisoformat(
+                str(msg.get("quando") or ""))
+        except Exception:
+            continue
+        if quando.tzinfo is None:
+            quando = quando.replace(tzinfo=BRT)
+        return (agora - quando) > timedelta(
+            minutes=janela_min)
+    return True
+
+
+def registrar_presenca(pasta_dados=None, agora=None,
+                       versao="", subir=True,
+                       runner=None):
+    """Uma mensagem de presenca por abertura/janela:
+    'DUKA do PC acordado, Senhor'. None se ja houver
+    sinal recente."""
+    if not presenca_necessaria(pasta_dados, agora=agora):
+        return None
+    texto = "DUKA do PC acordado, Senhor — tô na sala."
+    if versao:
+        texto = ("DUKA do PC acordado, Senhor — tô na "
+                 "sala (%s)." % versao)
+    msg = acrescentar_resposta(texto, pasta_dados=pasta_dados,
+                               agora=agora)
+    if msg and subir:
+        subir_respostas(pasta_dados=pasta_dados,
+                        runner=runner)
+    return msg
+
+
+def baixar_sala(pasta_dados=None, runner=None,
+                caminho_rclone=None):
+    """Descida leve so da sala (entrada + respostas),
+    sem baixar a caixa inteira a cada minuto."""
+    rodar = runner or _rodar
+    try:
+        import correio as _c
+        rclone, remoto, erro = _c.detectar_remoto(
+            runner=runner, caminho_rclone=caminho_rclone)
+    except Exception as exc:
+        return {"ok": False, "erro": str(exc)[:160]}
+    if erro:
+        return {"ok": False, "erro": erro}
+    pasta = pasta_sala(pasta_dados)
+    try:
+        os.makedirs(os.path.join(pasta, "entrada"),
+                    exist_ok=True)
+    except Exception:
+        pass
+    # Snapshot local: a descida nao pode apagar
+    # resposta DUKA ainda nao subida nem mensagem
+    # MUSE que so existe de um lado. Mescla por id.
+    locais = ler_respostas(pasta_dados).get(
+        "mensagens") or []
+    rc, _saida, erro_txt = rodar([
+        rclone, "copy",
+        "%s:%s/sala" % (remoto, _c.PASTA_REMOTA), pasta,
+        "--transfers", "2", "--checkers", "2",
+        "--timeout", "30s"])
+    if rc == 0:
+        try:
+            baixadas = ler_respostas(
+                pasta_dados).get("mensagens") or []
+            mescladas = _mesclar_mensagens(
+                baixadas, locais)
+            if mescladas != baixadas:
+                _gravar_respostas(
+                    {"sala": "duka", "versao": 1,
+                     "mensagens": mescladas},
+                    pasta_dados)
+        except Exception:
+            pass
+    return {"ok": rc == 0,
+            "erro": "" if rc == 0 else re.sub(
+                r"\s+", " ", str(erro_txt or ""))[:160]}
+
+
+def conferir(responder_fn, pasta_dados=None, agora=None,
+             subir=True, runner=None, registrar_fn=None):
+    """Um ciclo da sala: mensagens novas da entrada
+    (uma vez so, pelo id guardado local) viram
+    resposta DUKA via responder_fn(texto, mensagem).
+    responder_fn devolve texto ou None (assincrono:
+    a resposta entra depois por publicar_resposta).
+    Devolve {novas, respondidas, erro}."""
+    estado = carregar_estado(pasta_dados)
+    vistos = list(estado.get("vistos") or [])
+    novas = [m for m in ler_entrada(pasta_dados)
+             if m["id"] not in vistos]
+    respondidas = 0
+    erro = ""
+    for msg in novas:
+        if str(msg.get("de") or "DUDA").upper() \
+                == "DUDA":
+            _registrar_historico(msg, pasta_dados)
+        # Marca visto ANTES de responder: cair no meio
+        # nao pode responder duas vezes na volta.
+        vistos.append(msg["id"])
+        estado["vistos"] = vistos[-500:]
+        _salvar_estado(estado, pasta_dados)
+        if str(msg.get("tipo") or "") == "suporte":
+            # SUPORTE pelo correio: guardado pro
+            # Senhor e avisado, sem resposta comum.
+            _guardar_suporte(msg, pasta_dados)
+            try:
+                responder_fn(msg["texto"], msg)
+            except Exception:
+                pass
+            if registrar_fn is not None:
+                try:
+                    registrar_fn(msg, False)
+                except Exception:
+                    pass
+            continue
+        comodo_foto = reconhecer_pedido_foto(
+            msg["texto"])
+        if comodo_foto:
+            registrar_pedido_pendente(
+                msg, comodo_foto, pasta_dados)
+        try:
+            # Aula: foto+recado e correcao antes do
+            # cerebro (nunca tutorial de chave).
+            resposta = _resposta_aula(msg["texto"],
+                                      pasta_dados)
+            if resposta:
+                pass
+            elif comodo_foto:
+                resposta = responder_pedido_foto(
+                    comodo_foto, pasta_dados=pasta_dados)
+            else:
+                resposta = responder_fn(msg["texto"], msg)
+        except Exception as exc:
+            resposta = None
+            erro = re.sub(r"\s+", " ", str(exc))[:160]
+        if resposta:
+            if acrescentar_resposta(
+                    resposta, pasta_dados=pasta_dados,
+                    agora=agora, resposta_a=msg["id"]):
+                respondidas += 1
+                limpar_pedido_pendente(
+                    msg["id"], pasta_dados)
+        if registrar_fn is not None:
+            try:
+                registrar_fn(msg, bool(resposta))
+            except Exception:
+                pass
+    if respondidas and subir:
+        subida = subir_respostas(pasta_dados=pasta_dados,
+                                 runner=runner)
+        if not subida["correio"] and not erro:
+            erro = subida["erro"]
+    return {"novas": len(novas),
+            "respondidas": respondidas, "erro": erro}
+
+
+def publicar_resposta(texto, pasta_dados=None,
+                      resposta_a="", subir=True,
+                      runner=None):
+    """Resposta assincrona (veio da Conversa/turno):
+    grava assinada DUKA e sobe."""
+    msg = acrescentar_resposta(texto,
+                               pasta_dados=pasta_dados,
+                               resposta_a=resposta_a)
+    if msg and subir:
+        subir_respostas(pasta_dados=pasta_dados,
+                        runner=runner)
+    return msg
+
+
+# ---- sala direta pela tailnet (v7.23.4) ----
+# Mesmo protocolo do correio, sem esperar o tick:
+# POST /sala {id,de,texto,tipo,quando} entra aqui;
+# GET /sala devolve respostas_para_app(). O id e o
+# MESMO espaco do correio: mensagem que chegar pelos
+# dois caminhos e processada uma vez so.
+TEXTO_RECUSA_SEGREDO = (
+    "Isso tem cara de segredo, Senhor — na sala eu "
+    "nao guardo nem repito. Cola na Conversa do PC "
+    "ou no meu Telegram privado que eu guardo "
+    "mascarado.")
+
+
+def _mesclar_mensagens(*listas):
+    """Uniao por id, ordem por quando/id, teto
+    MAX_MENSAGENS. Mensagem MUSE nunca some numa
+    descida do correio por cima da local."""
+    por_id = {}
+    for lista in listas:
+        for msg in lista or []:
+            if isinstance(msg, dict) and msg.get("id"):
+                por_id[str(msg["id"])] = msg
+    ordenadas = sorted(
+        por_id.values(),
+        key=lambda m: (str(m.get("quando") or ""),
+                       str(m.get("id") or "")))
+    return ordenadas[-MAX_MENSAGENS:]
+
+
+def _gravar_respostas(dados, pasta_dados=None):
+    pasta = pasta_sala(pasta_dados)
+    os.makedirs(pasta, exist_ok=True)
+    caminho = os.path.join(pasta, "respostas.json")
+    tmp = caminho + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(dados, f, ensure_ascii=False)
+    os.replace(tmp, caminho)
+    return dados
+
+
+def _registrar_historico(mensagem, pasta_dados=None):
+    """Historico local das mensagens de=DUDA (e
+    suporte) pro GET /sala mostrar a conversa dos
+    tres. Teto MAX_MENSAGENS, dedup por id, segredo
+    nunca entra. Fica no estado local, fora do
+    respostas.json que sobe pro correio/Drive."""
+    texto = str(mensagem.get("texto") or "").strip()
+    if not texto or texto_limpo(texto) != texto:
+        return False
+    with _LOCK:
+        estado = carregar_estado(pasta_dados)
+        hist = [m for m in (estado.get("historico")
+                            or []) if isinstance(m, dict)]
+        if any(str(m.get("id")) ==
+               str(mensagem.get("id")) for m in hist):
+            return False
+        hist.append({
+            "id": str(mensagem.get("id") or ""),
+            "de": "DUDA", "texto": texto,
+            "tipo": str(mensagem.get("tipo") or
+                        "conversa"),
+            "quando": str(mensagem.get("quando") or
+                          _agora_iso())})
+        hist.sort(key=lambda m: (str(m.get("quando")
+                                     or ""),
+                                 str(m.get("id") or "")))
+        estado["historico"] = hist[-MAX_MENSAGENS:]
+        _salvar_estado(estado, pasta_dados)
+        return True
+
+
+def historico_duda(pasta_dados=None):
+    estado = carregar_estado(pasta_dados)
+    return [m for m in (estado.get("historico") or [])
+            if isinstance(m, dict)]
+
+
+def respostas_para_app(pasta_dados=None, agora=None,
+                       versao=""):
+    """GET /sala: formato exato do protocolo, com
+    presenca recente pro selo (sem spam: so renova
+    quando o sinal envelhece). Presenca local na
+    hora; a subida pro correio fica pro tick."""
+    try:
+        registrar_presenca(pasta_dados=pasta_dados,
+                           agora=agora, versao=versao,
+                           subir=False)
+    except Exception:
+        pass
+    dados = ler_respostas(pasta_dados)
+    # Conversa dos tres: respostas MUSE/DUKA +
+    # historico de=DUDA + entrada do correio ainda
+    # nao conferida. Mescla por id, cronologica.
+    entrada = []
+    try:
+        for m in ler_entrada(pasta_dados):
+            if (str(m.get("de") or "DUDA").upper()
+                    == "DUDA"
+                    and texto_limpo(m["texto"])
+                    == m["texto"]):
+                entrada.append({
+                    "id": m["id"], "de": "DUDA",
+                    "texto": m["texto"],
+                    "tipo": m.get("tipo") or "conversa",
+                    "quando": m.get("quando") or ""})
+    except Exception:
+        entrada = []
+    return {"sala": "duka", "versao": 1,
+            "mensagens": _mesclar_mensagens(
+                dados.get("mensagens"),
+                historico_duda(pasta_dados),
+                entrada)}
+
+
+
+# ---- resposta direta primeiro (v7.24.6) ----
+REGRA_RESPOSTA_DIRETA = (
+    "Pedido direto do Senhor merece resposta direta "
+    "primeiro: feito, ou bloqueio confessado com o "
+    "porque e quando resolve, antes de qualquer "
+    "outro assunto.")
+
+
+def registrar_pedido_pendente(mensagem, comodo,
+                              pasta_dados=None):
+    """Pedido direto aguardando resposta, persistido:
+    reinicio no meio nao apaga a pergunta do Senhor."""
+    with _LOCK:
+        estado = carregar_estado(pasta_dados)
+        pend = [p for p in (estado.get("pendentes")
+                            or []) if isinstance(p, dict)]
+        if any(str(p.get("id")) ==
+               str(mensagem.get("id")) for p in pend):
+            return False
+        pend.append({
+            "id": str(mensagem.get("id") or ""),
+            "texto": str(mensagem.get("texto") or ""),
+            "comodo": str(comodo or ""),
+            "quando": str(mensagem.get("quando") or
+                          _agora_iso())})
+        estado["pendentes"] = pend[-20:]
+        _salvar_estado(estado, pasta_dados)
+        return True
+
+
+def limpar_pedido_pendente(msg_id, pasta_dados=None):
+    with _LOCK:
+        estado = carregar_estado(pasta_dados)
+        pend = [p for p in (estado.get("pendentes")
+                            or []) if isinstance(p, dict)
+                and str(p.get("id")) != str(msg_id)]
+        estado["pendentes"] = pend
+        _salvar_estado(estado, pasta_dados)
+
+
+def pedidos_pendentes(pasta_dados=None):
+    estado = carregar_estado(pasta_dados)
+    return [p for p in (estado.get("pendentes") or [])
+            if isinstance(p, dict) and p.get("comodo")]
+
+
+def responder_pendentes(pasta_dados=None, subir=True,
+                        runner=None, snapshot_fn=None):
+    """Boot: responde pedido direto que ficou sem
+    resposta (reinicio no meio) ANTES de outro
+    assunto. Devolve quantos respondeu."""
+    respondidos = 0
+    for pend in pedidos_pendentes(pasta_dados):
+        try:
+            texto = responder_pedido_foto(
+                pend["comodo"], pasta_dados=pasta_dados,
+                snapshot_fn=snapshot_fn)
+        except Exception:
+            texto = ("Tropecei buscando a foto agora, "
+                     "Senhor — confesso sem fingir "
+                     "imagem.")
+        msg = acrescentar_resposta(
+            texto, pasta_dados=pasta_dados,
+            resposta_a=pend.get("id") or "")
+        limpar_pedido_pendente(pend.get("id"),
+                               pasta_dados)
+        if msg:
+            respondidos += 1
+    if respondidos and subir:
+        _subir_em_thread(pasta_dados, runner)
+    return respondidos
+
+
+def reconhecer_pedido_foto(texto):
+    """'me mostre a sala' / 'manda foto do quarto'
+    na sala -> 'sala'/'quarto', ou None. Negacao e
+    pergunta de presenca nao sao pedido de foto."""
+    t = " " + re.sub(r"[^a-z0-9 ]", " ",
+                     _sem_acento_sala(texto)) + " "
+    t = re.sub(r"\s+", " ", t)
+    if re.search(r"\b(nao|nunca)\b[^.]*"
+                 r"\b(mostra|mostre|manda|foto)\b", t):
+        return None
+    if re.search(r"\b(lembra|lembrou|antes|"
+                 r"anterior)\b", t):
+        return None
+    comodo = None
+    for nome in ("sala", "quarto"):
+        if re.search(r"\b%s\b" % nome, t):
+            comodo = nome
+            break
+    if not comodo:
+        return None
+    # TPR 20/12: mencao nao e pedido ("lembra o que
+    # pedi antes da foto da sala" virava foto de novo).
+    # So imperativo de mostrar/mandar ou foto/imagem
+    # colada no comodo.
+    if re.search(r"\b(mostra|mostre|mostrar|manda|"
+                 r"mande|envia|envie|quero ver)\b", t):
+        return comodo
+    if re.search(r"\b(foto|imagem)\b[^.]*\b%s\b"
+                 % comodo, t):
+        return comodo
+    return None
+
+
+def _sem_acento_sala(texto):
+    import unicodedata
+    t = unicodedata.normalize("NFKD", str(texto or ""))
+    return "".join(c for c in t
+                   if not unicodedata.combining(c)).lower()
+
+
+def responder_pedido_foto(comodo, pasta_dados=None,
+                          snapshot_fn=None):
+    """Foto pedida na sala: o app nao mostra anexo
+    na conversa (so texto), entao confere o
+    snapshot atual de verdade e aponta pra aba
+    Casa, onde a imagem entra. Sem imagem: confessa
+    o motivo. Nunca foto velha/inventada."""
+    # Prazo duro: pedido direto nunca fica sem
+    # resposta porque a busca travou (20/12 17:07:
+    # pediu a sala, reinicio veio e outro assunto
+    # furou a fila). Estourou o prazo, confessa.
+    resultado = {}
+
+    def _buscar():
+        try:
+            if snapshot_fn is not None:
+                resultado["r"] = snapshot_fn(comodo)
+            else:
+                import cameras_app as _cam
+                resultado["r"] = _cam.snapshot(
+                    comodo, pasta=pasta_dados)
+        except Exception as exc:
+            resultado["r"] = (None, type(exc).__name__,
+                              False)
+
+    fio = threading.Thread(target=_buscar, daemon=True,
+                           name="duka-foto-direta")
+    fio.start()
+    fio.join(8)
+    if fio.is_alive():
+        jpeg, motivo = None, "busca passou do prazo"
+    else:
+        jpeg, motivo, _c = resultado.get(
+            "r", (None, "sem imagem agora", False))
+    # Aula portugues: da sala / do quarto.
+    rotulo = ("da sala" if comodo == "sala"
+              else "do quarto")
+    if jpeg:
+        return ("Foto %s tá na aba Casa agora, "
+                "Senhor — imagem atual, confere lá "
+                "que eu tô servindo ela direto do PC."
+                % rotulo)
+    motivo_txt = str(motivo or "câmera fora")
+    if comodo == "sala" and (
+            "cofre" in motivo_txt
+            or "token" in motivo_txt
+            or "prazo" in motivo_txt):
+        return ("A sala tá sem imagem agora, Senhor "
+                "— o token da casa segue preso no "
+                "cofre do sistema travado aqui no PC. "
+                "Só volta no desbloqueio único na "
+                "tela do PC quando o Senhor voltar, "
+                "dia 22; aí eu migro pro meu cofre e "
+                "a sala volta sem pedir de novo. "
+                "Nada de imagem velha fingindo atual.")
+    return ("Não consegui a foto %s agora, "
+            "Senhor — %s. Nada de imagem velha "
+            "fingindo atual; tenta de novo já já."
+            % (rotulo, motivo_txt))
+
+
+def resposta_local_tpr(texto, pasta_dados=None):
+    """TPR 20/12: perguntas diretas conhecidas
+    respondem local e direto, sem cair no cerebro
+    sem chave boa (Groq recusada) e sem trocar de
+    assunto. None = segue o caminho normal."""
+    t = " " + re.sub(r"[^a-z0-9 ]", " ",
+                     _sem_acento_sala(texto)) + " "
+    t = re.sub(r"\s+", " ", t)
+    if "nome antigo" in t or (
+            "ultron" in t and "responde" in t):
+        return ("Respondo sim, Senhor: Ultron era meu "
+                "nome antigo e a chamada antiga "
+                "continua valendo. Hoje eu sou o DUKA.")
+    if "minha mae" in t or "meu pai" in t:
+        return ("Sua mãe é a Leila Bahia de Araujo "
+                "e seu pai é o Reinaldo Cláudio "
+                "Queiroz de Araujo, Senhor. E o "
+                "senhor é o Duda, meu criador.")
+    if ("o que eu pedi antes" in t
+            or "lembra o que eu pedi" in t
+            or "pedido anterior" in t):
+        try:
+            hist = [m for m in historico_duda(
+                pasta_dados)
+                if m.get("de") == "DUDA"]
+        except Exception:
+            hist = []
+        # o ultimo e a propria pergunta; o anterior
+        # e o pedido lembrado
+        if len(hist) >= 2:
+            return ("Lembro, Senhor: antes disso o "
+                    "senhor pediu \u201c%s\u201d."
+                    % str(hist[-2].get("texto")
+                          or "")[:160])
+        return ("Não tenho pedido anterior guardado "
+                "aqui na sala, Senhor — confesso em "
+                "vez de inventar.")
+    if ("como ta a casa" in t or "como esta a casa" in t
+            or ("casa" in t and "tv" in t)):
+        return ("Da casa, Senhor: quarto ao vivo no "
+                "app, sala sem imagem até o "
+                "desbloqueio único dia 22, e as TVs "
+                "eu ainda não consigo confirmar sem "
+                "o token da casa — não vou fingir "
+                "estado que não vi.")
+    return None
+
+
+def _resposta_aula(texto, pasta_dados=None):
+    """Aula 20/12 21:00 na sala: foto+recado,
+    local direto, correcao (desconhecido/
+    impossivel/ambiguo/mencao). None = caminho
+    normal. Nunca chave, nunca inventar."""
+    try:
+        import aula_falar as _aula
+        foto = _aula.resposta_foto_recado(texto)
+        if foto:
+            return foto
+    except Exception:
+        pass
+    # Dois pedidos locais juntos primeiro: responde
+    # os dois, sem embolar (o local unico pegava so
+    # o primeiro tema) e sem cair no cerebro.
+    partes = re.split(r"\s+e\s+", str(texto or ""),
+                      flags=re.I)
+    if len(partes) == 2 and all(
+            len(p.split()) >= 2 for p in partes):
+        respostas = [resposta_local_tpr(p, pasta_dados)
+                     for p in partes]
+        if all(respostas) and respostas[0] != \
+                respostas[1]:
+            return " ".join(respostas)
+    local = resposta_local_tpr(texto, pasta_dados)
+    if local:
+        return local
+    try:
+        import aula_falar as _aula
+        return _aula.resposta_correcao(texto)
+    except Exception:
+        return None
+
+
+def receber_mensagem(dados, responder_fn=None,
+                     pasta_dados=None, agora=None,
+                     subir=True, runner=None,
+                     registrar_fn=None, origem=""):
+    """POST /sala (e qualquer entrada direta):
+    valida, dedup por id, segredo recusado sem
+    vazar, suporte guardado sem resposta comum,
+    conversa entregue ao responder_fn (texto sincrono
+    vira resposta DUKA na hora; None = assincrono,
+    volta por publicar_resposta). Devolve
+    {estado, id, resposta?} honesto."""
+    if not isinstance(dados, dict):
+        return {"estado": "invalida", "id": ""}
+    msg_id = str(dados.get("id") or "").strip()
+    texto = str(dados.get("texto") or "").strip()
+    tipo = str(dados.get("tipo") or "conversa").strip()
+    if not msg_id or not texto:
+        return {"estado": "invalida", "id": msg_id}
+    if tipo not in ("conversa", "suporte",
+                    "resposta", "comando"):
+        tipo = "conversa"
+    de = str(dados.get("de") or "DUDA").upper()
+    if de not in ("DUDA", "MUSE"):
+        de = "DUDA"
+    # So muse publica como MUSE; celular e sempre
+    # DUDA (a porta ja da 403 no muse falso, aqui e
+    # a segunda trava).
+    if de == "MUSE" and origem != "muse":
+        return {"estado": "recusada_muse_falso",
+                "id": msg_id}
+    if origem == "celular":
+        de = "DUDA"
+    mensagem = {
+        "id": msg_id,
+        "de": de,
+        "texto": texto, "tipo": tipo,
+        "quando": str(dados.get("quando") or
+                      _agora_iso(agora)),
+    }
+    if de == "MUSE" and tipo == "resposta":
+        # Muse falando na sala: publica assinado,
+        # sem cerebro, sem resposta do DUKA.
+        if texto_limpo(texto) != texto:
+            return {"estado": "recusada_segredo",
+                    "id": msg_id}
+        msg = acrescentar_resposta(
+            texto, de="MUSE", pasta_dados=pasta_dados,
+            agora=agora, id_msg=msg_id,
+            quando_iso=mensagem["quando"],
+            tipo="resposta")
+        if msg is None:
+            return {"estado": "repetida", "id": msg_id}
+        if subir:
+            _subir_em_thread(pasta_dados, runner)
+        return {"estado": "publicada", "id": msg_id,
+                "resposta": msg}
+    if de == "DUDA":
+        _registrar_historico(mensagem, pasta_dados)
+    with _LOCK:
+        estado = carregar_estado(pasta_dados)
+        vistos = list(estado.get("vistos") or [])
+        if msg_id in vistos:
+            return {"estado": "repetida", "id": msg_id}
+        # Marca visto ANTES de processar: cair no meio
+        # nao responde duas vezes na volta.
+        vistos.append(msg_id)
+        estado["vistos"] = vistos[-500:]
+        _salvar_estado(estado, pasta_dados)
+    if texto_limpo(texto) != texto:
+        # Segredo: nao guarda, nao repete, nao entrega
+        # pra Conversa. Recusa assinada DUKA na sala.
+        msg = acrescentar_resposta(
+            TEXTO_RECUSA_SEGREDO, pasta_dados=pasta_dados,
+            agora=agora, resposta_a=msg_id)
+        if msg and subir:
+            _subir_em_thread(pasta_dados, runner)
+        if registrar_fn is not None:
+            try:
+                registrar_fn(mensagem, False)
+            except Exception:
+                pass
+        return {"estado": "recusada_segredo",
+                "id": msg_id, "resposta": msg}
+    if tipo == "suporte":
+        # SUPORTE: guardado local pro Senhor, avisado
+        # pelo tratador/registrar; sem resposta comum
+        # fingindo conversa. Resposta volta quando o
+        # Senhor mandar "responder tal pessoa".
+        _guardar_suporte(mensagem, pasta_dados)
+        if responder_fn is not None:
+            try:
+                responder_fn(texto, mensagem)
+            except Exception:
+                pass
+        if registrar_fn is not None:
+            try:
+                registrar_fn(mensagem, False)
+            except Exception:
+                pass
+        return {"estado": "suporte_guardado",
+                "id": msg_id}
+    resposta_texto = None
+    erro = ""
+    local_tpr = _resposta_aula(texto, pasta_dados)
+    if local_tpr:
+        if registrar_fn is not None:
+            try:
+                registrar_fn(mensagem, True)
+            except Exception:
+                pass
+        msg = acrescentar_resposta(
+            local_tpr, pasta_dados=pasta_dados,
+            agora=agora, resposta_a=msg_id)
+        if msg and subir:
+            _subir_em_thread(pasta_dados, runner)
+        return {"estado": "respondida", "id": msg_id,
+                "resposta": msg, "erro": ""}
+    comodo_foto = reconhecer_pedido_foto(texto)
+    if comodo_foto:
+        registrar_pedido_pendente(
+            mensagem, comodo_foto, pasta_dados)
+        # Pedido de foto da sala/quarto na sala:
+        # deterministico, confere snapshot atual e
+        # aponta pra aba Casa (app nao mostra anexo
+        # na conversa). Registra igual.
+        try:
+            resposta_texto = responder_pedido_foto(
+                comodo_foto, pasta_dados=pasta_dados)
+        except Exception as exc:
+            erro = re.sub(r"\s+", " ",
+                          str(exc))[:160]
+            resposta_texto = (
+                "Tropecei buscando a foto agora, "
+                "Senhor — confesso sem fingir imagem.")
+        if registrar_fn is not None:
+            try:
+                registrar_fn(mensagem, True)
+            except Exception:
+                pass
+        msg = acrescentar_resposta(
+            resposta_texto, pasta_dados=pasta_dados,
+            agora=agora, resposta_a=msg_id)
+        if msg:
+            limpar_pedido_pendente(msg_id, pasta_dados)
+        if msg and subir:
+            _subir_em_thread(pasta_dados, runner)
+        return {"estado": "respondida", "id": msg_id,
+                "resposta": msg, "erro": erro}
+    if responder_fn is not None:
+        try:
+            resposta_texto = responder_fn(texto, mensagem)
+        except Exception as exc:
+            erro = re.sub(r"\s+", " ",
+                          str(exc))[:160]
+    if registrar_fn is not None:
+        try:
+            registrar_fn(mensagem, bool(resposta_texto))
+        except Exception:
+            pass
+    if resposta_texto:
+        msg = acrescentar_resposta(
+            resposta_texto, pasta_dados=pasta_dados,
+            agora=agora, resposta_a=msg_id)
+        if msg and subir:
+            _subir_em_thread(pasta_dados, runner)
+        return {"estado": "respondida", "id": msg_id,
+                "resposta": msg, "erro": erro}
+    return {"estado": "aceita", "id": msg_id,
+            "erro": erro}
+
+
+def _guardar_suporte(mensagem, pasta_dados=None):
+    with _LOCK:
+        estado = carregar_estado(pasta_dados)
+        suportes = list(estado.get("suportes") or [])
+        if any(str(s.get("id")) == str(mensagem.get("id"))
+               for s in suportes if isinstance(s, dict)):
+            return False
+        suportes.append({
+            "id": str(mensagem.get("id") or ""),
+            "de": str(mensagem.get("de") or "DUDA"),
+            "texto": str(mensagem.get("texto") or ""),
+            "quando": str(mensagem.get("quando") or ""),
+            "respondido": False})
+        estado["suportes"] = suportes[-100:]
+        _salvar_estado(estado, pasta_dados)
+        return True
+
+
+def _subir_em_thread(pasta_dados=None, runner=None):
+    # POST /sala nao espera rclone: resposta local ja
+    # vale pro GET; correio/Drive sobem atras.
+    threading.Thread(
+        target=lambda: subir_respostas(
+            pasta_dados=pasta_dados, runner=runner),
+        daemon=True, name="duka-sala-subir").start()

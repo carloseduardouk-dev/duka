@@ -663,7 +663,7 @@ def reconhecer_comando_dono(texto, lista=None,
     num pedido/aprovado, 'pedido/acesso de <nome>',
     ou pronome com um unico pendente/aprovado."""
     t = normalizar(texto)
-    t = re.sub(r"^(ei |oi )?(ultron )+", "", t)
+    t = re.sub(r"^(ei |oi )?((duka|ultron|jarvis) )+", "", t)
     t = re.sub(r"\s+(por favor|pfv|viu)$", "", t)
     if not t:
         return None
@@ -1275,7 +1275,7 @@ def motivo_so_dono(texto):
                 re.IGNORECASE):
         return "conversa muse"
     t = normalizar(texto)
-    t = re.sub(r"^(ei |oi )?(ultron )+", "", t)
+    t = re.sub(r"^(ei |oi )?((duka|ultron|jarvis) )+", "", t)
     if not t:
         return ""
     for padrao, categoria in _RE_SO_DONO:

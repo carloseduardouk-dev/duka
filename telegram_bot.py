@@ -243,15 +243,15 @@ def dividir_texto_telegram(texto,
 def prefixar_ultron(texto):
     """Assinatura visivel das respostas no Telegram
     (pedido do Senhor 18/12 00:05: ele gosta de ver
-    ULTRON:/MUSE: na conversa). Toda resposta de
-    texto/legenda sai 'ULTRON: ...', sem duplicar se
+    DUKA:/MUSE: na conversa). Toda resposta de
+    texto/legenda sai 'DUKA: ...', sem duplicar se
     ja vier assinada. A mensagem do link de
     autorizacao NAO passa por aqui (link limpo)."""
     texto = str(texto or "").strip()
     if not texto:
         return ""
-    resto = re.sub(r"(?i)^ULTRON\s*:\s*", "", texto)
-    return "ULTRON: " + resto
+    resto = re.sub(r"(?i)^(DUKA|ULTRON)\s*:\s*", "", texto)
+    return "DUKA: " + resto
 
 
 MAX_FILA_AVISOS = 20
@@ -742,6 +742,14 @@ class ClienteTelegram(object):
             params["scope"] = json.dumps(escopo)
         return self._chamar("setMyCommands", params,
                             timeout=TIMEOUT_ENVIO_S)
+
+    def set_my_name(self, nome):
+        """Nome de exibicao do bot (Bot API setMyName,
+        v7.23.2 DUKA). O username nao muda por codigo:
+        @UltronPC_BOT continua sendo o endereco."""
+        return self._chamar(
+            "setMyName", {"name": str(nome or "DUKA")[:64]},
+            timeout=TIMEOUT_ENVIO_S)
 
     def delete_my_commands(self, escopo=None):
         params = {}
@@ -2228,6 +2236,11 @@ class ServicoTelegram(object):
             try:
                 cliente.delete_my_commands(
                     escopo={"type": "default"})
+            except Exception:
+                pass
+            try:
+                if hasattr(cliente, "set_my_name"):
+                    cliente.set_my_name("DUKA")
             except Exception:
                 pass
             cliente.set_my_commands(
