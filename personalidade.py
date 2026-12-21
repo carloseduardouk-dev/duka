@@ -859,12 +859,18 @@ def _corrigir_nome(resposta):
 def montar_prompt_chat(pergunta, memoria_texto="",
                        contexto_grafo="", resumo=None,
                        contexto_skills="",
-                       contexto_ferramentas=""):
+                       contexto_ferramentas="",
+                       enxuto=False):
     """Prompt completo do chat: persona + resumo vivo +
     lembranças do grafo + memória + pergunta. É o prompt dos
-    cérebros na nuvem (Groq/Gemini), que aguentam contexto
-    grande; o Ollama local usa montar_prompt_chat_curto()."""
-    partes = ["[QUEM VOCÊ É]\n" + PERSONA_ULTRON]
+    cérebros na nuvem (Groq/Gemini); o Ollama local usa
+    montar_prompt_chat_curto(). v7.28.2 (treino 21/12):
+    enxuto usa a persona curta — a completa tem 8,8k
+    caracteres e toda pergunta simples pagava esse
+    peso, estourando o tempo da tentativa."""
+    partes = ["[QUEM VOCÊ É]\n" + (
+        PERSONA_ULTRON_CURTA if enxuto
+        else PERSONA_ULTRON)]
     _humor = _estado_humor()
     if _humor:
         partes.append("[HUMOR HOJE]\n" + _humor)
@@ -892,7 +898,7 @@ def montar_prompt_chat(pergunta, memoria_texto="",
     if contexto_ferramentas:
         # v7.19.7: ferramentas reais do assunto, curto.
         partes.append(str(contexto_ferramentas)[:700])
-    partes.append("[PERGUNTA DO CARLOS]: %s" % (pergunta or ""))
+    partes.append("[PERGUNTA DO SENHOR]: %s" % (pergunta or ""))
     return "\n\n".join(partes)
 
 
@@ -975,7 +981,9 @@ def montar_prompt_chat_curto(pergunta, contexto_grafo="",
     if contexto_ferramentas:
         partes.append(str(contexto_ferramentas)[:350])
         limite = int(limite) + 350
-    partes.append("Carlos pergunta: %s\nUltron responde:"
+    # v7.27.8: ele e DUKA e chama o dono de Senhor
+    # tambem dentro do prompt local.
+    partes.append("Senhor pergunta: %s\nDUKA responde:"
                   % (pergunta or ""))
     prompt = "\n\n".join(partes)
     if len(prompt) > limite:

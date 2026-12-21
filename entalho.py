@@ -180,7 +180,7 @@
 # sanitizado e responde DUKA: curto. Paramount+
 # com.cbs.ca, YouTube Music tvmusic, Live TV/Wi-Fi
 # Display Sink tambem no sistema (tv_apps).
-# v7.10.5: TV do quarto 192.168.2.X:44245
+# v7.10.5: TV do quarto 192.168.2.113:44245
 # (depuracao Wi-Fi ativa, foto dele) tentada
 # primeiro, 45241 aposentada; descoberta ADB so
 # no IP autorizado, package real dos 11, sem
@@ -851,7 +851,7 @@
 # Ultron conferindo o efeito relendo o disco. Pilula
 # nao espera rede/HA/cerebro: pesado segue em thread.
 # v7.3.1: casa viva — Home Assistant de verdade
-# (192.168.2.X): entidades/estado real, TV Philips/
+# (192.168.2.114): entidades/estado real, TV Philips/
 # Roku/Samsung controlada e conferida, comandos locais
 # "liga a tv"/"o que ta ligado em casa?", dispositivo
 # novo avisado uma vez, cache em segundo plano sem
@@ -2673,7 +2673,9 @@ class EntalhoAssistente(QWidget):
         # v7.3.8: teto curto (era 180 s com contagem
         # vergonhosa pra depois falhar). Orcamento do
         # cerebro = 15 s; 20 s aqui e a rede de seguranca.
-        self.limite_pensando_s = 20
+        # v7.28.1: escada agora tem orcamento de 28s;
+        # confissao de timeout so depois disso.
+        self.limite_pensando_s = 35
         self._respostas_pendentes = 0
         self._pensando = None
         self._timer_pensando = None
@@ -12967,6 +12969,11 @@ class EntalhoAssistente(QWidget):
         for turno_espera in getattr(
                 self, "_fila_cerebro_turnos", []):
             if turno_espera is not None:
+                # v7.27.6: marca que ja confessou o
+                # timeout; a confissao final do cerebro
+                # nao publica segunda vez no mesmo
+                # pedido (duplicado visto no treino).
+                turno_espera["timeout_confessou"] = True
                 self._capturar_telegram(
                     "Minha cabeça tá lenta agora, Senhor. "
                     "Não executei nada disso; comando local conhecido eu faço.",
@@ -12977,6 +12984,21 @@ class EntalhoAssistente(QWidget):
             "Não executei nada disso; comando local conhecido eu faço.")
 
     def _thread_cerebro(self, texto):
+        # v7.28.0 (treino 21/12): um pedido de cerebro
+        # por vez, na ordem de chegada. Antes cada
+        # pedido abria thread solta: disputavam o
+        # mesmo Ollama/Gemini, terminavam fora de
+        # ordem, a resposta caia no turno errado
+        # (fila pop(0)) e pedido sumia sem resposta.
+        trava = getattr(self, "_trava_fila_cerebro",
+                        None)
+        if trava is None:
+            trava = threading.Lock()
+            self._trava_fila_cerebro = trava
+        with trava:
+            self._thread_cerebro_um(texto)
+
+    def _thread_cerebro_um(self, texto):
         # Rede de seguranca final: excecao escapando da thread
         # do cerebro vira resposta em personagem, nunca silencio.
         try:
@@ -16144,6 +16166,15 @@ class EntalhoAssistente(QWidget):
         # seguida no Telegram (ack/progresso duplicado).
         if texto in (turno.get("respostas") or []):
             return
+        # v7.27.6: ja confessou "cabeca lenta" no
+        # timeout deste turno; confissao final do
+        # cerebro ("nao consegui pensar") e a mesma
+        # noticia — nao duplica. Resposta de verdade
+        # atrasada continua aparecendo.
+        if turno.get("timeout_confessou") and (
+                "Não consegui pensar agora" in texto
+                or "Minha cabeça tá lenta" in texto):
+            return
         _ult = getattr(self, "_ultimo_telegram", None)
         if _ult and _ult[0] == turno.get("chat_id") \
                 and _ult[1] == texto:
@@ -18984,6 +19015,17 @@ class EntalhoAssistente(QWidget):
                 pass
         if texto:
             self.enviar_resposta_sistema(texto)
+        grafo = (payload or {}).get("grafo_pesquisa")
+        if grafo:
+            # Pesquisa visual (v7.27.1): abre o
+            # grafo na tela principal, clique no
+            # no mostra relatorio, log embaixo.
+            try:
+                import pesquisa_visual_tela as _pvt
+                self._dialogo_pesquisa_visual = \
+                    _pvt.abrir(grafo, self)
+            except Exception:
+                pass
 
     def _contar_vigiadas(self, manchetes):
         # Dourados/MS (gosto do Carlos): conta sem
@@ -22524,6 +22566,114 @@ class EntalhoAssistente(QWidget):
             threading.Thread(
                 target=_rodar_teste_extremo,
                 daemon=True).start()
+        elif tipo in ("pesquisa_visual",
+                      "pesquisa_visual_mostrar"):
+            # Pesquisa visual (v7.27.1): crawler
+            # leve em thread (2 leitores, so fonte
+            # publica), grafo abre na tela ao
+            # terminar; mostrar reabre o guardado
+            # sem reler. Olhos/conversa nao pagam.
+            def _rodar_pesquisa_visual(
+                    tipo=tipo, acao=acao):
+                payload = {"texto": "",
+                           "grafo_pesquisa": None}
+                try:
+                    import pesquisa_visual as _pv
+                    if tipo == \
+                            "pesquisa_visual_mostrar":
+                        grafo = _pv.carregar()
+                        payload["texto"] = \
+                            _pv.texto_mostrar()
+                        payload["grafo_pesquisa"] = grafo
+                    else:
+                        grafo = _pv.pesquisar(
+                            (acao or {}).get(
+                                "tema", ""))
+                        payload["texto"] = \
+                            grafo.get("texto", "")
+                        payload["grafo_pesquisa"] = grafo
+                        try:
+                            import autonomia as _aut_pv
+                            _aut_pv.registrar_diario(
+                                "pesquisa visual: %s"
+                                % grafo.get(
+                                    "tema", ""),
+                                "%d documento(s), "
+                                "falhas: %s" % (
+                                    grafo.get(
+                                        "total_docs", 0),
+                                    ", ".join(
+                                        grafo.get(
+                                            "falhas")
+                                        or []) or
+                                    "nenhuma"))
+                        except Exception:
+                            pass
+                except Exception:
+                    payload["texto"] = (
+                        "Tropecei na pesquisa "
+                        "visual, Senhor — confesso "
+                        "e não invento grafo.")
+                try:
+                    self.worker.pesquisa_pronta.emit(
+                        payload)
+                except Exception:
+                    pass
+            threading.Thread(
+                target=_rodar_pesquisa_visual,
+                daemon=True).start()
+        elif tipo == "api_site_busca":
+            # API de site (v7.27.0): leitura publica
+            # em thread, selo da fonte, falha confessa.
+            self._fila_autoconserto_turnos.append(
+                getattr(self, "_turno_atual", None))
+            def _rodar_api_site(acao=acao):
+                try:
+                    import api_sites as _api
+                    texto = _api.executar(
+                        "api_site_busca",
+                        site=(acao or {}).get("site", ""),
+                        consulta=(acao or {}).get(
+                            "consulta", ""))["texto"]
+                except Exception:
+                    texto = (
+                        "Tropecei lendo o site como "
+                        "API, Senhor — confesso e não "
+                        "invento resultado.")
+                try:
+                    self.worker.autoconserto_pronto.emit(
+                        texto)
+                except Exception:
+                    pass
+            threading.Thread(
+                target=_rodar_api_site,
+                daemon=True).start()
+        elif tipo == "evals_rodar":
+            # Evals (v7.27.3): bateria de criterio
+            # fechado em thread, executor seguro da
+            # porta (acao bloqueada), nota honesta.
+            self._fila_autoconserto_turnos.append(
+                getattr(self, "_turno_atual", None))
+            def _rodar_evals():
+                try:
+                    import evals_duka as _ev
+                    import porta_conversa as _pc_ev
+                    texto = _ev.rodar(
+                        lambda t: _pc_ev.responder(
+                            t)[1])["texto"]
+                except Exception:
+                    texto = (
+                        "Tropecei rodando os evals, "
+                        "Senhor — confesso e não "
+                        "invento nota.")
+                try:
+                    self.worker.autoconserto_pronto.emit(
+                        texto)
+                except Exception:
+                    pass
+            threading.Thread(
+                target=_rodar_evals,
+                daemon=True).start()
         elif tipo in ("deepseek_instalar",
                       "deepseek_abrir",
                       "deepseek_remover",
@@ -23740,6 +23890,7 @@ class EntalhoAssistente(QWidget):
         # + ferramentas reais so do assunto.
         contexto_ferramentas = ""
         _orcamento = 1100
+        _tarefa = "conversa"
         try:
             import cerebros_eficientes as _ef
             from cerebro import classificar_tarefa
@@ -23781,12 +23932,18 @@ class EntalhoAssistente(QWidget):
         prompt_nuvem = None
         if montar_prompt_chat is not None:
             try:
+                # v7.28.2: simples/conversa na nuvem
+                # com persona curta (a completa, 8,8k,
+                # so pra dificil/codigo/resumo).
                 prompt_nuvem = montar_prompt_chat(
                     prompt, memoria_texto=memoria_texto,
                     contexto_grafo=contexto_grafo,
                     contexto_skills=contexto_skills,
                     contexto_ferramentas=
-                    contexto_ferramentas)
+                    contexto_ferramentas,
+                    enxuto=_tarefa not in (
+                        "dificil", "codigo",
+                        "resumo"))
             except TypeError:
                 try:
                     prompt_nuvem = montar_prompt_chat(
@@ -24120,8 +24277,7 @@ class EntalhoAssistente(QWidget):
             _pergunta_chave = any(
                 p in str(pergunta or "").lower()
                 for p in ("chave", "groq", "gemini",
-                          "nvidia", "cerebro",
-                          "cérebro"))
+                          "nvidia"))
             if invalidas_ok and (aviso or confissao):
                 self._pedidos_chave_detectados = [
                     (prov, "invalida")
@@ -24139,15 +24295,30 @@ class EntalhoAssistente(QWidget):
                 # sem o Senhor pedir (08:41).
                 self._avisar_guia_key_proativo(
                     invalidas_ok[0], "invalida")
+            _selo_par = ""
+            try:
+                _pp = registro.get("paralelo") or {}
+                if _pp.get("selo"):
+                    _selo_par = _pp["selo"]
+            except Exception:
+                _selo_par = ""
             partes = [p for p in (confissao, aviso,
-                                  pedido_chave)
+                                  pedido_chave, _selo_par)
                       if p]
             if partes:
                 registro["aviso_falha_cerebro"] = \
                     " ".join(partes)
                 return texto + "\n\n" + \
                     registro["aviso_falha_cerebro"]
-            return texto
+            _selo_par2 = ""
+            try:
+                _pp2 = registro.get("paralelo") or {}
+                if _pp2.get("selo"):
+                    _selo_par2 = _pp2["selo"]
+            except Exception:
+                _selo_par2 = ""
+            return (texto + "\n\n" + _selo_par2
+                    if _selo_par2 else texto)
         if aviso:
             registro["aviso_falha_cerebro"] = aviso
             invalidas = [
@@ -24167,8 +24338,7 @@ class EntalhoAssistente(QWidget):
                        .lower()
                        for p in ("chave", "groq",
                                  "gemini", "nvidia",
-                                 "cerebro",
-                                 "cérebro")):
+                                 )):
                     try:
                         import segredo_conversa as _sc
                         return _sc.pedido_chave_nova(

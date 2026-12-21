@@ -62,6 +62,9 @@ def _norm(texto):
     sem = "".join(c for c in bruto
                   if not unicodedata.combining(c))
     t = re.sub(r"\s+", " ", sem.lower()).strip()
+    # v7.27.6: "quais sao teus papeis?" com ? caia
+    # no cerebro (fullmatch quebrava na pontuacao).
+    t = t.strip(" ?!.")
     return re.sub(
         r"^(ei |oi )?(duka|ultron)[ ,]+", "", t)
 
@@ -303,10 +306,22 @@ def executar(objetivo, executor,
                 "papeis": papeis_usados}
 
     # Mestre planeja, critico questiona.
+    # Observabilidade (v7.27.3): planejar e cada
+    # tarefa cronometrados no trace do pedido.
+    try:
+        import observabilidade as _obs_eq
+    except Exception:
+        _obs_eq = None
     usa("mestre")
-    tarefas = quebrar(objetivo)
-    usa("crítico")
-    perguntas = _critico(objetivo, tarefas)
+    if _obs_eq is not None:
+        with _obs_eq.etapa("planejar", "mestre+crítico"):
+            tarefas = quebrar(objetivo)
+            usa("crítico")
+            perguntas = _critico(objetivo, tarefas)
+    else:
+        tarefas = quebrar(objetivo)
+        usa("crítico")
+        perguntas = _critico(objetivo, tarefas)
     linhas = ["Equipe no objetivo, Senhor. "
               "Plano do mestre:"]
     for i, tarefa in enumerate(tarefas, 1):
@@ -322,7 +337,11 @@ def executar(objetivo, executor,
     for tarefa in tarefas:
         papel = _papel_da(tarefa)
         usa(papel)
-        resultado = executor(tarefa)
+        if _obs_eq is not None:
+            with _obs_eq.etapa("ferramenta", papel):
+                resultado = executor(tarefa)
+        else:
+            resultado = executor(tarefa)
         # Melhoria: falhou, tenta reformular 1x.
         if not _ok(resultado):
             usa("crítico")

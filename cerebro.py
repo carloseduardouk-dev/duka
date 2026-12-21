@@ -203,14 +203,19 @@ OLLAMA_GERAR_URL = "http://localhost:11434/api/generate"
 TIMEOUT_CONEXAO_OLLAMA = 2
 # v7.3.8: tetos curtos (era 90/30/20 somando minutos
 # de "Pensando..." pra depois falhar).
-TIMEOUT_GERACAO_OLLAMA = 15
-TIMEOUT_OLLAMA_COM_RESERVA = 8
-TIMEOUT_NUVEM = 8
-TIMEOUT_TESTE_NUVEM = 8
+# v7.28.1 (treino 21/12): 8s por tentativa com o
+# PC carregado (olhos/casa) estourava ate prompt
+# curto — conversa confessava sempre. Resposta em
+# 15-25s vale mais que confissao em 9s; comando
+# local continua instantaneo e fora da fila.
+TIMEOUT_GERACAO_OLLAMA = 25
+TIMEOUT_OLLAMA_COM_RESERVA = 14
+TIMEOUT_NUVEM = 14
+TIMEOUT_TESTE_NUVEM = 10
 # Orcamento TOTAL da escada numa resposta: passou
 # disso, confessa curto — nunca espera a soma dos
 # timeouts de cada provedor.
-ORCAMENTO_CEREBRO_S = 15.0
+ORCAMENTO_CEREBRO_S = 28.0
 # Sentinela interna de "todos os cerebros falharam" (o Modo
 # Vivo compara com ela pra decidir pelas regras locais). Ela
 # NAO e mais mostrada na Conversa: quem mostra usa
@@ -1835,14 +1840,20 @@ def chamar_com_failover(prompt, ordem, chamadores,
 
 
 def _vivos_paralelo(ordem, estado_pasta=None):
-    """Ordem sem morto/descansando: chave recusada
-    nao entra em paralelo nem pra votar."""
+    """Ordem sem morto: chave recusada/modelo que
+    nao serviu/limite nao entra em paralelo nem pra
+    votar. v7.27.6: lento/timeout em descanso ENTRA
+    — lento nao e morto, e no paralelo quem demora
+    nao segura os outros (era a causa do paralelo
+    nunca sincronizar: pool < 2 e ele nem tentava)."""
     vivos = []
     for item in ordem or []:
         if _failover is not None:
             try:
-                if _failover.em_cooldown(
-                        item[0], pasta=estado_pasta):
+                cd = _failover.em_cooldown(
+                    item[0], pasta=estado_pasta)
+                if cd and cd.get("motivo") not in (
+                        "lento", "timeout"):
                     continue
             except Exception:
                 pass
@@ -2326,11 +2337,15 @@ def diagnosticar_cerebros(janela, testar=False,
     # instalado (recomendado/meio/leve conforme RAM) em
     # vez de declarar sem modelo.
     if rodando and instalados:
+        # v7.27.7: diagnostico testa o modelo que a
+        # CONVERSA usa (leve instalado), nao o maior
+        # que cabe — testar o 3b lento marcava o
+        # local morto e jogava ele em descanso mesmo
+        # com o leve pronto pra conversar.
         try:
-            import cerebro_local as _cl
-            escolha = _cl.escolher_automatico(instalados)
-            if escolha.get("disponivel"):
-                modelo_local = escolha["modelo"]
+            modelo_local, _motivo_leve = \
+                modelo_local_conversa(
+                    modelo_local, instalados)
         except Exception:
             pass
     item = {"provedor": "ollama", "nome": NOMES_PROVEDOR["ollama"],

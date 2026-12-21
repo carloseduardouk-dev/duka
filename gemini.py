@@ -149,8 +149,15 @@ def chamar_gemini(prompt, chave, modelo="gemini-2.5-flash", timeout=30, url_base
         url = url_base
     else:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
-    corpo = {"contents": [{"parts": [{"text": prompt}]}]}
-    try:
+    # v7.27.8 (treino 21/12): sem teto de saida o
+    # Gemma gerava texto longo e estourava os 8s da
+    # tentativa — cerebro "lento" toda vez.
+    # v7.27.9: teto 240 foi consumido pelo
+    # raciocinio (thought) e a resposta veio VAZIA.
+    # Pensamento desligado (thinkingBudget 0) +
+    # teto 512; se a API recusar o thinkingConfig
+    # (400), repete uma vez sem ele, teto maior.
+    def _pedir(corpo):
         req = urllib.request.Request(
             url,
             data=json.dumps(corpo).encode("utf-8"),
@@ -160,6 +167,21 @@ def chamar_gemini(prompt, chave, modelo="gemini-2.5-flash", timeout=30, url_base
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             dados = json.loads(resp.read().decode("utf-8"))
             _registrar_info(resp.headers, dados)
+            return dados
+    corpo = {"contents": [{"parts": [{"text": prompt}]}],
+             "generationConfig": {
+                 "maxOutputTokens": 512,
+                 "thinkingConfig": {
+                     "thinkingBudget": 0}}}
+    try:
+        try:
+            dados = _pedir(corpo)
+        except urllib.error.HTTPError as e400:
+            if e400.code != 400:
+                raise
+            corpo["generationConfig"] = {
+                "maxOutputTokens": 1024}
+            dados = _pedir(corpo)
     except urllib.error.HTTPError as e:
         _registrar_info(getattr(e, "headers", None), None)
         # v7.9.4: codigo/motivo REAL do Google
@@ -222,6 +244,11 @@ def chamar_gemini(prompt, chave, modelo="gemini-2.5-flash", timeout=30, url_base
         for cand in dados.get("candidates", []):
             conteudo = cand.get("content") or {}
             for parte in conteudo.get("parts", []):
+                # v7.27.8: parte "thought" e raciocinio
+                # interno (o ingles vazado da pauta) —
+                # nunca entra na resposta pro Senhor.
+                if parte.get("thought"):
+                    continue
                 if parte.get("text"):
                     partes.append(parte["text"])
         texto = "".join(partes).strip()
@@ -298,6 +325,11 @@ def chamar_gemini_visao(prompt, caminho_imagem, chave,
         for cand in dados.get("candidates", []):
             conteudo = cand.get("content") or {}
             for parte in conteudo.get("parts", []):
+                # v7.27.8: parte "thought" e raciocinio
+                # interno (o ingles vazado da pauta) —
+                # nunca entra na resposta pro Senhor.
+                if parte.get("thought"):
+                    continue
                 if parte.get("text"):
                     partes.append(parte["text"])
         texto = "".join(partes).strip()

@@ -48,6 +48,23 @@ def limpar_resposta(texto, garantir_senhor=False):
     bruto = str(texto or "").strip()
     if not bruto:
         return ""
+    # v7.27.6: raciocinio interno nao e resposta.
+    # Gemini vazou ingles antes da resposta (pauta
+    # 20/12): bloco <think> sai inteiro e paragrafo
+    # inicial de raciocinio em ingles sai quando ha
+    # resposta de verdade depois dele.
+    bruto = re.sub(
+        r"<think>.*?</think>", "", bruto,
+        flags=re.I | re.S).strip()
+    _paragrafos = re.split(r"\n\s*\n", bruto)
+    while len(_paragrafos) > 1 and re.match(
+            r"(?i)^(the user|i need to|i should|"
+            r"let me think|thinking|reasoning|"
+            r"we need to|the assistant|first,? i|"
+            r"okay,? (so|the user))\b",
+            _paragrafos[0].strip()):
+        _paragrafos.pop(0)
+    bruto = "\n\n".join(_paragrafos).strip()
     bruto = re.sub(r"\bSenhor,\s*Senhor\b", "Senhor",
                    bruto)
     partes = re.split(r"(?<=[.!?])\s+", bruto)
@@ -223,6 +240,13 @@ _CONHECIDO = (
     "descanso", "fundo", "clima", "chuva",
     "voce", "vc", "duka", "ultron", "senhor",
     "sozinho", "computador nunca",
+    # v7.28.3 (treino 21/12): comando conhecido
+    # novo nao pode cair na confissao de
+    # desconhecido da sala ("busca na wikipedia"
+    # foi recusado tendo comando de verdade).
+    "wikipedia", "hacker news", "pesquisa",
+    "evals", "equipe", "papeis", "versao",
+    "cerebros", "groq", "gemini", "diagnostico",
 )
 
 
@@ -250,9 +274,19 @@ def resposta_correcao(texto):
                 "arquivo certo que vai pra "
                 "quarentena, sem apagar de vez.")
     # Contraditorio: confessar, nao executar.
-    if re.search(r"\b(liga|desliga|reinicia|apaga|"
-                 r"dorme|acorda)\b[^.]*\bnao\b", t) \
-            or "esquece" in t and "nao" in t:
+    # v7.28.0: verbo + "nao" qualquer era largo
+    # demais — "reinicia voce, nao o computador"
+    # (pedido legitimo, provado na v7.26.5) caia
+    # aqui. Contraditorio de verdade = opostos
+    # juntos (liga+desliga, dorme+acorda, abre+
+    # fecha) ou "ao mesmo tempo" com opostos.
+    _opostos = (("liga", "desliga"),
+                ("dorme", "acorda"),
+                ("abre", "fecha"),
+                ("sobe", "desce"))
+    if any(re.search(r"\b%s\b" % a, t)
+           and re.search(r"\b%s\b" % b, t)
+           for a, b in _opostos):
         return ("Ouvi pedidos contrários, Senhor "
                 "— não executei nada pra não "
                 "errar. Me diz só o que vale que "

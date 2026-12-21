@@ -377,7 +377,9 @@ def chamar(provedor, prompt, chave, modelo=None, timeout=25,
         # failover segue pro proximo (Ollama local).
         return ("Erro %s: dado sensivel nao vai pra nuvem "
                 "reserva." % nome)
-    corpo = {"model": modelo,
+    # v7.27.8: resposta curta primeiro em toda
+    # reserva (Grok mantem o teto proprio dele).
+    corpo = {"model": modelo, "max_tokens": 240,
              "messages": [{"role": "user",
                            "content": prompt_limpo}]}
     if provedor == "grok":

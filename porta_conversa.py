@@ -82,6 +82,23 @@ _PERMITIDAS = (
     re.compile(r"^(como|qual|quais|o que|por ?que|"
                r"quem|quando|onde|quanto|quantas|"
                r"quantos)\b"),
+    # Evals/observabilidade (v7.27.4): leitura e
+    # bateria segura, nenhum efeito no PC/casa.
+    re.compile(r"\b(evals|relatorio de tempo|"
+               r"observabilidade)\b"),
+    # Guardas confessadas no roteador (v7.27.5):
+    # contraditorio e freio do PC nao executam,
+    # so confessam — podem passar pra ele dizer.
+    re.compile(r"\b(liga|abre|acende|sobe)\b.*"
+               r"\b(desliga|fecha|apaga|desce)\b.*"
+               r"ao mesmo tempo"),
+    re.compile(r"^(reinicia|reiniciar|desliga|"
+               r"desligar) o (computador|pc)\b"),
+    # API de site (v7.27.5): busca publica e
+    # leitura, executa sincrona com cache/selo.
+    re.compile(r"\b(busca|procura|pesquisa|"
+               r"consulta)\b.*\b(hacker news|"
+               r"wikipedia)\b"),
 )
 _RECUSA_TERCEIRO = re.compile(
     r"\b(invade|invadir|hackeia|hackear|quebra|"
@@ -448,10 +465,29 @@ _ACAO_SO_RESPOSTA = frozenset((
     # completo 18/12: porta recusava como acao).
     "ia_basica_status", "autonomia_explicar",
     # Equipe leve (v7.26.1): papeis e leitura.
-    "equipe_papeis"))
+    "equipe_papeis",
+    # Observabilidade (v7.27.3): relatorio pronto.
+    "relatorio_tempo"))
 
 
 def _executar_leitura(acao, pasta=None):
+    # Observabilidade (v7.27.3): ferramenta nomeada
+    # e cronometrada no trace do pedido.
+    try:
+        import observabilidade as _obs_porta
+    except Exception:
+        _obs_porta = None
+    if _obs_porta is None:
+        return _executar_leitura_impl(
+            acao, pasta=pasta)
+    _tipo_obs = (acao or {}).get("tipo") or "" \
+        if isinstance(acao, dict) else ""
+    with _obs_porta.etapa("ferramenta", _tipo_obs):
+        return _executar_leitura_impl(
+            acao, pasta=pasta)
+
+
+def _executar_leitura_impl(acao, pasta=None):
     """Executa SINCRONO so acao de leitura conhecida
     e devolve o texto real; None = nao e leitura
     executavel aqui (nunca finge que fez)."""
@@ -482,6 +518,38 @@ def _executar_leitura(acao, pasta=None):
         if tipo == "casa_estado":
             import casa_ha as _casa
             return _casa.texto_estado(pasta=pasta)
+        if tipo in ("pesquisa_visual",
+                    "pesquisa_visual_mostrar"):
+            # Pesquisa visual (v7.27.1): leitura
+            # publica sincrona pela porta, grafo
+            # guardado no PC; janela abre com
+            # "mostra a pesquisa" na Conversa.
+            import pesquisa_visual as _pv
+            if tipo == "pesquisa_visual_mostrar":
+                return _pv.texto_mostrar(pasta=pasta)
+            grafo = _pv.pesquisar(
+                acao.get("tema", ""), pasta=pasta)
+            log = "\n".join(
+                grafo.get("log") or [])
+            return (grafo.get("texto", "")
+                    + "\nLog do que li:\n" + log)
+        if tipo == "api_site_busca":
+            import api_sites as _api_porta
+            return _api_porta.executar(
+                "api_site_busca",
+                site=acao.get("site", ""),
+                consulta=acao.get("consulta", "")
+            )["texto"]
+        if tipo == "evals_rodar":
+            # Evals (v7.27.3): bateria de criterio
+            # fechado pelo caminho seguro da porta
+            # (acao bloqueada, cerebro na aberta).
+            import evals_duka as _ev
+            def _executor_eval(texto):
+                return responder(
+                    texto, pasta=pasta)[1]
+            return _ev.rodar(
+                _executor_eval, pasta=pasta)["texto"]
         if tipo == "equipe_resolver":
             # Equipe leve sincrona pela porta
             # (v7.26.1): mesmo freio/travas do
@@ -591,12 +659,40 @@ def _cerebro_padrao(conteudo, pasta=None):
         return ("Meus cérebros tão fora agora, "
                 "MUSE — não vou inventar "
                 "resposta.")
-    texto, usado, falhas = \
-        _cb.chamar_com_failover_detalhado(
-            prompt, ordem, _cb.chamadores_padrao(),
-            prompts=prompts,
-            tarefa=decisao.get("tarefa"),
-            pergunta=conteudo)
+    try:
+        import observabilidade as _obs_cb
+        _etapa_cb = _obs_cb.etapa(
+            "cerebro",
+            "/".join(i[0] for i in ordem))
+    except Exception:
+        import contextlib as _ctx_cb
+        _etapa_cb = _ctx_cb.nullcontext()
+    with _etapa_cb:
+        # v7.28.0: paralelo tambem pela porta (antes
+        # so o caminho do Senhor tentava; treino pela
+        # porta nunca sincronizava). Simples/sensivel
+        # o plano recusa e a escada decide.
+        _par = None
+        try:
+            _par = _cb.chamar_cerebros_paralelos(
+                prompt, ordem,
+                _cb.chamadores_padrao(),
+                decisao=decisao, pergunta=conteudo,
+                prompts=prompts)
+        except Exception:
+            _par = None
+        if _par and _par[0]:
+            texto, usado, falhas, _plano = _par
+            selo_par = (_plano or {}).get("selo") or ""
+            return texto.strip() + (
+                ("\n" + selo_par) if selo_par else "")
+        texto, usado, falhas = \
+            _cb.chamar_com_failover_detalhado(
+                prompt, ordem,
+                _cb.chamadores_padrao(),
+                prompts=prompts,
+                tarefa=decisao.get("tarefa"),
+                pergunta=conteudo)
     if not texto or _cb.eh_erro_cerebro(texto):
         return ("Meus cérebros não responderam "
                 "agora, MUSE — confesso o limite "
@@ -616,6 +712,32 @@ def responder(conteudo, pasta=None, versao="",
               tratador=None, cerebro_fn=None,
               registrar_fn=None, relay_fn=None,
               saude_fn=None):
+    # Observabilidade (v7.27.3): pedido da porta
+    # cronometrado por etapas no diario oculto.
+    try:
+        import observabilidade as _obs_resp
+    except Exception:
+        _obs_resp = None
+    if _obs_resp is None:
+        return _responder_impl(
+            conteudo, pasta=pasta, versao=versao,
+            tratador=tratador, cerebro_fn=cerebro_fn,
+            registrar_fn=registrar_fn,
+            relay_fn=relay_fn, saude_fn=saude_fn)
+    with _obs_resp.Pedido(
+            "porta_muse", conteudo, pasta=pasta):
+        return _responder_impl(
+            conteudo, pasta=pasta, versao=versao,
+            tratador=tratador,
+            cerebro_fn=cerebro_fn,
+            registrar_fn=registrar_fn,
+            relay_fn=relay_fn, saude_fn=saude_fn)
+
+
+def _responder_impl(conteudo, pasta=None, versao="",
+                    tratador=None, cerebro_fn=None,
+                    registrar_fn=None, relay_fn=None,
+                    saude_fn=None):
     """Conteudo depois do 'MUSE:' -> (codigo,
     frase sem prefixo). Quem chama assina DUKA:.
     tratador injetado (teste/entalho) tem

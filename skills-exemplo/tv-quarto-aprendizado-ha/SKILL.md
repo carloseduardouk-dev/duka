@@ -92,7 +92,7 @@ funcionou" dele aceita, aprende a rota
 
 Foto do Senhor (16/12/2026 madrugada): depuração
 Wi-Fi ATIVADA na Philips do quarto,
-`192.168.2.X:44245`, já com dispositivo
+`192.168.2.113:44245`, já com dispositivo
 pareado. **44245 é a porta candidata conhecida:
 primeira a tentar**, antes de qualquer
 sondagem. A velha **45241 está aposentada** —

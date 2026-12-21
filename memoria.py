@@ -291,7 +291,9 @@ def formatar_com_tratamento(texto, tratamento=None):
     t = t.rstrip(".!?").rstrip()
     if not t:
         return texto
-    return t + ", senhor."
+    # v7.27.6: vocativo com maiuscula, igual ao
+    # resto das respostas ("..., Senhor.").
+    return t + ", Senhor."
 
 # Gamificacao simples: XP fica na memoria, nivel = XP // 100 + 1.
 def ganhar_xp(pontos):

@@ -252,7 +252,7 @@ def diagnosticar(cfg=None, pasta=None, transporte=None,
         diag["texto"] = (
             "Não conectei, Senhor: o endereço guardado "
             "do assistente da casa não serve. Confere "
-            "o IP dele na tela Casa (era 192.168.2.X) "
+            "o IP dele na tela Casa (era 192.168.2.114) "
             "— se mudou, me diz o novo.")
         diag["relatorio"] = _relatorio(diag)
         return diag

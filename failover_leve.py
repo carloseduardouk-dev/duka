@@ -40,13 +40,21 @@ NOMES = {"ollama": "Llama daqui de casa",
 # dobra ate o teto. Retry-After do provedor manda
 # quando ele informa (com teto, pra nao dormir dias).
 COOLDOWN_BASE_S = {"limite": 300, "chave_invalida": 3600,
-                   "caiu": 180, "sem_internet": 180,
-                   "lento": 300, "erro": 120,
+                   # v7.28.5: queda 5xx do provedor e
+                   # transitoria; descanso curto igual
+                   # lento (antes dobrava ate 1 h e o
+                   # Gemini sumia da conversa).
+                   "caiu": 60, "sem_internet": 180,
+                   # v7.27.6: lento nao e morto. 300s
+                   # dobrando exilava o local/Gemini por
+                   # 40 min e a conversa morria inteira
+                   # (treino 21/12: volta 04:48).
+                   "lento": 60, "erro": 120,
                    "modelo_invalido": 600,
                    # v7.9.4: rede distinguida de verdade
                    # (diagnostico) — DNS/timeout/sem
                    # rota descansam pouco, nao 1 h.
-                   "dns": 180, "timeout": 180,
+                   "dns": 180, "timeout": 60,
                    "sem_rota": 180, "recusado": 180,
                    "ssl": 600}
 COOLDOWN_TETO_S = 3600
@@ -240,8 +248,14 @@ def registrar_tentativa(provedor, ok, motivo=None,
         base = COOLDOWN_BASE_S.get(motivo) or (
             180 if motivo.startswith("http_") else None)
         if base:
+            # v7.27.6: lento/timeout tem teto curto
+            # proprio; dobrar ate 1 h era exilio.
+            teto = (240 if motivo in ("lento",
+                                      "timeout",
+                                      "caiu")
+                    else COOLDOWN_TETO_S)
             espera = min(
-                COOLDOWN_TETO_S,
+                teto,
                 base * (2 ** min(
                     3, item["falhas_seguidas"] - 1)))
             retry = (info or {}).get("retry_after_s")

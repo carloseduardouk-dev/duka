@@ -13,7 +13,7 @@
 # ANUNCIADO (source/activity/app anunciado) ou
 # package REAL do inventario (pm list da reserva
 # ADB, 44245 conhecida primeiro no IP autorizado
-# 192.168.2.X — ver tv.py). Inventario manda;
+# 192.168.2.113 — ver tv.py). Inventario manda;
 # candidato contradito/sem inventario nao tenta.
 # YouTube abriu de verdade e ele nao confirmou:
 # aceito sem evidencia = 'mandei abrir, se abriu
@@ -116,7 +116,7 @@
 # cerebros disponiveis, so o que leu de verdade,
 # resumido. 'Em casa' segue no casa_ligados.
 # v7.5.1 (print do Senhor 2026-12-15 01:17): o HA
-# dele abre no navegador SEM porta (192.168.2.X,
+# dele abre no navegador SEM porta (192.168.2.114,
 # porta 80), mas o Ultron forcava :8123 e nao
 # alcancava. Ele diagnosticou: 'acho que ele nao
 # conecta por causa da porta'. Agora: porta
@@ -177,7 +177,7 @@
 # sem token/servidor fora do ar = o que falta + proximo
 # passo. Nunca relatorio de cerebro morto pra isto.
 # v7.3.1: interacao viva com o Home Assistant de verdade
-# (HAOS no all-in-one, 192.168.2.X): testar conexao,
+# (HAOS no all-in-one, 192.168.2.114): testar conexao,
 # listar entidades e estado real (GET /api/states),
 # controlar TV Philips/Roku/Samsung (media_player:
 # ligar/desligar/volume/pausar/tocar/abrir app/mandar
@@ -218,7 +218,7 @@ from datetime import datetime
 PASTA_ULTRON = os.path.dirname(os.path.abspath(__file__))
 ARQUIVO_CONFIG = "casa_ha_config.json"
 ARQUIVO_ENTIDADES = "casa_ha_entidades.json"
-URL_PADRAO = "http://192.168.2.X"
+URL_PADRAO = "http://192.168.2.114"
 # Sem porta digitada, estas sao as tentativas (nesta
 # ordem quando nada foi guardado ainda). A que
 # responder fica guardada e vai primeiro depois.
@@ -488,12 +488,12 @@ def _analisar_url(bruta):
         return "", "", None, (
             "Endereço do Home Assistant estranho, "
             "Carlos — confere na tela Casa (tipo "
-            "http://192.168.2.X).")
+            "http://192.168.2.114).")
     if partes.scheme not in ("http", "https") or not host:
         return "", "", None, (
             "Endereço do Home Assistant estranho, "
             "Carlos — confere na tela Casa (tipo "
-            "http://192.168.2.X).")
+            "http://192.168.2.114).")
     if not _host_local(host):
         return "", "", None, (
             "Esse endereço (%s) é da internet, "
@@ -501,7 +501,7 @@ def _analisar_url(bruta):
             "Assistant dentro de casa — o token "
             "não sai da rede local. Usa o IP "
             "dele aqui de casa (tipo "
-            "192.168.2.X)." % host)
+            "192.168.2.114)." % host)
     return partes.scheme, host, porta, ""
 
 
@@ -522,8 +522,8 @@ def portas_para_tentar(esquema, porta_explicita=None,
 
 
 def normalizar_url(bruta, porta_guardada=0):
-    """(url, erro). Aceita '192.168.2.X',
-    'http://192.168.2.X', 'homeassistant.local'.
+    """(url, erro). Aceita '192.168.2.114',
+    'http://192.168.2.114', 'homeassistant.local'.
     A URL devolvida e a PRIMEIRA tentativa: porta
     digitada manda; sem ela, a guardada que respondeu
     antes, senao 80 (e o cliente tenta 8123 depois).

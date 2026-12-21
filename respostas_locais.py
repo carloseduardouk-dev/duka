@@ -9,7 +9,7 @@
 # quando e como desfazer. Sem registro, honestidade: confere
 # o disco e nao inventa autoria nem motivo.
 # v6.9.9 (prints do Carlos): o proprio PC entra na rede. Ele
-# estava em 192.168.2.X e ouviu duas vezes "nao vi nenhum
+# estava em 192.168.2.116 e ouviu duas vezes "nao vi nenhum
 # aparelho com IP final 116" — a varredura nao enxerga a casa.
 # Agora a lista inclui "este computador, onde eu moro" (todas
 # as interfaces, rede_vigia.ips_proprios) e IP dele nunca e

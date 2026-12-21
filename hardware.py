@@ -73,8 +73,12 @@ PARAMETROS_PERFIL = {
     "leve": {
         "percepcao_fator": 2.0, "vigia_fator": 2.0,
         "olhos_intervalo_s": 6.0, "radar_qualidade": "leve",
-        "grafo_animacao_ms": 120, "ollama_num_ctx": 1024,
-        "ollama_num_predict": 100,
+        # v7.27.8: prompt curto local tem ~2,4k
+        # caracteres; ctx 1024 truncava a persona e
+        # o modelo leve engasgava. 2048 cabe, saida
+        # curta (90) responde rapido.
+        "grafo_animacao_ms": 120, "ollama_num_ctx": 2048,
+        "ollama_num_predict": 60,
     },
     "equilibrado": {
         "percepcao_fator": 1.0, "vigia_fator": 1.0,

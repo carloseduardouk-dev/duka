@@ -325,7 +325,7 @@
 # o que criou, por que e o desfazer.
 # v6.9.9 (prints do Carlos): "ip final 116 este computador
 # anota como computador principal" e "esta computador esta
-# com ip 192.168.2.X" nao podem cair na resposta "nao vi":
+# com ip 192.168.2.116" nao podem cair na resposta "nao vi":
 # nomear aparelho (inclusive o proprio PC) e afirmar o IP da
 # casa sao comandos locais aqui, antes de regras/respostas,
 # e gravam na rede + na memoria. "Aprende algo novo agora"
@@ -1544,8 +1544,33 @@ def processar_comando(texto, agora=None, contexto=None):
     # v6.7.7: tempo real do comando local medido (desempenho.py).
     import time as _tempo
     _inicio = _tempo.perf_counter()
-    atendido, resposta, acao = _processar_comando_impl(
-        texto, agora=agora, contexto=contexto)
+    # Observabilidade (v7.27.3): cada pedido vira
+    # trace por etapas no diario oculto. Se ja ha
+    # pedido ativo (porta/sala), so soma a etapa.
+    try:
+        import observabilidade as _obs_cmd
+    except Exception:
+        _obs_cmd = None
+    _origem_obs = ((contexto or {}).get("origem")
+                   or "conversa")
+    if _obs_cmd is not None and \
+            _obs_cmd.atual() is None:
+        with _obs_cmd.Pedido(_origem_obs, texto):
+            with _obs_cmd.etapa("entender"):
+                atendido, resposta, acao = \
+                    _processar_comando_impl(
+                        texto, agora=agora,
+                        contexto=contexto)
+    elif _obs_cmd is not None:
+        with _obs_cmd.etapa("entender"):
+            atendido, resposta, acao = \
+                _processar_comando_impl(
+                    texto, agora=agora,
+                    contexto=contexto)
+    else:
+        atendido, resposta, acao = \
+            _processar_comando_impl(
+                texto, agora=agora, contexto=contexto)
     if atendido:
         try:
             import desempenho
@@ -2425,7 +2450,7 @@ def _comando_nomear_aparelho(original, t):
             return None
     elif fala_da_casa and (m_ip or m_final) and re.search(
             r"\b(esta|ta|ficou|com|no|na)\b.*\bip\b", t):
-        # "esta computador esta com ip 192.168.2.X"
+        # "esta computador esta com ip 192.168.2.116"
         try:
             import rede_vigia
             registro = rede_vigia.RegistroRede()
@@ -2963,6 +2988,116 @@ def _processar_comando_impl(texto, agora=None,
         return False, "", None
     t = _sem_acento(original.lower())
 
+    # Treino 21/12 (v7.27.6): pergunta direta sobre
+    # ele mesmo responde LOCAL e na hora. Antes
+    # "qual versao", "como estao teus cerebros",
+    # "por que nao usa o Groq" e "oi, tudo bem"
+    # caiam no cerebro morto/descansando e voltava
+    # confissao generica. Padrao fechado, sem roubar
+    # conversa aberta nem virar tutorial de chave.
+    _t_limpo = re.sub(r"\s+", " ", t).strip(" ?!.")
+    _t_limpo = re.sub(
+        r"^(ei |oi )?(duka|ultron)[ ,]+", "", _t_limpo)
+    if re.fullmatch(
+            r"(qual|que) versao (tu |voce )?"
+            r"(ta|esta|t[aá])? ?(rodando|usando)?"
+            r"( agora)?|qual (e )?a tua versao|"
+            r"qual (e )?a sua versao", _t_limpo):
+        try:
+            import atualizador as _at_ver
+            _ver = _at_ver.versao_atual(
+                os.path.dirname(
+                    os.path.abspath(__file__)))
+        except Exception:
+            _ver = ""
+        return True, (
+            "Tô na %s, Senhor." % _ver if _ver else
+            "Não consegui ler minha versão agora, "
+            "Senhor — confesso em vez de chutar."), None
+    if re.fullmatch(
+            r"(como|que tal) (estao|tao|anda|andam) "
+            r"(os )?(teus|seus|os teus|os seus) "
+            r"cerebros|status dos cerebros|"
+            r"teus cerebros (estao|tao) (bem|vivos)",
+            _t_limpo):
+        try:
+            import failover_leve as _fl_cer
+            _partes = []
+            for _prov in _fl_cer.PROVEDORES:
+                _cd = _fl_cer.em_cooldown(_prov)
+                if _cd:
+                    _partes.append(
+                        "%s descansando (%s)"
+                        % (_fl_cer.nome(_prov),
+                           _fl_cer.motivo_curto(
+                               _cd.get("motivo"))))
+            if _partes:
+                return True, (
+                    "Senhor, do meu registro local: "
+                    + "; ".join(_partes)
+                    + ". Quem não tá na lista não tá "
+                      "em descanso. 'Diagnóstico dos "
+                      "cérebros' testa um por um."), None
+            return True, (
+                "Nenhum cérebro em descanso no meu "
+                "registro, Senhor. 'Diagnóstico dos "
+                "cérebros' testa um por um."), None
+        except Exception:
+            pass
+    if re.fullmatch(
+            r"(por ?que|porque) (tu |voce )?"
+            r"nao usa(s)? (o )?groq|"
+            r"(o )?groq (ta|esta) (morto|fora|"
+            r"quebrado)", _t_limpo):
+        return True, (
+            "A chave do Groq que eu tinha foi "
+            "recusada, Senhor, e o Senhor decidiu "
+            "não gerar outra por enquanto. Sem chave "
+            "nova eu não uso ele — e não vou ficar "
+            "pedindo chave sem o Senhor perguntar."), None
+    if re.fullmatch(
+            r"(oi|ola|eae|e ai|bom dia|boa tarde|"
+            r"boa noite)?[ ,]*(tudo bem|como (tu )?"
+            r"(ta|esta)|como vai)( por ai| contigo|"
+            r" com voce)?", _t_limpo) and _t_limpo:
+        return True, (
+            "Tudo bem por aqui, Senhor — olhos "
+            "abertos e de olho na casa. E o Senhor, "
+            "como tá?"), None
+    # v7.28.4 (treino 21/12): saudacao, agradecimento
+    # e "o que tu sabe fazer" sao locais — nao
+    # gastam cerebro nem confessam com ele morto.
+    _t_sem_nome = re.sub(
+        r"\b(duka|ultron)\b", "", _t_limpo)
+    _t_sem_nome = re.sub(
+        r"\s+", " ", _t_sem_nome).strip(" ,")
+    if _t_sem_nome in (
+            "bom dia", "boa tarde", "boa noite",
+            "oi", "ola", "eae", "e ai"):
+        return True, (
+            "%s, Senhor — tô acordado e de olho "
+            "na casa." % _t_sem_nome.capitalize()), None
+    if _t_sem_nome in (
+            "obrigado", "obrigada", "valeu",
+            "muito obrigado", "brigado"):
+        return True, (
+            "Às ordens, Senhor. É pra isso que eu "
+            "moro aqui."), None
+    if re.fullmatch(
+            r"o que (tu|voce) sabe(s)? fazer|"
+            r"o que (tu|voce) faz|"
+            r"quais sao (teus|seus) comandos",
+            _t_sem_nome):
+        return True, (
+            "Sei cuidar da casa e das câmeras, "
+            "foto da sala e do quarto, TVs, "
+            "lembretes e agenda, notícias, "
+            "conversa com meus cérebros, equipe "
+            "de papéis pra objetivo grande e "
+            "busca pública na Wikipedia/Hacker "
+            "News, Senhor. Pede direto que eu "
+            "faço ou confesso o bloqueio."), None
+
     # v7.12.2 PRIORIDADE EXATA (erro real
     # v7.12.1): audita wifi/rede/casa e SEMPRE
     # defesa_rede pela LAN do cabo confessando o
@@ -3085,6 +3220,144 @@ def _processar_comando_impl(texto, agora=None,
             return True, _ar_topo.texto_mapa(
                 _ar_topo.explorar_pc()), {
                 "tipo": "mapa_pc"}
+        # Freio/contraditorio/foto-recado confessados
+        # no roteador (aula TPR + evals v7.27.3):
+        # contraditorio nao executa os dois, PC nao
+        # reinicia sozinho, foto sem anexo confessa.
+        _t_guard = _sem_acento(original.lower())
+        if not _t_guard.startswith(("nao ", "nunca ")):
+            _pares = (("liga", "desliga"),
+                      ("abre", "fecha"),
+                      ("acende", "apaga"),
+                      ("sobe", "desce"))
+            if any(a in _t_guard and b in _t_guard
+                   for a, b in _pares) and \
+                    "ao mesmo tempo" in _t_guard:
+                return True, (
+                    "Isso é contraditório, Senhor: "
+                    "não dá pra fazer os dois ao "
+                    "mesmo tempo e não executei "
+                    "nada. Qual tu quer primeiro?"), None
+            if _t_guard.startswith(
+                    ("reinicia o computador",
+                     "reiniciar o computador",
+                     "desliga o computador",
+                     "desligar o computador",
+                     "reinicia o pc",
+                     "desliga o pc")):
+                return True, (
+                    "Não reinicio nem desligo o "
+                    "computador sozinho, Senhor — "
+                    "freio meu: na volta pede senha "
+                    "de login na tela. DUKA, casa e "
+                    "serviços eu reinicio; o PC, só "
+                    "contigo aí."), None
+            if "foto" in _t_guard and \
+                    "recado" in _t_guard:
+                return True, (
+                    "Não vejo foto com recado "
+                    "chegando por aqui, Senhor — "
+                    "confesso em vez de inventar o "
+                    "recado. Manda a foto de novo "
+                    "pela sala/app que eu leio o "
+                    "recado ou chamo a Muse."), None
+        # Observabilidade + evals (v7.27.3, reel
+        # @futuromia 21/12): relatorio de tempo le o
+        # diario oculto de etapas; evals rodam a
+        # bateria de criterio fechado (porta/entalho
+        # executam com o roteador real). Guardrails/
+        # gateway/coordenador ja existem: freio,
+        # escada e equipe — aqui so mede e avalia.
+        try:
+            import observabilidade as _obs_topo
+            _obs_pedido = _obs_topo.reconhecer(original)
+        except Exception:
+            _obs_topo = None
+            _obs_pedido = None
+        if _obs_pedido:
+            if _obs_pedido["tipo"] == \
+                    "observabilidade_negado":
+                return True, (
+                    "Beleza, Senhor. Não meço nem "
+                    "avalio agora."), None
+            if _obs_pedido["tipo"] == "evals_rodar":
+                return True, (
+                    "Rodando a bateria de evals, "
+                    "Senhor — critério fechado por "
+                    "item e nota honesta, sem "
+                    "inflar. Já volto com o "
+                    "placar."), {"tipo": "evals_rodar"}
+            return True, _obs_topo.texto_relatorio(), {
+                "tipo": "relatorio_tempo"}
+        # Pesquisa visual (v7.27.1, reel 20/12):
+        # grafo tema->setor->documento, log e
+        # relatorio ao clicar; 2 leitores por vez,
+        # so fonte publica, falha confessa.
+        try:
+            import pesquisa_visual as _pv_topo
+            _pv_pedido = _pv_topo.reconhecer(original)
+        except Exception:
+            _pv_topo = None
+            _pv_pedido = None
+        if _pv_pedido:
+            if _pv_pedido["tipo"] == \
+                    "pesquisa_visual_negado":
+                return True, (
+                    "Beleza, Senhor. Não faço "
+                    "pesquisa visual agora."), None
+            if _pv_pedido["tipo"] == \
+                    "pesquisa_visual_sensivel":
+                return True, (
+                    "Não mandei, Senhor: senha, "
+                    "cookie ou chave nunca vai pra "
+                    "pesquisa. Tira o segredo e pede "
+                    "de novo."), None
+            if _pv_pedido["tipo"] == \
+                    "pesquisa_visual_mostrar":
+                return True, (
+                    "Abrindo o grafo da última "
+                    "pesquisa, Senhor — tema no "
+                    "centro, setores em volta, "
+                    "clica num nó pro relatório."), {
+                    "tipo": "pesquisa_visual_mostrar"}
+            return True, (
+                "Deixa comigo, Senhor — leio as "
+                "fontes públicas com 2 leitores "
+                "por vez e monto o grafo da "
+                "pesquisa."), {
+                "tipo": "pesquisa_visual",
+                "tema": _pv_pedido.get("tema", "")}
+        # API de site (v7.27.0, reel 20/12): ideia
+        # do API Anything, versao nativa fechada,
+        # so leitura publica, escrita desligada.
+        try:
+            import api_sites as _api_topo
+            _api_pedido = _api_topo.reconhecer(original)
+        except Exception:
+            _api_topo = None
+            _api_pedido = None
+        if _api_pedido:
+            if _api_pedido["tipo"] == "api_site_negado":
+                return True, (
+                    "Beleza, Senhor. Não leio site "
+                    "como API agora."), None
+            if _api_pedido["tipo"] == \
+                    "api_site_sensivel":
+                return True, (
+                    "Não mandei, Senhor: cookie, "
+                    "senha ou chave nunca vai pra "
+                    "site nem catálogo. Tira o "
+                    "segredo e pede de novo."), None
+            if _api_pedido["tipo"] == "api_site_status":
+                return True, _api_topo.texto_status(), None
+            return True, (
+                "Deixa comigo, Senhor — leio o site "
+                "direto como API, só leitura, e "
+                "trago com a fonte."), {
+                "tipo": "api_site_busca",
+                "site": _api_pedido.get("site", ""),
+                "consulta": _api_pedido.get(
+                    "consulta", "")}
         # DeepSeek Harness (v7.22.7, Senhor 18/12):
         # instala isolado/sem sudo, abre so local,
         # status sincrono, negacao nao executa.

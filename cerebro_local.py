@@ -298,8 +298,15 @@ def escolher_leve_instalado(instalados=None,
         return (configurado or MODELO_RECOMENDADO,
                 "nenhum modelo leve instalado "
                 "descoberto; nao baixo nada sem sim")
-    if configurado in leves and \
-            configurado != MODELO_RECOMENDADO:
+    # v7.27.7 (treino 21/12): llama3.2:3b estava na
+    # lista de leves e o configurado nunca cedia —
+    # conversa demorava 8s+ ate pra "ok" no A10 e
+    # todo cerebro entrava em descanso. Conversa
+    # fica nos dois mais leves; 1.5b/3b/recomendado
+    # seguem pra tarefa de fundo/dificil.
+    if configurado in (MODELO_LEVE,
+                       "llama3.2:1b") and \
+            configurado in leves:
         return (configurado,
                 "configurado leve ja instalado (%s)"
                 % configurado)

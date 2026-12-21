@@ -1,4 +1,13 @@
-# sala_app.py — DUKA v7.26.4 (base v7.26.3)
+# sala_app.py — DUKA v7.26.9 (base v7.26.8)
+# v7.26.9: timer libera a vez apos o prazo
+# (pedido lento nao segura a rajada) e seq nasce
+# na chegada, antes de historico/dedup.
+# v7.26.8 estresse 22:11 nota 9: rajada rapida
+# embolava a ordem (resposta do mesmo segundo
+# ordenava pelo id e cerebro assincrono publicava
+# fora de ordem). Fila ordenada por chegada:
+# seq por pedido, publicacao so na vez, espera
+# com prazo pra nao travar, seq no desempate.
 # v7.26.4: TPR achou 'Foto da quarto' 21:08 —
 # artigo certo: foto da sala / do quarto.
 # v7.26.3 aula 20/12 21:00: foto+recado responde
@@ -45,6 +54,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 from datetime import datetime, timezone, timedelta
 
 PASTA_ULTRON = os.path.dirname(os.path.abspath(__file__))
@@ -160,13 +170,13 @@ def ler_respostas(pasta_dados=None):
 
 def _agora_iso(agora=None):
     return (agora or datetime.now(BRT)).isoformat(
-        timespec="seconds")
+        timespec="milliseconds")
 
 
 def acrescentar_resposta(texto, de="DUKA",
                         pasta_dados=None, agora=None,
                         resposta_a="", id_msg="",
-                        quando_iso="", tipo=""):
+                        quando_iso="", tipo="", seq=0):
     """Acrescenta resposta assinada preservando tudo
     que ja estava (inclusive MUSE). Devolve a
     mensagem gravada ou None se so sobrou segredo."""
@@ -198,10 +208,14 @@ def acrescentar_resposta(texto, de="DUKA",
             return None  # id repetido nao duplica
         quando = agora or datetime.now(BRT)
         msg = {
-            "id": str(id_msg) or "%s-%s" % (
+            # v7.26.8: rajada publica varias no
+            # mesmo ms; id com seq/contador nunca
+            # colide (colisao sumia na mescla).
+            "id": str(id_msg) or "%s-%s-%s" % (
                 de.lower(),
                 quando.strftime(
-                    "%Y%m%d-%H%M%S%f")[:-3]),
+                    "%Y%m%d-%H%M%S%f")[:-3],
+                seq or _proximo_contador_id()),
             "de": de,
             "texto": limpo,
             "quando": str(quando_iso) or
@@ -211,6 +225,8 @@ def acrescentar_resposta(texto, de="DUKA",
             msg["tipo"] = tipo
         if resposta_a:
             msg["resposta_a"] = resposta_a
+        if seq:
+            msg["seq"] = int(seq)
         dados["mensagens"].append(msg)
         dados["mensagens"] = dados["mensagens"][
             -MAX_MENSAGENS:]
@@ -457,11 +473,125 @@ def conferir(responder_fn, pasta_dados=None, agora=None,
             "respondidas": respondidas, "erro": erro}
 
 
+# ---- fila ordenada da rajada (v7.26.8) ----
+# Pedido do Senhor ganha seq na chegada; resposta
+# (local sincrona ou cerebro assincrono) so publica
+# na vez. Quem nao responde em PRAZO_ORDEM_S e
+# pulado (confessa pelo silencio nao: a fila anda
+# e a resposta tardia ainda publica depois).
+PRAZO_ORDEM_S = 30.0
+_LOCK_ORDEM = threading.Lock()
+_CONTADOR_ID = [0]
+
+
+def _proximo_contador_id():
+    with _LOCK_ORDEM:
+        _CONTADOR_ID[0] += 1
+        return _CONTADOR_ID[0]
+_ORDEM = {"prox_seq": 1, "vez": 1, "por_id": {},
+          "prontas": {}, "chegada": {}}
+
+
+def _ordem_registrar(msg_id):
+    with _LOCK_ORDEM:
+        seq = _ORDEM["prox_seq"]
+        _ORDEM["prox_seq"] += 1
+        _ORDEM["por_id"][str(msg_id)] = seq
+        _ORDEM["chegada"][seq] = time.time()
+    # v7.26.9: sem timer, pedido lento (TV/cerebro)
+    # segurava a fila inteira alem do prazo.
+    t = threading.Timer(
+        PRAZO_ORDEM_S + 1.0,
+        lambda: _ordem_publicar_prontas())
+    t.daemon = True
+    t.start()
+    return seq
+
+
+def _ordem_publicar_prontas(pasta_dados=None,
+                            subir=True, runner=None):
+    """Publica em ordem tudo que ja esta pronto.
+    Devolve a ultima mensagem publicada ou None."""
+    ultima = None
+    while True:
+        with _LOCK_ORDEM:
+            vez = _ORDEM["vez"]
+            item = _ORDEM["prontas"].pop(vez, None)
+            if item is None:
+                # prazo vencido do da vez: pula pra
+                # rajada nao travar atras de um pedido
+                chegada = _ORDEM["chegada"].get(vez)
+                if (chegada and time.time() - chegada
+                        > PRAZO_ORDEM_S
+                        and vez < _ORDEM["prox_seq"]):
+                    _ORDEM["vez"] += 1
+                    continue
+                return ultima
+            _ORDEM["vez"] += 1
+        texto, resposta_a = item
+        if texto:
+            msg = acrescentar_resposta(
+                texto, pasta_dados=pasta_dados,
+                resposta_a=resposta_a, seq=vez)
+            if msg:
+                ultima = msg
+                if subir:
+                    _subir_em_thread(pasta_dados,
+                                     runner)
+
+
+def _ordem_responder(msg_id, texto,
+                     pasta_dados=None, subir=True,
+                     runner=None):
+    """Entrega a resposta do pedido na fila; publica
+    na hora se for a vez, senao guarda pra vez."""
+    with _LOCK_ORDEM:
+        seq = _ORDEM["por_id"].get(str(msg_id))
+    if seq is None:
+        msg = acrescentar_resposta(
+            texto, pasta_dados=pasta_dados,
+            resposta_a=msg_id)
+        if msg and subir:
+            _subir_em_thread(pasta_dados, runner)
+        return msg
+    with _LOCK_ORDEM:
+        if seq < _ORDEM["vez"]:
+            # tardia depois do prazo: publica ja,
+            # sem segurar ninguem
+            pronta = None
+        else:
+            _ORDEM["prontas"][seq] = (texto, msg_id)
+            pronta = True
+    if pronta is None:
+        msg = acrescentar_resposta(
+            texto, pasta_dados=pasta_dados,
+            resposta_a=msg_id, seq=seq)
+        if msg and subir:
+            _subir_em_thread(pasta_dados, runner)
+        return msg
+    return _ordem_publicar_prontas(pasta_dados,
+                                   subir, runner)
+
+
+def _ordem_concluir(msg_id, pasta_dados=None,
+                    subir=True, runner=None):
+    """Pedido sem resposta (suporte/repetida): libera
+    a vez pra fila andar."""
+    return _ordem_responder(msg_id, "",
+                            pasta_dados, subir, runner)
+
+
+
 def publicar_resposta(texto, pasta_dados=None,
                       resposta_a="", subir=True,
                       runner=None):
     """Resposta assincrona (veio da Conversa/turno):
-    grava assinada DUKA e sobe."""
+    grava assinada DUKA e sobe, na ordem da rajada
+    (v7.26.8: cerebro fora de ordem nao embola)."""
+    if resposta_a:
+        return _ordem_responder(
+            resposta_a, texto, pasta_dados,
+            subir, runner)
     msg = acrescentar_resposta(texto,
                                pasta_dados=pasta_dados,
                                resposta_a=resposta_a)
@@ -496,6 +626,7 @@ def _mesclar_mensagens(*listas):
     ordenadas = sorted(
         por_id.values(),
         key=lambda m: (str(m.get("quando") or ""),
+                       int(m.get("seq") or 0),
                        str(m.get("id") or "")))
     return ordenadas[-MAX_MENSAGENS:]
 
@@ -874,6 +1005,15 @@ def receber_mensagem(dados, responder_fn=None,
                 "id": msg_id}
     if origem == "celular":
         de = "DUDA"
+    # v7.26.9: seq na chegada de verdade.
+    # v7.27.6: pedido da MUSE (treino/ordem dela)
+    # tambem entra na fila ordenada — antes furava
+    # a vez e a rajada do treino embolava na sala.
+    # Publicacao assinada (tipo=resposta) nao e
+    # pedido e continua fora da fila.
+    if de == "DUDA" or (de == "MUSE"
+                        and tipo == "conversa"):
+        _ordem_registrar(msg_id)
     mensagem = {
         "id": msg_id,
         "de": de,
@@ -903,21 +1043,23 @@ def receber_mensagem(dados, responder_fn=None,
     with _LOCK:
         estado = carregar_estado(pasta_dados)
         vistos = list(estado.get("vistos") or [])
-        if msg_id in vistos:
-            return {"estado": "repetida", "id": msg_id}
-        # Marca visto ANTES de processar: cair no meio
-        # nao responde duas vezes na volta.
-        vistos.append(msg_id)
-        estado["vistos"] = vistos[-500:]
+        repetida = msg_id in vistos
+        if not repetida:
+            # Marca visto ANTES de processar: cair no meio
+            # nao responde duas vezes na volta.
+            vistos.append(msg_id)
+            estado["vistos"] = vistos[-500:]
         _salvar_estado(estado, pasta_dados)
+    if repetida:
+        _ordem_concluir(msg_id, pasta_dados,
+                        subir, runner)
+        return {"estado": "repetida", "id": msg_id}
     if texto_limpo(texto) != texto:
         # Segredo: nao guarda, nao repete, nao entrega
         # pra Conversa. Recusa assinada DUKA na sala.
-        msg = acrescentar_resposta(
-            TEXTO_RECUSA_SEGREDO, pasta_dados=pasta_dados,
-            agora=agora, resposta_a=msg_id)
-        if msg and subir:
-            _subir_em_thread(pasta_dados, runner)
+        msg = _ordem_responder(
+            msg_id, TEXTO_RECUSA_SEGREDO,
+            pasta_dados, subir, runner)
         if registrar_fn is not None:
             try:
                 registrar_fn(mensagem, False)
@@ -931,6 +1073,8 @@ def receber_mensagem(dados, responder_fn=None,
         # fingindo conversa. Resposta volta quando o
         # Senhor mandar "responder tal pessoa".
         _guardar_suporte(mensagem, pasta_dados)
+        _ordem_concluir(msg_id, pasta_dados,
+                        subir, runner)
         if responder_fn is not None:
             try:
                 responder_fn(texto, mensagem)
@@ -952,11 +1096,9 @@ def receber_mensagem(dados, responder_fn=None,
                 registrar_fn(mensagem, True)
             except Exception:
                 pass
-        msg = acrescentar_resposta(
-            local_tpr, pasta_dados=pasta_dados,
-            agora=agora, resposta_a=msg_id)
-        if msg and subir:
-            _subir_em_thread(pasta_dados, runner)
+        msg = _ordem_responder(
+            msg_id, local_tpr, pasta_dados,
+            subir, runner)
         return {"estado": "respondida", "id": msg_id,
                 "resposta": msg, "erro": ""}
     comodo_foto = reconhecer_pedido_foto(texto)
@@ -981,13 +1123,10 @@ def receber_mensagem(dados, responder_fn=None,
                 registrar_fn(mensagem, True)
             except Exception:
                 pass
-        msg = acrescentar_resposta(
-            resposta_texto, pasta_dados=pasta_dados,
-            agora=agora, resposta_a=msg_id)
-        if msg:
-            limpar_pedido_pendente(msg_id, pasta_dados)
-        if msg and subir:
-            _subir_em_thread(pasta_dados, runner)
+        msg = _ordem_responder(
+            msg_id, resposta_texto, pasta_dados,
+            subir, runner)
+        limpar_pedido_pendente(msg_id, pasta_dados)
         return {"estado": "respondida", "id": msg_id,
                 "resposta": msg, "erro": erro}
     if responder_fn is not None:
@@ -1002,13 +1141,15 @@ def receber_mensagem(dados, responder_fn=None,
         except Exception:
             pass
     if resposta_texto:
-        msg = acrescentar_resposta(
-            resposta_texto, pasta_dados=pasta_dados,
-            agora=agora, resposta_a=msg_id)
-        if msg and subir:
-            _subir_em_thread(pasta_dados, runner)
+        msg = _ordem_responder(
+            msg_id, resposta_texto, pasta_dados,
+            subir, runner)
         return {"estado": "respondida", "id": msg_id,
                 "resposta": msg, "erro": erro}
+    if responder_fn is None or erro:
+        # ninguem vai responder depois: libera a vez
+        _ordem_concluir(msg_id, pasta_dados,
+                        subir, runner)
     return {"estado": "aceita", "id": msg_id,
             "erro": erro}
 

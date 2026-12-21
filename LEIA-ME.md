@@ -1,3 +1,71 @@
+# DUKA v7.28.5
+
+- **Queda de provedor descansa pouco** (treino 21/12): erro 5xx transitório do Gemini exilava ele por até 1h dobrando; agora descanso de 60s com teto de 4 min, igual cérebro lento. Chave recusada e modelo inválido seguem fora até chave/modelo novo. Resto igual à v7.28.4. Computador nunca reinicia.
+
+# DUKA v7.28.4
+
+- **Saudação e catálogo locais** (treino 21/12): "bom dia/boa tarde/boa noite", "obrigado" e "o que tu sabe fazer?" respondem local na hora, sem gastar cérebro nem confessar com ele em descanso. Resto igual à v7.28.3. Computador nunca reinicia.
+
+# DUKA v7.28.3
+
+- **Comando conhecido não cai em "desconhecido"** (treino 21/12): "busca na wikipedia por capivara" na sala era recusado pela correção antes de chegar no comando de verdade. Wikipedia, Hacker News, pesquisa, evals, equipe, papéis, versão, cérebros, Groq/Gemini e diagnóstico entram no catálogo conhecido da sala. Resto igual à v7.28.2. Computador nunca reinicia.
+
+# DUKA v7.28.2
+
+- **Prompt de nuvem enxuto pra conversa** (treino 21/12): a persona completa tem 8,8 mil caracteres e toda pergunta simples pagava esse peso no Gemini/Groq, estourando o tempo. Simples/conversa agora vai com a persona curta (prompt de 9,6k pra 2,6k caracteres); difícil/código/resumo mantêm a completa. Resto igual à v7.28.1. Computador nunca reinicia.
+
+# DUKA v7.28.1
+
+- **Tempo realista pros cérebros** (treino 21/12): 8s por tentativa com o PC carregado (olhos/casa) estourava até prompt curto e a conversa confessava sempre. Tentativa de nuvem/local com reserva sobe pra 14s, orçamento total da escada pra 28s, saída local cai pra 60 tokens e a confissão de "cabeça lenta" só vem aos 35s. Comando local continua instantâneo. Resto igual à v7.28.0. Computador nunca reinicia.
+
+# DUKA v7.28.0
+
+- **Fila de cérebro um por vez, na ordem** (treino 21/12): cada pedido de conversa abria uma thread solta disputando o mesmo Ollama/Gemini — terminavam fora de ordem, a resposta caía no turno errado e pedido sumia sem resposta na rajada. Agora um pedido de cérebro por vez, na ordem de chegada; comando local continua furando a fila na hora. Contraditório apertado: "reinicia você, não o computador" volta a ser pedido legítimo (opostos juntos continuam confessando sem executar). Paralelo também pela porta direta, com selo. Resto igual à v7.27.9. Computador nunca reinicia.
+
+# DUKA v7.27.9
+
+- **Gemini sem raciocínio comendo a resposta** (treino 21/12): o teto de 240 tokens da v7.27.8 foi consumido pelo pensamento do Gemma e a resposta veio vazia. Agora pensamento desligado (thinkingBudget 0) com teto de 512; se a API recusar, repete uma vez sem o thinkingConfig com teto de 1024. Resto igual à v7.27.8. Computador nunca reinicia.
+
+# DUKA v7.27.8
+
+- **Resposta curta primeiro nos cérebros de nuvem** (treino 21/12): Gemini/Groq/reservas sem teto de saída geravam texto longo e estouravam os 8s da tentativa — cérebro "lento" toda vez, conversa confessando. Agora teto de 240 tokens em todos (Grok mantém o dele), parte "thought" do Gemini (raciocínio em inglês) nunca entra na resposta, contexto local sobe pra 2048 pra caber o prompt curto sem truncar a persona (saída local 90 tokens) e o prompt local chama "Senhor pergunta / DUKA responde". Resto igual à v7.27.7. Computador nunca reinicia.
+
+# DUKA v7.27.7
+
+- **Conversa no modelo leve de verdade** (treino 21/12): o llama3.2:3b estava na lista de "leves" e o modelo configurado nunca cedia pro qwen2.5:0.5b já instalado — conversa demorava 8s+ até pra responder "ok" no PC e todo cérebro entrava em descanso. Agora conversa fica nos dois modelos mais leves instalados (0.5b/1b); 1.5b/3b/recomendado seguem pra tarefa de fundo. O diagnóstico dos cérebros testa o modelo que a conversa usa, não o maior que cabe. Resto igual à v7.27.6. Computador nunca reinicia.
+
+# DUKA v7.27.6
+
+- **Treino da madrugada 21/12 — cérebros sincronizando**: causas achadas ao vivo (conversa morta com Llama em descanso até 04:48, paralelo nem tentava, rajada do treino embolava, confissão duplicada). Cérebro lento não é morto: descanso de lento/timeout cai pra 60s com teto de 4 min (antes 5 min dobrando até 1 h) e lento em descanso entra no pool do paralelo (quem demora não segura os outros); chave recusada/modelo inválido seguem fora. Pergunta direta sobre ele responde local na hora: versão, como estão os cérebros (registro local), por que não usa o Groq (confissão sem tutorial) e saudação — sem cair em cérebro morto. "Quais são teus papéis?" com interrogação agora pega a equipe local. Pedido da Muse na sala entra na fila ordenada igual ao do Senhor (rajada sem embolar). Confissão de timeout não duplica com a confissão final do cérebro. Raciocínio vazado em inglês/<think> cortado da resposta. Vocativo ", Senhor." com maiúscula. Computador nunca reinicia.
+
+# DUKA v7.27.5
+
+- **Evals provados ao vivo + API de site pela porta**: primeira bateria real deu 5/8 — contraditório e freio do PC caíam na trava genérica da porta antes de confessar, e busca pública não executava pela porta. Agora os três passam pro roteador/leitura (nada executa de ação), desconhecido aceita confissão de limite como passa. Resto igual à v7.27.4 abaixo.
+
+# DUKA v7.27.4
+
+- **Evals pela porta**: “roda os evals” liberado na porta direta como leitura/bateria segura (antes caía na trava de ação). Resto igual à v7.27.3 abaixo.
+
+# DUKA v7.27.3
+
+- **Observabilidade + evals + cache**: ideia surrupiada com crédito do reel @futuromia (9 peças de agente) — guardrails/gateway/coordenador ele já tinha (freio sistema+segredos, escada de cérebros, equipe leve), aqui entram as que faltavam, leves. Cada pedido registra etapas com tempo real (entender/planejar/cérebro/ferramenta, com nome de quem demorou) e onde falhou, em diário oculto sanitizado (`observabilidade.py`, segredo nunca entra). Comandos: “onde tu demorou” / “relatório de tempo”. **Evals** (`evals_duka.py`): bateria de critério fechado passa/falha por item (conversa, rajada em ordem, ordem simples, contraditório, desconhecido, freio PC, freio segredo, foto com recado), nota honesta sem inflar, reutilizável no treino diário 4h–6h — comando “roda os evals”. **Cache/custo**: leitura pública repetida em 10 min (API de site e pesquisa visual) reaproveita com selo `[cache de leitura]`, sem chamar o site de novo. Contraditório, reiniciar o computador e foto-recado sem anexo agora confessam no roteador sem executar. Computador nunca reinicia.
+
+# DUKA v7.27.1
+
+- **Pesquisa visual leve**: ideia surrupiada com crédito do reel @buildwithbrock_ — grafo em estrela tema → setor → documento, log do que leu e relatório ao clicar no nó (`pesquisa_visual.py` + janela `pesquisa_visual_tela.py`). No máximo 2 leitores por vez (nunca 20, que trava PC de 8 GB), só fonte pública conhecida (Wikipedia PT, Hacker News), sem login/cookie/senha/segredo, falha confessa sem inventar, Diário registra. Comandos: “pesquisa visual: capivara”, “mostra a pesquisa”. Última pesquisa guardada pra reabrir sem reler. Olhos e conversa nunca pagam — quem degrada é o crawler. Computador nunca reinicia.
+
+# DUKA v7.27.0
+
+- **API de site só leitura**: ideia surrupiada com crédito do API Anything (goodnight000/api-anything, MIT), versão nativa fechada em `api_sites.py` — sem executar código externo, sem catálogo da comunidade, sem cookie/senha/segredo, escrita desligada até o Senhor liberar. Comandos: “busca no hacker news por X”, “busca na wikipedia por X”, “o que tu sabe de api de site”. GET público com host fixo, teto de tamanho/tempo, selo da fonte, falha confessa sem inventar. Negação não executa. Computador nunca reinicia.
+
+# DUKA v7.26.9
+
+- **Estresse nota 9, reaplicação**: rajada viva de 21 na v7.26.8 publicou 19 em ordem de chegada perfeita, mas pedido lento de TV segurou os 2 últimos além do prazo (faltava timer) e o seq nascia depois do histórico. Agora timer libera a vez após o prazo e seq nasce na chegada. Computador nunca reinicia.
+
+# DUKA v7.26.8
+
+- **Estresse nota 9 (ordem do Senhor 22:11)**: rajada rápida embolava a ordem das respostas. Causas: resposta do mesmo segundo ordenava pelo id na mescla, id colidia no mesmo milissegundo e sumia, e o cérebro assíncrono publicava fora de ordem. Agora `sala_app` dá seq na chegada de cada pedido, publica só na vez (prazo de 30s pra fila não travar, tardia publica depois), id único com seq e desempate por seq. Freio computador/sistema, contraditório, desconhecido e foto com recado intactos. Sala dia 22 e Groq seguem bloqueios honestos. Computador nunca reinicia.
+
 # DUKA v7.26.5
 
 - **TPR/estresse achou e corrigiu**: "reinicia você, DUKA, não o computador" (21:10) caiu no cérebro sem chave — a trava de `comandos._comando_reiniciar` via "computador" e recusava, mesmo negado. Agora a cláusula negada e o vocativo saem antes da trava; reiniciar o PC continua fora. Reaplicado na sala: ele reinicia, volta sozinho e responde de novo. Computador nunca reinicia.

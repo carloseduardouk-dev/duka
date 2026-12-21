@@ -155,7 +155,7 @@ NOME_CAMERA = "Olhos do Ultron"
 USUARIO_OLHOS = "ultron"
 # v7.24.8: casa (HA) na LAN — unico IP que entra
 # sem token nos olhos; configuravel sem segredo.
-IP_CASA_PADRAO = "192.168.2.X"
+IP_CASA_PADRAO = "192.168.2.114"
 # v7.14.6: a casa valida foto/video buscando no
 # PC; 3 s (padrao do cliente) desistia no meio e
 # virava HTTP 0. Flow espera bem mais.

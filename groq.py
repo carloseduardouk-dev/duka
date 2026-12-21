@@ -180,7 +180,10 @@ def chamar_groq(prompt, chave, modelo="openai/gpt-oss-120b", timeout=30):
     if not chave:
         return "Erro Groq: falta a chave. Crie uma gratis no console da Groq e cole na aba Cerebro."
     modelo = modelo or MODELO_PADRAO
-    corpo = {"model": modelo, "messages": [{"role": "user", "content": prompt}]}
+    # v7.27.8: resposta curta primeiro (teto de
+    # saida; sem ele a tentativa estourava o tempo).
+    corpo = {"model": modelo, "max_tokens": 240,
+             "messages": [{"role": "user", "content": prompt}]}
     try:
         req = urllib.request.Request(
             URL_API,
