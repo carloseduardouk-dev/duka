@@ -31,6 +31,9 @@ PASTA_ULTRON = os.path.dirname(os.path.abspath(__file__))
 URL_PATH = "casa-do-duda"
 TITULO = "Casa do Duda"
 MARCADOR_VIEW = "casa-duda-ultron"
+MAPA_PATH = "mapa-casa-ultron"
+MAPA_PREFIXO_COMODO = "mapa-"
+MAPA_SUFIXO_COMODO = "-ultron"
 ARQUIVO_BACKUP = "casa_painel_backup.json"
 ARQUIVO_ESTADO = "casa_painel_estado.json"
 
@@ -493,20 +496,270 @@ def montar_cenas(resumidas):
     return cenas
 
 
+_ICONES_COMODO = {
+    "seguranca": "mdi:shield-home",
+    "quarto": "mdi:bed",
+    "sala": "mdi:sofa",
+    "sala de estar": "mdi:sofa",
+    "cozinha": "mdi:stove",
+    "banheiro": "mdi:shower",
+    "varanda": "mdi:balcony",
+    "corredor": "mdi:door-open",
+    "escritorio": "mdi:desk",
+    "lavanderia": "mdi:washing-machine",
+    "garagem": "mdi:garage",
+    "entrada": "mdi:door",
+    "casa": "mdi:home",
+}
+_DOMINIOS_TOCAR_ALTERNA = (
+    "light", "switch", "fan", "media_player",
+    "climate", "cover")
+
+
+def _slug_mapa(texto):
+    slug = re.sub(r"[^a-z0-9]+", "-",
+                  _sem_acento(str(texto or "")).lower())
+    return slug.strip("-") or "casa"
+
+
+def _path_comodo_mapa(comodo):
+    return (MAPA_PREFIXO_COMODO + _slug_mapa(comodo)
+            + MAPA_SUFIXO_COMODO)
+
+
+def _icone_comodo(comodo):
+    return _ICONES_COMODO.get(
+        _sem_acento(str(comodo or "")).lower(),
+        "mdi:floor-plan")
+
+
+def _ordenar_comodos(por_comodo):
+    ordem = ["Segurança"] + [
+        c.capitalize() for c in _COMODOS] + ["Casa"]
+    return sorted(
+        por_comodo,
+        key=lambda c: (ordem.index(c)
+                       if c in ordem else 99, c))
+
+
+def _por_comodo(resumidas, areas_por_entidade=None):
+    areas_por_entidade = areas_por_entidade or {}
+    por_comodo = {}
+    for ent in entidades_painel(resumidas):
+        area = areas_por_entidade.get(
+            ent["entity_id"]) or {}
+        comodo = _comodo_de(ent, area.get("nome") or "")
+        por_comodo.setdefault(comodo, []).append(
+            (ent, area))
+    return por_comodo
+
+
+def _cartao_tocavel(ent, nome=None):
+    """Cartao grande de toque: aparelho controlavel
+    alterna no toque e abre detalhes segurando;
+    sensor/camera abre detalhes. So entidade real
+    ja filtrada por entidades_painel."""
+    nome = nome or nome_painel(ent)
+    if ent.get("dominio") == "camera":
+        return {"type": "picture-entity",
+                "entity": ent["entity_id"],
+                "name": nome,
+                "camera_view": "live",
+                "show_name": True,
+                "show_state": False,
+                "aspect_ratio": "16:9",
+                "tap_action": {"action": "more-info"},
+                "hold_action": {"action": "more-info"}}
+    alterna = ent.get("dominio") in _DOMINIOS_TOCAR_ALTERNA
+    return {
+        "type": "tile",
+        "entity": ent["entity_id"],
+        "name": nome,
+        "vertical": True,
+        "tap_action": {
+            "action": "toggle" if alterna else "more-info"},
+        "hold_action": {"action": "more-info"},
+        "grid_options": {"columns": 6, "rows": 2},
+    }
+
+
+def _botao_mapa(nome, icone, destino):
+    return {
+        "type": "button",
+        "name": nome,
+        "icon": icone,
+        "show_name": True,
+        "show_icon": True,
+        "show_state": False,
+        "tap_action": {
+            "action": "navigate",
+            "navigation_path": destino},
+        "hold_action": {"action": "none"},
+        "grid_options": {"columns": 6, "rows": 2},
+    }
+
+
+def montar_views_mapa(por_comodo):
+    """Mapa tocavel da casa sem inventar planta:
+    a geometria real da casa nao e conhecida, entao
+    cada comodo REAL vira um bloco grande tocavel;
+    tocar abre a subvista daquele comodo, com os
+    aparelhos reais dele tocaveis e voltar pro mapa.
+    Nenhum comodo/aparelho nasce sem entidade real."""
+    comodos = _ordenar_comodos(por_comodo)
+    botoes = []
+    views_comodo = []
+    nomes_camera_vistos = {}
+    for comodo in comodos:
+        path = _path_comodo_mapa(comodo)
+        botoes.append(_botao_mapa(
+            comodo, _icone_comodo(comodo),
+            "/%s/%s" % (URL_PATH, path)))
+        cartoes = [
+            _botao_mapa(
+                "Voltar ao mapa", "mdi:floor-plan",
+                "/%s/%s" % (URL_PATH, MAPA_PATH)),
+            {"type": "heading", "heading": comodo,
+             "icon": _icone_comodo(comodo)},
+            {"type": "markdown", "content": (
+                "Toca num aparelho pra ligar/desligar; "
+                "segura pra ver detalhes, Senhor.")},
+        ]
+        cameras = []
+        for ent, _area in por_comodo[comodo]:
+            if ent["dominio"] == "camera":
+                nome_cam = nome_painel(ent)
+                vistos = nomes_camera_vistos.get(
+                    nome_cam, 0) + 1
+                nomes_camera_vistos[nome_cam] = vistos
+                if vistos > 1:
+                    nome_cam = "%s %d" % (nome_cam, vistos)
+                cameras.append(
+                    _cartao_tocavel(ent, nome_cam))
+            else:
+                cartoes.append(_cartao_tocavel(ent))
+        for i in range(0, len(cameras), 2):
+            par = cameras[i:i + 2]
+            cartoes.insert(
+                3 + i // 2,
+                {"type": "horizontal-stack",
+                 "cards": par}
+                if len(par) == 2 else par[0])
+        views_comodo.append({
+            "title": comodo,
+            "path": path,
+            "icon": _icone_comodo(comodo),
+            "type": "sections",
+            "subview": True,
+            "sections": [{"type": "grid",
+                          "cards": cartoes}],
+        })
+    mapa = {
+        "title": "Mapa da casa",
+        "path": MAPA_PATH,
+        "icon": "mdi:floor-plan",
+        "type": "sections",
+        "sections": [{"type": "grid", "cards": [
+            {"type": "markdown", "content": (
+                "## Mapa da casa\n"
+                "Toca num cômodo, Senhor. Só entra "
+                "cômodo e aparelho que existe de "
+                "verdade na casa.")},
+            _botao_mapa(
+                "Voltar ao painel", "mdi:home-heart",
+                "/%s/%s" % (URL_PATH, MARCADOR_VIEW)),
+        ] + botoes}],
+    }
+    return [mapa] + views_comodo
+
+
+def _eh_view_mapa(view):
+    path = str((view or {}).get("path") or "")
+    return path == MAPA_PATH or (
+        path.startswith(MAPA_PREFIXO_COMODO)
+        and path.endswith(MAPA_SUFIXO_COMODO)
+        and path not in (MARCADOR_VIEW,))
+
+
+def _garantir_botao_mapa(config):
+    """Botao grande Mapa da casa na vista principal,
+    uma vez so, sem duplicar a cada atualizacao."""
+    for view in (config or {}).get("views") or []:
+        if not isinstance(view, dict):
+            continue
+        if view.get("path") not in (MARCADOR_VIEW, None):
+            continue
+        secoes = view.get("sections")
+        if not isinstance(secoes, list) or not secoes:
+            return False
+        texto = json.dumps(secoes)
+        if MAPA_PATH in texto:
+            return False
+        primeira = secoes[0]
+        if isinstance(primeira, dict):
+            primeira.setdefault("cards", []).append(
+                _botao_mapa(
+                    "Mapa da casa", "mdi:floor-plan",
+                    "/%s/%s" % (URL_PATH, MAPA_PATH)))
+            return True
+    return False
+
+
+def aplicar_mapa_tocavel(config, resumidas,
+                         areas_por_entidade=None):
+    """(config_nova, comodos) trocando so as vistas
+    do mapa; vista principal, wallpanel/descanso e
+    vistas do Senhor ficam intactas."""
+    import copy as _copy_mapa
+    nova = _copy_mapa.deepcopy(config or {})
+    views = [v for v in (nova.get("views") or [])
+             if isinstance(v, dict)
+             and not _eh_view_mapa(v)]
+    por_comodo = _por_comodo(
+        resumidas, areas_por_entidade)
+    nova["views"] = views + montar_views_mapa(
+        por_comodo)
+    _garantir_botao_mapa(nova)
+    return nova, _ordenar_comodos(por_comodo)
+
+
+def remover_mapa_tocavel(config):
+    """(config_nova, tirou) sem apagar aparelho,
+    cena, vista principal nem descanso."""
+    import copy as _copy_mapa
+    nova = _copy_mapa.deepcopy(config or {})
+    antes = len(nova.get("views") or [])
+    nova["views"] = [
+        v for v in (nova.get("views") or [])
+        if not (isinstance(v, dict)
+                and _eh_view_mapa(v))]
+    tirou = len(nova["views"]) != antes
+    # Botao que apontava pro mapa sai junto.
+    for view in nova["views"]:
+        if not isinstance(view, dict):
+            continue
+        for secao in view.get("sections") or []:
+            if not isinstance(secao, dict):
+                continue
+            cartoes = secao.get("cards") or []
+            filtrados = [
+                c for c in cartoes
+                if MAPA_PATH not in json.dumps(c)]
+            if len(filtrados) != len(cartoes):
+                tirou = True
+                secao["cards"] = filtrados
+    return nova, tirou
+
+
+
 def montar_config(resumidas, areas_por_entidade=None,
                   cenas_criadas=None):
     """Config lovelace: saudacao, cenas tocaveis,
     comodos com cartoes reais. Sem dispositivo
     inventado: cartao so de entidade anunciada."""
     areas_por_entidade = areas_por_entidade or {}
-    ents = entidades_painel(resumidas)
-    por_comodo = {}
-    for ent in ents:
-        area = areas_por_entidade.get(
-            ent["entity_id"]) or {}
-        comodo = _comodo_de(ent, area.get("nome") or "")
-        por_comodo.setdefault(comodo, []).append(
-            (ent, area))
+    por_comodo = _por_comodo(
+        resumidas, areas_por_entidade)
     secoes = []
     secoes.append({"type": "grid", "cards": [
         {"type": "markdown", "content": (
@@ -521,13 +774,8 @@ def montar_config(resumidas, areas_por_entidade=None,
     # v7.15.2: Cenas fora do painel por enquanto
     # (ordem do Senhor 20:44), sem apagar cenas
     # da casa. Cameras lado a lado seguem.
-    ordem = ["Segurança"] + [
-        c.capitalize() for c in _COMODOS] + ["Casa"]
     nomes_camera_vistos = {}
-    for comodo in sorted(
-            por_comodo,
-            key=lambda c: (ordem.index(c)
-                           if c in ordem else 99, c)):
+    for comodo in _ordenar_comodos(por_comodo):
         itens = por_comodo[comodo]
         cartoes = [{"type": "heading",
                     "heading": comodo}]
@@ -550,10 +798,14 @@ def montar_config(resumidas, areas_por_entidade=None,
             cartoes.insert(1+i//2,{"type":"horizontal-stack","cards":par} if len(par)==2 else par[0])
         secoes.append({"type": "grid",
                        "cards": cartoes})
-    return {"title": TITULO, "views": [{
+    config = {"title": TITULO, "views": [{
         "title": TITULO, "path": MARCADOR_VIEW,
         "icon": "mdi:home-heart", "type": "sections",
         "sections": secoes}]}
+    # v7.23.0: mapa tocavel junto do painel novo.
+    config["views"] += montar_views_mapa(por_comodo)
+    _garantir_botao_mapa(config)
+    return config
 
 
 def _entidades_na_config(config):
@@ -792,6 +1044,11 @@ def criar_painel(cfg=None, pasta=None, transporte=None,
     # config, relê e confere entidades/cenas.
     config = montar_config(resumidas, areas_por_entidade,
                            cenas_criadas)
+    # Remontar nao apaga o descanso/wallpanel que
+    # ja estava configurado no painel dele.
+    if isinstance(config_antes, dict) and \
+            config_antes.get("wallpanel"):
+        config["wallpanel"] = config_antes["wallpanel"]
     pedidos = []
     proximo = 10
     if existente is None:
@@ -924,6 +1181,11 @@ def criar_painel(cfg=None, pasta=None, transporte=None,
                "por voz eu executo as ações e "
                "confiro uma a uma)"))
     partes.append(
+        "Também deixei o mapa da casa tocável: "
+        "botão 'Mapa da casa', um bloco grande por "
+        "cômodo real e, dentro, aparelho tocável "
+        "(toca liga/desliga, segura abre detalhes).")
+    partes.append(
         "Cenas fora do painel por enquanto, "
         "Senhor — não apaguei cena nenhuma da casa.")
     if falhas_cena:
@@ -1049,7 +1311,7 @@ def _norm_edicao(texto):
     t = _sem_acento(str(texto or "")).lower()
     t = re.sub(r"[^a-z0-9 ]+", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
-    t = re.sub(r"^(?:ei |oi )?(?:ultron )+", "", t)
+    t = re.sub(r"^(?:ei |oi )?(?:(?:duka|ultron|jarvis) )+", "", t)
     t = re.sub(r"\s+(?:por favor|pfv|ai|agora)$",
                "", t).strip()
     return t
@@ -1080,6 +1342,34 @@ def reconhecer_edicao(texto):
                  r"desfaz)\b.*\b" + _PAINEL + r"\b", t):
         return {"tipo": "painel_casa",
                 "acao": "negado"}
+    # Mapa/planta tocavel da casa (v7.23.0). Nao
+    # rouba mapa da familia/localizacao de pessoas.
+    if "mapa da familia" not in t and re.search(
+            r"\b(?:mapa|planta)\b", t) and re.search(
+            r"\b(?:casa|painel|tocavel|comodos?|"
+            r"aparelhos?)\b", t):
+        if re.search(
+                r"\b(?:nao|nunca|nem)\b.*\b(?:cria|"
+                r"coloca|monta|atualiza|arruma|poe|"
+                r"faz)\b.*\b(?:mapa|planta)\b", t):
+            return {"tipo": "painel_casa",
+                    "acao": "mapa_negado"}
+        if re.search(
+                r"\b(?:tira|tirar|remove|remover|"
+                r"exclui|excluir|apaga|apagar)\b.*"
+                r"\b(?:mapa|planta)\b", t):
+            return {"tipo": "painel_casa",
+                    "acao": "mapa_tirar"}
+        if re.search(
+                r"\b(?:cria|criar|coloca|colcar|"
+                r"monta|montar|atualiza|atualizar|"
+                r"arruma|arrumar|poe|faz|fazer|"
+                r"deixa|quero)\b.*\b(?:mapa|planta)"
+                r"\b", t) or re.fullmatch(
+                r"(?:mapa|planta)(?: tocavel)?"
+                r"(?: da casa)?", t):
+            return {"tipo": "painel_casa",
+                    "acao": "mapa_tocavel"}
     # Desfazer a ultima edicao do painel.
     if re.search(r"\b(?:desfaz|desfazer|desfaca|"
                  r"volta|voltar)\b.*\b(?:ultima|"
@@ -1611,6 +1901,9 @@ def editar_painel(pedido, cfg=None, pasta=None,
         return True, ("Não mexi no tempo da tela, "
                       "Senhor — como o senhor "
                       "mandou.")
+    if acao == "mapa_negado":
+        return True, ("Não mexi no mapa da casa, "
+                      "Senhor — como o senhor mandou.")
     if acao == "descanso_negado":
         return True, ("Não mexi no descanso de "
                       "tela, Senhor — como o "
@@ -1644,6 +1937,8 @@ def editar_painel(pedido, cfg=None, pasta=None,
                 "descanso_tirar",
                 "descanso_tirar_previsao",
                 "descanso_fundo",
+                "descanso_yasmin",
+                "descanso_clima",
                 "descanso_consulta"):
         return configurar_descanso(
             cliente, pedido, resumidas=resumidas,
@@ -1671,6 +1966,60 @@ def editar_painel(pedido, cfg=None, pasta=None,
     if acao == "listar":
         return True, _texto_listar(config, resumidas)
     antes = _copy.deepcopy(config)
+    if acao in ("mapa_tocavel", "mapa_tirar"):
+        if acao == "mapa_tocavel":
+            if not entidades_painel(resumidas):
+                return False, (
+                    "Sem aparelho real anunciado na "
+                    "casa, Senhor — mapa vazio eu não "
+                    "invento. Quando tiver TV/luz/"
+                    "câmera no assistente, pede de novo.")
+            config, comodos = aplicar_mapa_tocavel(
+                config, resumidas)
+
+            def _confere_mapa(relida):
+                paths = [str(v.get("path") or "")
+                         for v in relida.get("views")
+                         or [] if isinstance(v, dict)]
+                return (
+                    MAPA_PATH in paths
+                    and all(_path_comodo_mapa(c)
+                            in paths for c in comodos)
+                    and MAPA_PATH in json.dumps(relida))
+            ok, erro_s = _salvar_e_conferir(
+                cliente, config, antes, pasta,
+                transporte_ws,
+                "mapa tocavel da casa", _confere_mapa)
+            if not ok:
+                return False, erro_s
+            return True, (
+                "Mapa da casa tocável pronto no "
+                "painel, Senhor — conferido relendo: "
+                "toca em 'Mapa da casa', depois num "
+                "cômodo (%s); dentro, tocar no "
+                "aparelho liga/desliga e segurar abre "
+                "detalhes. Sem planta inventada: só "
+                "cômodo e aparelho reais. Desfazer: "
+                "'desfaz a última mudança do painel'."
+                % ", ".join(comodos))
+        config, tirou = remover_mapa_tocavel(config)
+        if not tirou:
+            return True, (
+                "Não tinha mapa tocável no painel, "
+                "Senhor — nada tirei.")
+        ok, erro_s = _salvar_e_conferir(
+            cliente, config, antes, pasta,
+            transporte_ws, "tirar mapa tocavel",
+            lambda relida: not any(
+                _eh_view_mapa(v)
+                for v in relida.get("views") or []
+                if isinstance(v, dict)))
+        if not ok:
+            return False, erro_s
+        return True, (
+            "Tirei o mapa tocável do painel, "
+            "Senhor — aparelho e cena nenhum foi "
+            "apagado, conferido relendo.")
     if acao == "desfazer":
         backup = _ler_backup(pasta)
         anterior = backup.get("dashboard_antes")
@@ -3254,6 +3603,19 @@ def reconhecer_descanso(texto):
                 "segundos": 300,
                 "previsao": None,
                 "manter_idle": True}
+    # v7.25.6: fotos da Yasmin no descanso /
+    # volta pro fundo do clima.
+    if (tem_descanso or tem_relogio) and \
+            re.search(r"\b(?:yasmin|papel de "
+                      r"parede)\b", t):
+        return {"tipo": "painel_casa",
+                "acao": "descanso_yasmin"}
+    if (tem_descanso or tem_relogio) and \
+            re.search(r"\bclima\b", t) and \
+            re.search(r"\b(?:volta|voltar|poe|"
+                      r"coloca|usa|troca)\b", t):
+        return {"tipo": "painel_casa",
+                "acao": "descanso_clima"}
     # v7.15.17: conjunto de fundos. "volta
     # pros fundos antigos do descanso" forca a
     # reserva desenhada que ja funcionava; "usa
@@ -3476,17 +3838,30 @@ def _instalar_fundos(cliente, pasta,
         _os.path.abspath(__file__))
     pasta_fundos = CONJUNTOS_FUNDO.get(
         conjunto, "descanso-fundos")
-    for nome in FUNDOS_DESCANSO:
-        caminho = _os.path.join(
-            raiz, pasta_fundos,
-            nome + ".jpg")
-        try:
-            with open(caminho, "rb") as f:
-                dados = f.read()
-        except Exception:
-            return False, (
-                "nao achei o fundo %s no meu "
-                "pacote" % nome)
+    # v7.25.4: pagina ajudante do fundo. O
+    # image_url vira iframe+/local/... (relativo
+    # a origem atual: LAN em casa, tailnet fora)
+    # e a pagina carrega o jpg vizinho tambem
+    # relativo. Antes era URL com IP da LAN:
+    # fora de casa o WallPanel nao achava a
+    # imagem (print 20/12 18:15).
+    itens = [(nome, None)
+             for nome in FUNDOS_DESCANSO]
+    itens.append(("fundo", _HTML_FUNDO_DESCANSO))
+    for nome, dados_prontos in itens:
+        if dados_prontos is not None:
+            dados = dados_prontos
+        else:
+            caminho = _os.path.join(
+                raiz, pasta_fundos,
+                nome + ".jpg")
+            try:
+                with open(caminho, "rb") as f:
+                    dados = f.read()
+            except Exception:
+                return False, (
+                    "nao achei o fundo %s no meu "
+                    "pacote" % nome)
         if instalador_fundo is not None:
             ok, detalhe = instalador_fundo(
                 cliente, nome, dados, pasta,
@@ -3504,6 +3879,46 @@ def _instalar_fundos(cliente, pasta,
 
 
 
+# v7.25.8: g=yasmin alterna yasmin1..yasmin6 a
+# cada 60 s com crossfade; foto que falhar cai
+# pro fundo do clima (nublado), nunca tela preta.
+_HTML_FUNDO_DESCANSO = (
+    "<!doctype html><html><head>"
+    "<meta charset=utf-8><style>"
+    "html,body{margin:0;height:100%;"
+    "background:#000;overflow:hidden}"
+    "img{position:absolute;inset:0;width:100%;"
+    "height:100%;object-fit:cover;display:block;"
+    "transition:opacity 1.5s ease}"
+    "</style></head><body>"
+    "<img id=a alt=''><img id=b alt=''>"
+    "<script>"
+    "var g=new URLSearchParams(location.search)"
+    ".get('g');"
+    "var A=document.getElementById('a'),"
+    "B=document.getElementById('b');"
+    "if(g=='yasmin'){"
+    "var fotos=['yasmin1.jpg','yasmin2.jpg','yasmin3.jpg','yasmin4.jpg','yasmin5.jpg','yasmin6.jpg'],i=0,"
+    "frente=A,tras=B;"
+    "frente.onerror=function(){"
+    "frente.onerror=null;frente.src='nublado.jpg'};"
+    "frente.src=fotos[0];tras.style.opacity=0;"
+    "setInterval(function(){"
+    "i=(i+1)%fotos.length;"
+    "tras.onerror=function(){"
+    "tras.onerror=null;tras.src='nublado.jpg'};"
+    "tras.onload=function(){"
+    "tras.style.opacity=1;frente.style.opacity=0;"
+    "var t=frente;frente=tras;tras=t};"
+    "tras.src=fotos[i]},60000);"
+    "}else{"
+    "if(['sol','nublado','chuva']"
+    ".indexOf(g)<0)g='nublado';"
+    "B.style.display='none';A.src=g+'.jpg';"
+    "}"
+    "</script></body></html>").encode("utf-8")
+
+
 def _base_casa(cliente):
     """Base HTTP da casa (http://host:porta)."""
     url = str(getattr(cliente, "url", "") or "")
@@ -3519,21 +3934,23 @@ def _base_casa(cliente):
 
 
 def _url_fundo(cliente, grupo):
-    """URL COMPLETA da imagem do fundo. Caminho
-    comecando com '/' o WallPanel le como pasta
-    de midia local (atalho media-source), nao
-    como imagem HTTP — foi o erro da v7.15.13:
-    relogio+previsao entraram, fundo ficou liso.
-    Docs oficiais: image_url e URL HTTP."""
-    return "%s/local/descanso/%s.jpg" % (
-        _base_casa(cliente), grupo)
+    """image_url do descanso (v7.25.4):
+    iframe+ caminho RELATIVO a origem atual.
+    '/local/...' puro o WallPanel le como
+    pasta de midia; URL com IP da LAN quebra
+    fora de casa (tailnet). A pagina ajudante
+    fundo.html carrega o jpg vizinho relativo,
+    entao funciona LAN e tailnet igual."""
+    return ("iframe+/local/descanso/"
+            "fundo.html?g=%s" % grupo)
 
 
 def _conferir_fundo_http(cliente, grupo,
                          verificador=None):
     """(status, erro): GET na imagem do fundo,
     so o status conta. Confessa se nao alcancar."""
-    url = _url_fundo(cliente, grupo)
+    url = "%s/local/descanso/%s.jpg" % (
+        _base_casa(cliente), grupo)
     try:
         if verificador is not None:
             return int(verificador(url)), ""
@@ -3563,6 +3980,10 @@ def atualizar_fundo_descanso(cliente, estados,
         if not estado.get("ativo") or \
                 estado.get("fundo_ativo") is False:
             return ""
+        # v7.25.6: rodizio de fotos da Yasmin
+        # manda; clima nao sobrescreve.
+        if estado.get("fundo_conjunto") == "yasmin":
+            return ""
         alvo = estado.get("previsao_entidade")
         condicao = ""
         for item in estados or []:
@@ -3579,9 +4000,6 @@ def atualizar_fundo_descanso(cliente, estados,
         if not alvo:
             return ""
         grupo = grupo_fundo(condicao)
-        if grupo == (estado.get("fundo_grupo")
-                     or ""):
-            return ""
         config, codigo, _e = _ler_config(
             cliente, transporte_ws)
         if codigo or config is None:
@@ -3590,6 +4008,28 @@ def atualizar_fundo_descanso(cliente, estados,
         if not isinstance(atual, dict) or \
                 not atual.get("enabled"):
             return ""
+        # v7.25.4: mesmo grupo mas image_url no
+        # formato velho (IP da LAN) = migra ja,
+        # sem esperar o tempo mudar.
+        if grupo == (estado.get("fundo_grupo")
+                     or "") and \
+                (not grupo or atual.get(
+                    "image_url") ==
+                 _url_fundo(cliente, grupo)):
+            return ""
+        if grupo:
+            # Garante fundos + pagina ajudante na
+            # casa antes de apontar pra ela.
+            ok_f, _det = _instalar_fundos(
+                cliente, pasta,
+                conjunto=estado.get(
+                    "fundo_conjunto") or "fotos")
+            if not ok_f:
+                ok_f, _det = _instalar_fundos(
+                    cliente, pasta,
+                    conjunto="reserva")
+            if not ok_f:
+                return ""
         antes = _copy.deepcopy(config)
         novo = _copy.deepcopy(config)
         novo["wallpanel"] = dict(novo["wallpanel"])
@@ -3702,10 +4142,10 @@ def _config_descanso(segundos, entidade_tempo="",
         "hide_toolbar": False,
         "fullscreen": False,
         "show_images": bool(grupo),
-        # URL completa: '/local/...' o WallPanel
-        # le como pasta de midia, nao imagem.
-        "image_url": ("%s/local/descanso/%s.jpg"
-                      % (base_url, grupo))
+        # iframe+ relativo (v7.25.4): LAN e
+        # tailnet; ver _url_fundo.
+        "image_url": ("iframe+/local/descanso/"
+                      "fundo.html?g=%s" % grupo)
         if grupo else "",
         "media_type": "image",
         "display_time": 3600,
@@ -3895,6 +4335,42 @@ def configurar_descanso(cliente, pedido,
     Duda, tirar, ou consulta. (ok, texto_curto).
     Confessa parte que falhar; nunca finge."""
     acao = (pedido or {}).get("acao") or ""
+    if acao in ("descanso_yasmin",
+                "descanso_clima"):
+        # v7.25.6: pelo terminal fechado, sem
+        # depender do token da casa.
+        import terminal_casa as _term_y
+        grupo_y = ("yasmin"
+                   if acao == "descanso_yasmin"
+                   else "nublado")
+        ok_y, det_y = _term_y.aplicar_descanso_grupo(
+            getattr(cliente, "host", ""),
+            grupo_y, pasta=pasta,
+            executor=executor_ssh)
+        if not ok_y:
+            return False, (
+                "Não troquei o fundo do descanso, "
+                "Senhor (%s) — nada fingi."
+                % det_y)
+        estado_y = _ler_estado_descanso(pasta)
+        estado_y.update({
+            "fundo_conjunto": (
+                "yasmin" if grupo_y == "yasmin"
+                else "fotos"),
+            "fundo_ativo": True})
+        _gravar(ARQUIVO_DESCANSO, estado_y, pasta)
+        texto_y = (
+            "Descanso com as fotos da Yasmin, "
+            "Senhor — alternando a cada minuto "
+            "atrás do relógio. Pra voltar ao "
+            "clima: 'volta o fundo do clima no "
+            "descanso'."
+            if grupo_y == "yasmin" else
+            "Descanso de volta ao fundo do "
+            "clima, Senhor — sol, nublado ou "
+            "chuva conforme o tempo.")
+        _diario_descanso(pasta, texto_y)
+        return True, texto_y
     config, codigo, erro_cfg = _ler_config(
         cliente, transporte_ws)
     if codigo or config is None:

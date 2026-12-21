@@ -1,6 +1,6 @@
 # casa_tela.py — Ultron v7.10.5 (base v7.10.4)
 # v7.10.5: Casa > TVs pre-preenche IP/porta da
-# reserva (192.168.2.113:44245 da foto dele,
+# reserva (192.168.2.X:44245 da foto dele,
 # depuracao ativa; 45241 aposentada) e o campo
 # mascarado segue limpando ao apertar.
 # v7.10.3: Casa > TVs mostra media+remote/apps
@@ -40,7 +40,7 @@
 # Telegram, abrir Google Maps no navegador dele, guia
 # Companion/OwnTracks). Sem rolagem, botoes 28 px.
 # v7.3.1: Home Assistant vivo — endereco pre-preenchido
-# 192.168.2.114 editavel (sem porta digitada, tento
+# 192.168.2.X editavel (sem porta digitada, tento
 # 80 e 8123 ao conectar e guardo a que responder;
 # campo dele nao e reescrito), testar conexao, token
 # so no cofre, sub-aba Entidades paginada (estado
@@ -270,7 +270,7 @@ class TelaCasa(QWidget):
         layout.addLayout(grade)
 
         self.input_url = _campo(
-            "Endereço do HA (http://192.168.2.114)")
+            "Endereço do HA (http://192.168.2.X)")
         self.input_url.setText(
             self.cfg.get("url_ha") or casa_ha.URL_PADRAO)
         layout.addWidget(self.input_url)
@@ -729,7 +729,7 @@ class TelaCasa(QWidget):
         # guardado/logado. So reserva confessada.
         lbl_adb = QLabel(
             "Reserva ADB (quarto): depuração "
-            "Wi-Fi ativa em 192.168.2.113:44245 "
+            "Wi-Fi ativa em 192.168.2.X:44245 "
             "(sua foto) — tento ela primeiro. "
             "Parear: IP/porta de pareamento + "
             "código da tela, campo mascarado, "
@@ -759,7 +759,7 @@ class TelaCasa(QWidget):
             self.input_tv_porta.setText(
                 str(_porta_tv))
         except Exception:
-            self.input_tv_ip.setText("192.168.2.113")
+            self.input_tv_ip.setText("192.168.2.X")
             self.input_tv_porta.setText("44245")
         self.input_tv_codigo = _campo(
             "código 6 dígitos", mascarado=True)

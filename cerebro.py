@@ -2719,7 +2719,7 @@ class TelaCerebro(QWidget):
     # medir rodando em thread, texto pronto pra tela.
     local_pronto = pyqtSignal(str)
 
-    def __init__(self, parent=None, tamanho_padrao=13, nome_assistente="Ultron"):
+    def __init__(self, parent=None, tamanho_padrao=13, nome_assistente="DUKA"):
         super().__init__(parent)
         self.tamanho_atual = tamanho_padrao
         self.nome_assistente = nome_assistente

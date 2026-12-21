@@ -42,7 +42,7 @@ def _norm(texto):
     t = _sem_acento(texto).lower()
     t = re.sub(r"[^a-z0-9./ ]+", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
-    t = re.sub(r"^(?:ei |oi |ola )?(?:ultron )+", "", t)
+    t = re.sub(r"^(?:ei |oi |ola )?(?:(?:duka|ultron|jarvis) )+", "", t)
     t = re.sub(r"^(?:por favor |pfv )", "", t)
     t = re.sub(r"\s+(?:por favor|pfv|ai|agora|viu)$",
                "", t).strip()
@@ -252,7 +252,7 @@ def diagnosticar(cfg=None, pasta=None, transporte=None,
         diag["texto"] = (
             "Não conectei, Senhor: o endereço guardado "
             "do assistente da casa não serve. Confere "
-            "o IP dele na tela Casa (era 192.168.2.114) "
+            "o IP dele na tela Casa (era 192.168.2.X) "
             "— se mudou, me diz o novo.")
         diag["relatorio"] = _relatorio(diag)
         return diag

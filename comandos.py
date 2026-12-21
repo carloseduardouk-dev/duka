@@ -325,7 +325,7 @@
 # o que criou, por que e o desfazer.
 # v6.9.9 (prints do Carlos): "ip final 116 este computador
 # anota como computador principal" e "esta computador esta
-# com ip 192.168.2.116" nao podem cair na resposta "nao vi":
+# com ip 192.168.2.X" nao podem cair na resposta "nao vi":
 # nomear aparelho (inclusive o proprio PC) e afirmar o IP da
 # casa sao comandos locais aqui, antes de regras/respostas,
 # e gravam na rede + na memoria. "Aprende algo novo agora"
@@ -1634,7 +1634,15 @@ def _comando_reiniciar(t):
     em minusculas.
     """
     limpo = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t.strip())
-    limpo = re.sub(r"^ultron[, ]+", "", limpo).strip(" .!?")
+    limpo = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", limpo).strip(" .!?")
+    # TPR 20/12 21:10: "reinicia voce, DUKA, nao o
+    # computador" caiu no cerebro — a negacao e
+    # protecao dele, nao alvo. Tira a clausula
+    # negada e o vocativo no meio/fim antes da trava.
+    limpo = re.sub(r"[, ]+nao (o |a )?(computador|pc|"
+                   r"notebook|sistema)\b.*$", "", limpo)
+    limpo = re.sub(r",\s*(duka|ultron|jarvis)\b",
+                   "", limpo).strip(" .!?,")
     if not limpo:
         return None
     if re.search(r"\b(pc|computador|notebook|windows|linux|"
@@ -1643,12 +1651,12 @@ def _comando_reiniciar(t):
         return None
     padroes = (
         r"^(por favor )?(reinicia|reiniciar|reinicie|reboot|"
-        r"restart)( (o |a )?(ultron|voce|vc))?( pra mim)?"
+        r"restart)( (o |a )?(ultron|duka|voce|vc))?( pra mim)?"
         r"( por favor)?$",
         r"^(pode|consegue|quero que voce|quero que vc|manda) "
         r"(reiniciar|reinicia|reinicie)( (o |a )?"
-        r"(ultron|voce|vc))?( pra mim)?$",
-        r"^fecha e abre( (o |a )?(ultron|voce|vc))? de novo$",
+        r"(ultron|duka|voce|vc))?( pra mim)?$",
+        r"^fecha e abre( (o |a )?(ultron|duka|voce|vc))? de novo$",
         r"^(reinicia|reiniciar) ai$",
     )
     if any(re.match(p, limpo) for p in padroes):
@@ -1668,7 +1676,7 @@ def _comando_desligar_ultron(t):
     (outro caminho) — nada disso entra aqui. t ja
     vem sem acento e em minusculas."""
     limpo = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t.strip())
-    limpo = re.sub(r"^ultron[, ]+", "", limpo).strip(" .!?")
+    limpo = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", limpo).strip(" .!?")
     if not limpo:
         return None
     if re.search(r"\b(pc|computador|notebook|windows|"
@@ -1684,11 +1692,11 @@ def _comando_desligar_ultron(t):
         return None
     padroes = (
         r"^(por favor )?(desliga|desligar|desligue)"
-        r"( ai)?( (o |a )?(ultron|voce|vc))?"
+        r"( ai)?( (o |a )?(ultron|duka|voce|vc))?"
         r"( agora)?( por favor)?$",
         r"^(pode|manda|quero que voce|quero que vc|"
         r"vai) (desligar|desliga|desligue)"
-        r"( (o |a )?(ultron|voce|vc))?( ai| agora)?$",
+        r"( (o |a )?(ultron|duka|voce|vc))?( ai| agora)?$",
         r"^(desliga|desligar) voce mesmo$",
     )
     if any(re.match(p, limpo) for p in padroes):
@@ -1720,7 +1728,7 @@ def _comando_desinstalar(original):
 def _comando_autoconserto(t):
     """'arruma o mapa' / 'se conserta' -> acao autoconserto."""
     limpo = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t.strip())
-    limpo = re.sub(r"^ultron[, ]+", "", limpo).strip(" .!?")
+    limpo = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", limpo).strip(" .!?")
     if not limpo:
         return None
     foco_mapa = bool(re.search(
@@ -2143,7 +2151,7 @@ def _comando_fonte_menu(original):
     t = _sem_acento(str(original or "").lower())
     t = _re_fm.sub(r"\s+", " ", t).strip(" .!?")
     t = _re_fm.sub(r"^(ei|oi|ola)[, ]+", "", t)
-    t = _re_fm.sub(r"^ultron[, ]+", "", t).strip()
+    t = _re_fm.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t).strip()
     if "menu" not in t:
         return None
     if not _re_fm.search(r"\b(fonte|letra)\b", t):
@@ -2417,7 +2425,7 @@ def _comando_nomear_aparelho(original, t):
             return None
     elif fala_da_casa and (m_ip or m_final) and re.search(
             r"\b(esta|ta|ficou|com|no|na)\b.*\bip\b", t):
-        # "esta computador esta com ip 192.168.2.116"
+        # "esta computador esta com ip 192.168.2.X"
         try:
             import rede_vigia
             registro = rede_vigia.RegistroRede()
@@ -3006,6 +3014,22 @@ def _processar_comando_impl(texto, agora=None,
                 return True, _sur_topo.definir_ligada(
                     _sur_pedido["ligada"]), None
             return True, _sur_topo.texto_status(), None
+        # Cofre do DUKA (v7.24.1, modelo do Senhor
+        # 12:29): nomes/guardar respondem aqui;
+        # mostrar so pelo ritual na tela do PC.
+        try:
+            import cofre_ritual as _cr_topo
+            _cr_pedido = _cr_topo.reconhecer(original)
+        except Exception:
+            _cr_pedido = None
+        if _cr_pedido:
+            _cr_texto = _cr_topo.executar(_cr_pedido)
+            if _cr_pedido["tipo"] in (
+                    "cofre_ritual", "cofre_frase"):
+                return True, _cr_texto, {
+                    "tipo": _cr_pedido["tipo"],
+                    "pedido": _cr_pedido}
+            return True, _cr_texto, None
         # Teste extremo de acoes (v7.21.5, Senhor
         # 18/12 08:51): bateria fechada em thread no
         # entalho; negacao nao executa.
@@ -3748,6 +3772,30 @@ def _processar_comando_impl(texto, agora=None,
             _vt_topo.TEXTO_LIGANDO if _vt_topo
             else "Ligando o vídeo, Senhor."), {
             "tipo": "video_telegram_ligar"}
+
+    # Equipe interna leve (v7.26.0): mestre quebra
+    # objetivo composto, papeis executam, critico
+    # questiona, validador confere (quem produz
+    # nunca valida), guardiao = freio sistema+
+    # segredos + travas de aprovacao dele. Simples
+    # segue direto no executor, sem burocracia.
+    try:
+        import equipe as _eq_topo
+        _eq_pedido = _eq_topo.reconhecer(original)
+    except Exception:
+        _eq_topo = None
+        _eq_pedido = None
+    if _eq_pedido:
+        if _eq_pedido["tipo"] == "equipe_papeis":
+            return True, _eq_topo.texto_papeis(), {
+                "tipo": "equipe_papeis"}
+        return True, (
+            "Equipe chamada, Senhor — mestre "
+            "quebra, papéis executam, crítico "
+            "questiona e o validador confere. "
+            "Já volto com plano e resultado."), {
+            "tipo": "equipe_resolver",
+            "objetivo": _eq_pedido["objetivo"]}
 
     # Autonomia sem rodinha (v7.18.7): planejar ->
     # executar -> verificar -> corrigir -> aprender.

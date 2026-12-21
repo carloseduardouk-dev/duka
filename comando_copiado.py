@@ -1194,7 +1194,7 @@ def texto_resultado(resultado):
 def _normalizar_chat(texto):
     t = _sem_acento(str(texto or "").strip().lower())
     t = re.sub(r"^(ei|oi|ola|hey) ", "", t)
-    t = re.sub(r"^ultron[, ]+", "", t)
+    t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t)
     t = re.sub(r"\s+", " ", t).strip(" .!?")
     return t
 

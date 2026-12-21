@@ -66,7 +66,7 @@
 # Comando LOCAL deterministico (Conversa/Telegram
 # so dono; aprovado barrado, estranho silencio,
 # grupo nunca — trava no entalho/telegram_privado;
-# "MUSE:" -> "ULTRON:" sem Senhor). Sem Qt:
+# "MUSE:" -> "DUKA:" sem Senhor). Sem Qt:
 # transporte/descoberta/abridor/runner injetaveis.
 import ipaddress
 import re
@@ -77,13 +77,13 @@ import xml.etree.ElementTree as _ET
 
 VERSAO = "v7.11.9"
 # Pista do Senhor (foto 2026-12-16): Roku ligado no
-# Wi-Fi 5G em 192.168.2.110 (era um dos sem nome no
+# Wi-Fi 5G em 192.168.2.X (era um dos sem nome no
 # inventario). PISTA, nao verdade eterna: IP pode
 # mudar (DHCP). So uso se SSDP/mDNS nao achar E esse
 # IP responder como Roku na sonda de leitura; sem
 # confirmar, nao proponho nem assumo. MAC/serial
 # nunca lidos/guardados aqui.
-PISTA_IP_ROKU = "192.168.2.110"
+PISTA_IP_ROKU = "192.168.2.X"
 
 _ROKU = r"(?:roku|rocu|rokku)"
 _SALA = r"(?:tv da sala|televisao da sala|" + _ROKU + \
@@ -112,7 +112,7 @@ def _norm(texto):
     t = _sem_acento(texto).lower()
     t = re.sub(r"[^a-z0-9./ ]+", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
-    t = re.sub(r"^(?:ei |oi |ola )?(?:ultron )+", "", t)
+    t = re.sub(r"^(?:ei |oi |ola )?(?:(?:duka|ultron|jarvis) )+", "", t)
     t = re.sub(r"^(?:por favor |pfv )", "", t)
     t = re.sub(r"\s+(?:por favor|pfv|ai|agora|viu)$",
                "", t).strip()

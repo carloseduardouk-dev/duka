@@ -1,4 +1,54 @@
-# conecta_tudo.py — Ultron v7.18.1
+# conecta_tudo.py — DUKA v7.26.3 (base v7.26.2)
+# v7.26.3 aula: voz so quando importa (rotina/
+# backup nao fala na rota /fala).
+# v7.26.2: foto de backup nao anuncia na sala
+# (bug 20:59, conversa inundada); so resumo
+# agrupado raro tipo backup. Ver foto_direta_app.
+# v7.25.9: FOTO DIRETA + ERRO OCULTO do app na
+# mesma porta 8767 (ordem 20/12 20:05; correio do
+# Dropbox nunca entregou arquivo do app). POST
+# /foto (celular/tablet do Senhor + muse, resto
+# 403): bytes crus, X-Duka-Id estavel, X-Duka-Nome
+# URL-encoded, teto 30 MB, magic bytes, dedup
+# id+sha256; foto nova anuncia assinado DUKA na
+# sala. GET /fotos-recebidas[/<arquivo>] e GET
+# /diagnosticos SO muse. POST /diagnostico
+# (celular/tablet + muse): log-erros oculto, sem
+# sala, so Diario metadado. Ver foto_direta_app.
+# v7.24.5 (base v7.24.4):
+# v7.24.5: /saude expoe diagnostico leve dos
+# olhos pra casa (ultimo acesso/codigo, config,
+# metricas) sem segredo — bind no ar nao basta.
+# v7.24.4: sem mudanca de rota; /saude ja expoe
+# cofre_duka e agora inclui ultimo_diagnostico
+# (categorias/booleanos, sem valor) da tarefa
+# unica de boot da sala (boot_sala_cofre).
+# v7.24.0: FALA do app na mesma porta 8767 —
+# POST /fala {"texto": "..."} e GET /fala?texto=
+# devolvem audio/wav na MESMA voz/config do PC
+# (fala_app: Cadu, tom grave, fala calma; sem
+# TTS generico, sem tocar som no PC, sem cofre).
+# Mesma autorizacao da sala (celular do dono +
+# muse TOFU, resto 403 claro); texto vazio/
+# codigo/URL/segredo = 400 assinado sem repetir;
+# sem a voz do PC = 503 honesto. Sala/cameras
+# intactas.
+# v7.23.9: VIDEO AO VIVO MJPEG na mesma porta
+# 8767 — GET /camera/quarto.mjpeg e
+# /camera/sala.mjpeg (multipart/x-mixed-replace;
+# boundary=frame, cada parte image/jpeg com
+# Content-Length), mesma autorizacao das cameras
+# .jpg (celular do dono + muse, resto 403 claro).
+# Primeiro quadro antes dos headers: sem imagem
+# = 503 JSON assinado DUKA com o motivo (sala com
+# cofre travado confessa o cofre), nunca stream
+# fingido. Cliente desconectou = para de gerar.
+# Snapshot .jpg continua igual.
+# v7.23.5: GET /camera/sala e /camera/quarto na
+# mesma porta 8767 (snapshot JPEG atual pro app,
+# so celular do dono + muse como na sala, resto
+# 403 claro; camera fora = 503 JSON assinado DUKA,
+# nunca imagem inventada/velha).
 # Ordem do Senhor 18/12 04:43: "conecta tudo".
 # A casa ja entrou na rede Tailscale dele; falta
 # o PC. Aqui o Ultron faz sozinho, sem o Senhor
@@ -18,7 +68,7 @@
 #    token guardado no cofre, e SO o aparelho
 #    chamado "muse" da tailnet pode bater — outro
 #    aparelho, mesmo com token, recebe recusa.
-#    Troca assinada MUSE:/ULTRON:, Diario so com
+#    Troca assinada MUSE:/DUKA:, Diario so com
 #    metadado (rota + tamanho), sem conteudo,
 #    sem token, sem link.
 # Casa nunca reinicia por isso; comando da casa
@@ -40,6 +90,7 @@ import unicodedata
 import urllib.request
 from http.server import BaseHTTPRequestHandler, \
     ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlparse
 
 PASTA_ULTRON = os.path.dirname(
     os.path.abspath(__file__))
@@ -54,6 +105,12 @@ _RE_IP_TAILNET = re.compile(
     r"\.\d{1,3}\.\d{1,3}$")
 _PORTA = {"servidor": None, "endereco": ""}
 _LOCK_PORTA = threading.Lock()
+# Video ao vivo: PC fraco, poucos assistindo por
+# vez (celular do dono + muse + folga). Alem disso
+# 503 claro em vez de derrubar os olhos.
+_STREAMS_MAX = 4
+_streams_ativos = {"n": 0}
+_LOCK_STREAMS = threading.Lock()
 
 
 def _norm(texto):
@@ -130,7 +187,9 @@ def estado_pc(rodar=None, qual=None):
               "servico": "", "backend": "",
               "ip_tailnet": "", "hostname": "",
               "muse_visivel": False, "muse_id": "",
-              "ips_muse": []}
+              "ips_muse": [], "aparelhos": [],
+              "celular_id": "", "celular_ids": [],
+              "ips_celular": []}
     if not estado["instalado"]:
         return estado
     _rc, saida, _e = rodar(
@@ -156,18 +215,38 @@ def estado_pc(rodar=None, qual=None):
             estado["ip_tailnet"] = str(ip)
             break
     for par in (dados.get("Peer") or {}).values():
-        nome = str((par or {}).get("HostName")
-                   or "").lower()
-        dns = str((par or {}).get("DNSName")
-                  or "").lower()
-        if nome == "muse" or dns.startswith(
-                "muse."):
+        par = par or {}
+        nome = str(par.get("HostName") or "").lower()
+        dns = str(par.get("DNSName") or "").lower()
+        ips = [str(ip) for ip in
+               (par.get("TailscaleIPs") or [])
+               if _RE_IP_TAILNET.match(str(ip))]
+        aparelho = {
+            "nome": nome, "dns": dns,
+            "id": str(par.get("ID") or ""),
+            "os": str(par.get("OS") or "").lower(),
+            "ips": ips}
+        estado["aparelhos"].append(aparelho)
+        if nome == "muse" or dns.startswith("muse."):
             estado["muse_visivel"] = True
-            estado["muse_id"] = str(par.get("ID") or "")
-            estado["ips_muse"] = [
-                str(ip) for ip in
-                (par.get("TailscaleIPs") or [])
-                if _RE_IP_TAILNET.match(str(ip))]
+            estado["muse_id"] = aparelho["id"]
+            estado["ips_muse"] = ips
+    # Celular do dono pra sala do app: aparelho
+    # Android/iOS da tailnet (casa/notebook sao
+    # Linux e nao entram). Deterministico por nome;
+    # a trava TOFU abaixo fixa o primeiro ID visto.
+    # v7.24.9: TODOS os aparelhos moveis do dono
+    # (celular E tablet) — antes so o primeiro por
+    # nome entrava e o tablet tomava 403 nas cameras.
+    celulares = sorted(
+        [a for a in estado["aparelhos"]
+         if a["os"] in ("android", "ios") and a["ips"]],
+        key=lambda a: a["nome"])
+    if celulares:
+        estado["celular_id"] = celulares[0]["id"]
+        estado["celular_ids"] = [a["id"] for a in celulares if a["id"]]
+        estado["ips_celular"] = [
+            ip for a in celulares for ip in a["ips"]]
     return estado
 
 
@@ -831,7 +910,7 @@ def _diario_porta(pasta, rota, caracteres,
 def responder_muse(texto, pasta=None, versao="",
                    tratador=None, cerebro_fn=None):
     """Troca assinada: entra 'MUSE: ...', sai
-    'ULTRON: ...'. v7.18.7 (Prova Real pela porta
+    'DUKA: ...'. v7.18.7 (Prova Real pela porta
     0/54): frase curta conversa de verdade pelo
     roteador real (porta_conversa) — leitura e
     conversa respondem com conteudo, orientacao
@@ -840,10 +919,10 @@ def responder_muse(texto, pasta=None, versao="",
     import conversa_muse as _cm
     conteudo = _cm.reconhecer(texto)
     if conteudo is None:
-        return (400, "ULTRON: Assina MUSE: que "
+        return (400, "DUKA: Assina MUSE: que "
                      "eu respondo, colega.")
     if _cm.eh_segredo_isolado(texto):
-        return (400, "ULTRON: Segredo não passa "
+        return (400, "DUKA: Segredo não passa "
                      "por aqui, MUSE — cofre local "
                      "do Senhor, como sempre.")
     if not versao:
@@ -889,7 +968,9 @@ def saude(pasta=None, versao=""):
              "ensinamentos": 0,
              "automatica_correio": None,
              "ultima_checagem_correio": 0,
-             "zip_novo_esperando": ""}
+             "zip_novo_esperando": "",
+             "olhos_casa_no_ar": False,
+             "olhos_casa_loopback": False}
     try:
         import erros_muse as _em
         dados["erros_pendentes"] = len(
@@ -927,6 +1008,59 @@ def saude(pasta=None, versao=""):
             estado.get("ultima_checagem") or 0)
         dados["zip_novo_esperando"] = \
             estado.get("versao_nova") or ""
+    except Exception:
+        pass
+    try:
+        import modo_vivo as _mv_saude
+        _servico = getattr(_mv_saude, "_servico", None)
+        if _servico is not None:
+            _olhos = _servico.estado_olhos()
+            dados["olhos_abertos"] = bool(
+                _olhos.get("abertos"))
+            dados["olhos_quadro_fresco"] = bool(
+                _olhos.get("quadro_fresco"))
+            dados["olhos_motivo"] = str(
+                _olhos.get("motivo") or "")
+            dados["olhos_cedida_para"] = str(
+                _olhos.get("cedida_para") or "")
+            dados["olhos_status"] = str(
+                _olhos.get("status") or "")
+    except Exception:
+        pass
+    try:
+        import senha_cofre as _sc_saude
+        dados["cofre_travado"] = bool(
+            _sc_saude.cofre_travado())
+        dados["cofre_duka"] = \
+            _sc_saude.estado_cofre()
+    except Exception:
+        pass
+    try:
+        import olhos_casa as _oc_saude
+        _ip_olhos, _porta_olhos = \
+            _oc_saude.endereco_transmissao()
+        dados["olhos_casa_no_ar"] = bool(_ip_olhos)
+        dados["olhos_casa_loopback"] = \
+            _ip_olhos.startswith("127.")
+        _cfg_olhos = _oc_saude.carregar_config(pasta)
+        dados["olhos_casa_config_ativo"] = bool(
+            _cfg_olhos.get("ativo"))
+        _acesso = _oc_saude.ultimo_acesso()
+        dados["olhos_casa_ultimo_codigo"] = \
+            _acesso.get("codigo") or None
+        dados["olhos_casa_ultimo_caminho"] = \
+            _acesso.get("caminho") or ""
+        dados["olhos_casa_ultimo_idade_s"] = (
+            int(time.time() - _acesso["quando"])
+            if _acesso.get("quando") else None)
+        dados["olhos_casa_metricas"] = \
+            _oc_saude.metricas_stream()
+        _sucesso = _oc_saude.ultimo_sucesso()
+        dados["olhos_casa_sucesso_idade_s"] = (
+            int(time.time() - _sucesso["quando"])
+            if _sucesso.get("quando") else None)
+        dados["olhos_casa_sucesso_caminho"] = \
+            _sucesso.get("caminho") or ""
     except Exception:
         pass
     return dados
@@ -982,8 +1116,63 @@ def _aparelho_muse_confiavel(estado, pasta=None):
     except Exception: pass
     return True
 
+def _aparelho_sala_confiavel(estado, pasta=None):
+    """TOFU dos aparelhos moveis do dono na sala
+    (v7.24.9): celular E tablet. A tailnet e privada
+    dele; aparelho Android/iOS nela e dele (casa e
+    notebook sao Linux, fora). IDs vistos ficam
+    guardados; formato velho {"id":...} migra."""
+    ids = [str(i) for i in ((estado or {}).get(
+        "celular_ids") or []) if i]
+    if not ids:
+        unico = str((estado or {}).get(
+            "celular_id") or "")
+        ids = [unico] if unico else []
+    if not ids:
+        return False
+    caminho = os.path.join(
+        pasta or PASTA_ULTRON,
+        "porta_sala_aparelho.json")
+    try:
+        dados = json.load(open(
+            caminho, encoding="utf-8"))
+        guardados = [str(i) for i in (
+            dados.get("ids") or []) if i]
+        if dados.get("id"):
+            guardados.append(str(dados["id"]))
+    except Exception:
+        guardados = []
+    novos = [i for i in ids if i not in guardados]
+    if novos:
+        try:
+            tmp = caminho + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"ids": guardados + novos}, f)
+            os.replace(tmp, caminho)
+        except Exception:
+            pass
+    return True
+
+
+# Tratador da sala direta: o Modo Vivo registra como
+# entregar mensagem do app pra Conversa (mesmo turno
+# do Telegram). Sem tratador, POST /sala responde
+# 503 claro sem marcar a mensagem como vista.
+_TRATADOR_SALA = {"fn": None}
+
+
+def registrar_tratador_sala(fn):
+    _TRATADOR_SALA["fn"] = fn
+    return fn is not None
+
+
 def _classe_porta(token, ips_muse_fn, pasta,
-                  versao, tratador):
+                  versao, tratador,
+                  ips_sala_fn=None,
+                  sala_responder_fn=None,
+                  camera_fn=None,
+                  camera_stream_fn=None,
+                  fala_fn=None):
     class Porta(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass  # nada de log com endereco/token
@@ -1013,6 +1202,319 @@ def _classe_porta(token, ips_muse_fn, pasta,
             self.end_headers()
             self.wfile.write(corpo)
 
+        def _responder_jpeg(self, jpeg):
+            self.send_response(200)
+            self.send_header("Content-Type",
+                             "image/jpeg")
+            self.send_header("Content-Length",
+                             str(len(jpeg)))
+            self.send_header("Cache-Control",
+                             "no-store")
+            self.end_headers()
+            self.wfile.write(jpeg)
+
+        def _responder_mjpeg(self, nome, gerador):
+            """Video ao vivo: parte multipart por
+            quadro, flush a cada um. Desconexao
+            fecha o gerador (para de gerar/buscar)
+            e libera a vaga; Diario so metadado
+            (quadros/bytes), nunca imagem."""
+            quadros = 0
+            total_bytes = 0
+            try:
+                self.connection.settimeout(15)
+            except Exception:
+                pass
+            try:
+                self.send_response(200)
+                self.send_header(
+                    "Content-Type",
+                    "multipart/x-mixed-replace; "
+                    "boundary=frame")
+                self.send_header("Cache-Control",
+                                 "no-store")
+                self.send_header("Connection", "close")
+                self.send_header(
+                    "X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                for jpeg in gerador:
+                    self.wfile.write(
+                        b"--frame\r\n"
+                        b"Content-Type: image/jpeg\r\n"
+                        b"Content-Length: "
+                        + str(len(jpeg)).encode()
+                        + b"\r\n\r\n" + jpeg + b"\r\n")
+                    self.wfile.flush()
+                    quadros += 1
+                    total_bytes += len(jpeg)
+            except (BrokenPipeError,
+                    ConnectionResetError, OSError):
+                pass
+            finally:
+                try:
+                    gerador.close()
+                except Exception:
+                    pass
+                with _LOCK_STREAMS:
+                    _streams_ativos["n"] = max(
+                        0, _streams_ativos["n"] - 1)
+                _diario_porta(
+                    pasta, "camera/" + nome + ".mjpeg",
+                    total_bytes,
+                    "video %d quadro(s)" % quadros)
+
+        def _responder_wav(self, wav, info):
+            self.send_response(200)
+            self.send_header("Content-Type",
+                             "audio/wav")
+            self.send_header("Content-Length",
+                             str(len(wav)))
+            self.send_header("Cache-Control",
+                             "no-store")
+            self.send_header(
+                "X-DUKA-Voz",
+                str(info.get("voz") or ""))
+            self.send_header(
+                "X-DUKA-Cache",
+                "hit" if info.get("cache") else "miss")
+            self.send_header(
+                "X-DUKA-Cortou",
+                "1" if info.get("cortou") else "0")
+            self.end_headers()
+            self.wfile.write(wav)
+
+        def _fala(self, texto):
+            # Voz do app = voz do PC (fala_app).
+            # Mesma autorizacao da sala; Diario so
+            # metadado (tamanho/desfecho), o texto
+            # falado nunca entra nele.
+            caracteres = len(texto) if isinstance(
+                texto, str) else 0
+            if not self._autorizado_sala():
+                _diario_porta(pasta, "fala",
+                              caracteres, "recusado")
+                return self._responder_json(403, {
+                    "fala": "duka",
+                    "erro": "DUKA: Só o celular do "
+                            "Senhor e a Muse na "
+                            "rede privada, colega."})
+            # Aula 20/12: voz so quando importa.
+            # Rotina/backup nao fala; app fica em
+            # silencio honesto no erro.
+            try:
+                import aula_falar as _aula_fala
+                if _aula_fala.eh_anuncio_rotina(
+                        texto, para_voz=True):
+                    _diario_porta(pasta, "fala",
+                                  caracteres, "rotina")
+                    return self._responder_json(403, {
+                        "fala": "duka",
+                        "erro": "DUKA: Rotina eu nao "
+                                "falo, Senhor — so "
+                                "resposta e alerta."})
+            except Exception:
+                pass
+            try:
+                if fala_fn is not None:
+                    wav, info = fala_fn(texto)
+                else:
+                    import fala_app as _fala_app
+                    wav, info = _fala_app.gerar_wav(
+                        texto, pasta=pasta)
+            except Exception as exc:
+                codigo = getattr(exc, "codigo", None)
+                mensagem = getattr(
+                    exc, "mensagem", None)
+                if codigo in (400, 503) and mensagem:
+                    _diario_porta(
+                        pasta, "fala", caracteres,
+                        "erro%d" % codigo)
+                    return self._responder_json(
+                        codigo, {"fala": "duka",
+                                 "erro": mensagem})
+                self._registrar_erro_porta("fala", exc)
+                _diario_porta(pasta, "fala",
+                              caracteres, "erro503")
+                return self._responder_json(503, {
+                    "fala": "duka",
+                    "erro": "DUKA: Tropecei gerando "
+                            "minha voz aqui, "
+                            "Senhor — sigo por "
+                            "escrito."})
+            resultado = "ok"
+            if info.get("cache"):
+                resultado = "ok_cache"
+            if info.get("cortou"):
+                resultado += "_cortou"
+            _diario_porta(pasta, "fala", caracteres,
+                          resultado)
+            return self._responder_wav(wav, info)
+
+        def _erro_json(self, codigo, mensagem):
+            return self._responder_json(codigo, {
+                "ok": False, "erro": mensagem})
+
+        def _foto_post(self):
+            # Foto direta do app (v7.25.9): so quem a
+            # sala autoriza (celular/tablet do Senhor
+            # + muse pra prova). Diario so metadado.
+            quem = self._quem_sala()
+            if quem is None:
+                _diario_porta(pasta, "foto", 0,
+                              "recusado")
+                return self._erro_json(403, (
+                    "DUKA: Só os aparelhos do Senhor "
+                    "e a Muse na rede privada, "
+                    "colega."))
+            import foto_direta_app as _foto
+            try:
+                tamanho = int(self.headers.get(
+                    "Content-Length") or 0)
+            except Exception:
+                tamanho = 0
+            if tamanho <= 0:
+                _diario_porta(pasta, "foto", 0,
+                              "erro400")
+                return self._erro_json(400, (
+                    "DUKA: Foto sem tamanho, Senhor "
+                    "— manda os bytes com "
+                    "Content-Length."))
+            if tamanho > _foto.LIMITE_FOTO_BYTES:
+                _diario_porta(pasta, "foto", tamanho,
+                              "erro413")
+                return self._erro_json(413, (
+                    "DUKA: Foto grande demais aqui, "
+                    "Senhor — teto de 30 MB por "
+                    "foto."))
+            try:
+                dados = self.rfile.read(tamanho)
+            except Exception:
+                dados = b""
+            if len(dados) != tamanho:
+                _diario_porta(pasta, "foto",
+                              len(dados), "erro400")
+                return self._erro_json(400, (
+                    "DUKA: A foto chegou cortada, "
+                    "Senhor — tenta de novo."))
+            from urllib.parse import unquote_plus
+            origem_envio = _foto.classificar_origem_envio(
+                self.headers.get("X-Duka-Id") or "",
+                self.headers.get("X-Duka-Origem") or "")
+            recado = unquote_plus(
+                self.headers.get("X-Duka-Recado")
+                or "")[:500]
+            try:
+                resultado = _foto.receber_foto(
+                    dados,
+                    self.headers.get("X-Duka-Id") or "",
+                    nome=self.headers.get(
+                        "X-Duka-Nome") or "",
+                    content_type=self.headers.get(
+                        "Content-Type") or "",
+                    pasta_dados=pasta, origem=quem,
+                    origem_envio=origem_envio,
+                    recado=recado)
+            except _foto.ErroFotoDireta as exc:
+                _diario_porta(pasta, "foto", tamanho,
+                              "erro%d" % exc.codigo)
+                return self._erro_json(exc.codigo,
+                                       exc.mensagem)
+            _diario_porta(
+                pasta, "foto", resultado["bytes"],
+                "repetida" if resultado["repetida"]
+                else "ok")
+            if not resultado["repetida"] and \
+                    origem_envio == "backup":
+                # v7.26.2: backup NAO anuncia foto a
+                # foto (inundou a sala 20:59 e a voz
+                # falava cada uma). So resumo agrupado
+                # raro, tipo backup (app nao fala).
+                # Manual com recado ja aparece como
+                # mensagem dele pelo app; sem recado,
+                # toast no app basta.
+                try:
+                    total = _foto \
+                        .registrar_backup_e_resumo(
+                            pasta_dados=pasta)
+                    if total:
+                        import sala_app as _sala_foto
+                        _sala_foto.acrescentar_resposta(
+                            "Backup: %d fotos guardadas "
+                            "aqui no PC, Senhor." % total,
+                            de="DUKA", pasta_dados=pasta,
+                            tipo="backup",
+                            id_msg="backup-foto-%s"
+                                   % resultado["sha256"][:16])
+                        threading.Thread(
+                            target=lambda: _sala_foto
+                            .subir_respostas(
+                                pasta_dados=pasta),
+                            daemon=True,
+                            name="duka-foto-sala").start()
+                except Exception:
+                    pass
+            return self._responder_json(200, resultado)
+
+        def _diagnostico_post(self):
+            # Erro oculto do app (v7.25.9): celular/
+            # tablet do Senhor + muse (prova). Oculto
+            # pra Muse: NAO publica na sala, Diario
+            # so metadado (quantos guardados).
+            quem = self._quem_sala()
+            if quem is None:
+                _diario_porta(pasta, "diagnostico", 0,
+                              "recusado")
+                return self._erro_json(403, (
+                    "DUKA: Só os aparelhos do Senhor "
+                    "e a Muse na rede privada, "
+                    "colega."))
+            import foto_direta_app as _foto
+            try:
+                tamanho = int(self.headers.get(
+                    "Content-Length") or 0)
+            except Exception:
+                tamanho = 0
+            if tamanho <= 0:
+                _diario_porta(pasta, "diagnostico", 0,
+                              "erro400")
+                return self._erro_json(400, (
+                    "DUKA: Diagnostico vazio, Senhor "
+                    "— nada chegou."))
+            if tamanho > _foto.LIMITE_DIAGNOSTICO_BYTES:
+                _diario_porta(pasta, "diagnostico",
+                              tamanho, "erro413")
+                return self._erro_json(413, (
+                    "DUKA: Diagnostico grande demais, "
+                    "Senhor — teto de 512 KB por "
+                    "lote."))
+            try:
+                dados = json.loads(
+                    self.rfile.read(tamanho)
+                    .decode("utf-8"))
+            except Exception:
+                _diario_porta(pasta, "diagnostico",
+                              tamanho, "erro400")
+                return self._erro_json(400, (
+                    "DUKA: Diagnostico nao veio em "
+                    "JSON, Senhor — nao guardei "
+                    "nada."))
+            try:
+                resultado = _foto.receber_diagnostico(
+                    dados, pasta_dados=pasta,
+                    origem=quem)
+            except _foto.ErroFotoDireta as exc:
+                _diario_porta(pasta, "diagnostico",
+                              tamanho,
+                              "erro%d" % exc.codigo)
+                return self._erro_json(exc.codigo,
+                                       exc.mensagem)
+            _diario_porta(
+                pasta, "diagnostico",
+                resultado["guardados"],
+                "repetido" if resultado["repetido"]
+                else "ok")
+            return self._responder_json(200, resultado)
+
         def _ler_json(self):
             try:
                 tamanho = min(int(self.headers.get(
@@ -1025,18 +1527,302 @@ def _classe_porta(token, ips_muse_fn, pasta,
 
         def _recusar(self):
             return self._responder(
-                403, "ULTRON: Só o aparelho "
+                403, "DUKA: Só o aparelho "
                      "muse da rede privada, "
                      "colega.")
 
         def _autorizado(self):
             # SO o aparelho muse: identidade WireGuard
             # da rede privada + trava TOFU. Sem token.
-            dados=ips_muse_fn() or []
-            ips,confiavel=dados if isinstance(dados,tuple) else (dados,True)
-            return bool(confiavel) and self.client_address[0] in (ips or [])
+            # Nunca levanta: erro aqui vira recusa 403
+            # clara, nao conexao fechada muda (20/12:
+            # Empty reply em todas as rotas).
+            try:
+                dados=ips_muse_fn() or []
+                ips,confiavel=dados if isinstance(dados,tuple) else (dados,True)
+                return bool(confiavel) and self.client_address[0] in (ips or [])
+            except Exception as exc:
+                self._registrar_erro_porta(
+                    "autorizacao", exc)
+                return False
+
+        def _quem_sala(self):
+            # Quem chama a sala: "muse", "celular" ou
+            # None. So muse publica como MUSE; celular
+            # do dono fala como DUDA; resto 403.
+            try:
+                if ips_sala_fn is None:
+                    return ("muse" if self._autorizado()
+                            else None)
+                dados = ips_sala_fn() or {}
+                ip = self.client_address[0]
+                if dados.get("muse_ok") and ip in (
+                        dados.get("ips_muse") or []):
+                    return "muse"
+                if dados.get("celular_ok") and ip in (
+                        dados.get("ips_celular") or []):
+                    return "celular"
+                return None
+            except Exception as exc:
+                self._registrar_erro_porta(
+                    "autorizacao_sala", exc)
+                return None
+
+        def _autorizado_sala(self):
+            # Sala dos tres: celular do dono (TOFU) ou
+            # aparelho muse (TOFU), so pela tailnet —
+            # a porta ja escuta so no IP tailnet do PC.
+            # Outro aparelho da rede (casa, notebook)
+            # nao entra como DUDA. Erro vira 403 claro.
+            return self._quem_sala() is not None
+
+        def _recusar_sala(self):
+            return self._responder_json(403, {
+                "sala": "duka", "versao": 1,
+                "mensagens": [],
+                "erro": "DUKA: Só os aparelhos do Senhor "
+                        "e a Muse na rede privada, "
+                        "colega."})
+
+        def _registrar_erro_porta(self, onde, exc):
+            # Log sanitizado + fila oculta pra Muse:
+            # tipo do erro e rota, sem endereco/segredo.
+            try:
+                import erros_muse as _em_porta
+                _em_porta.enfileirar(
+                    "porta direta tropecou em %s: %s"
+                    % (onde, type(exc).__name__), "")
+            except Exception:
+                pass
+            try:
+                _diario_porta(pasta, onde, 0,
+                              "erro:%s"
+                              % type(exc).__name__)
+            except Exception:
+                pass
+
+        def _proteger(self, fn):
+            # Qualquer tropeco interno responde HTTP
+            # 500 assinado em vez de fechar mudo.
+            try:
+                return fn()
+            except (BrokenPipeError,
+                    ConnectionResetError):
+                return None
+            except Exception as exc:
+                self._registrar_erro_porta(
+                    self.path or "?", exc)
+                try:
+                    return self._responder(
+                        500, "DUKA: Tropecei aqui "
+                             "dentro, MUSE (%s) — "
+                             "registrei pra gente "
+                             "corrigir, nao fingi "
+                             "resposta."
+                             % type(exc).__name__)
+                except Exception:
+                    return None
 
         def do_GET(self):
+            return self._proteger(self._get_impl)
+
+        def _get_impl(self):
+            caminho = urlparse(self.path).path
+            if caminho in ("/camera/sala.mjpeg",
+                           "/camera/quarto.mjpeg",
+                           "/camera/sala.mjpg",
+                           "/camera/quarto.mjpg"):
+                # Video ao vivo, MESMA autorizacao
+                # das cameras .jpg (celular do dono
+                # + muse, resto 403 claro).
+                nome = caminho.rsplit("/", 1)[-1]
+                nome = nome.split(".")[0]
+                if not self._autorizado_sala():
+                    _diario_porta(
+                        pasta,
+                        "camera/" + nome + ".mjpeg", 0,
+                        "recusado")
+                    return self._responder_json(403, {
+                        "camera": nome,
+                        "erro": "DUKA: Só o celular "
+                                "do Senhor e a Muse "
+                                "na rede privada, "
+                                "colega."})
+                with _LOCK_STREAMS:
+                    cheio = _streams_ativos["n"] >= \
+                        _STREAMS_MAX
+                    if not cheio:
+                        _streams_ativos["n"] += 1
+                if cheio:
+                    return self._responder_json(503, {
+                        "camera": nome,
+                        "erro": "DUKA: já tem vídeo "
+                                "aberto demais aqui, "
+                                "Senhor — fecha um "
+                                "que eu abro esse."})
+                try:
+                    if camera_stream_fn is not None:
+                        gerador, motivo = \
+                            camera_stream_fn(nome)
+                    else:
+                        import cameras_app as _cam
+                        gerador, motivo = \
+                            _cam.abrir_stream(
+                                nome, pasta=pasta)
+                except Exception:
+                    with _LOCK_STREAMS:
+                        _streams_ativos["n"] = max(
+                            0,
+                            _streams_ativos["n"] - 1)
+                    raise
+                if gerador is None:
+                    with _LOCK_STREAMS:
+                        _streams_ativos["n"] = max(
+                            0,
+                            _streams_ativos["n"] - 1)
+                    _diario_porta(
+                        pasta,
+                        "camera/" + nome + ".mjpeg", 0,
+                        "sem_imagem")
+                    return self._responder_json(503, {
+                        "camera": nome,
+                        "erro": "DUKA: sem imagem "
+                                "agora, Senhor — %s."
+                                % (motivo or
+                                   "camera fora")})
+                return self._responder_mjpeg(
+                    nome, gerador)
+            if caminho in ("/camera/sala",
+                           "/camera/quarto",
+                           "/camera/sala.jpg",
+                           "/camera/quarto.jpg"):
+                # App instalado procura .jpg; APK novo
+                # procura sem .jpg. Os quatro caminhos,
+                # mesmo comportamento/autorizacao.
+                nome = caminho.rsplit("/", 1)[-1]
+                nome = nome[:-4] if nome.endswith(
+                    ".jpg") else nome
+                if not self._autorizado_sala():
+                    _diario_porta(pasta,
+                                  "camera/" + nome, 0,
+                                  "recusado")
+                    return self._responder_json(403, {
+                        "camera": nome,
+                        "erro": "DUKA: Só o celular "
+                                "do Senhor e a Muse "
+                                "na rede privada, "
+                                "colega."})
+                if camera_fn is not None:
+                    jpeg, motivo, _cache = camera_fn(nome)
+                else:
+                    import cameras_app as _cam
+                    jpeg, motivo, _cache = _cam.snapshot(
+                        nome, pasta=pasta)
+                if not jpeg:
+                    _diario_porta(pasta,
+                                  "camera/" + nome, 0,
+                                  "sem_imagem")
+                    return self._responder_json(503, {
+                        "camera": nome,
+                        "erro": "DUKA: sem imagem "
+                                "agora, Senhor — %s."
+                                % (motivo or
+                                   "camera fora")})
+                _diario_porta(pasta, "camera/" + nome,
+                              len(jpeg), "ok")
+                return self._responder_jpeg(jpeg)
+            if caminho == "/fala":
+                consulta = parse_qs(
+                    urlparse(self.path).query)
+                texto = (consulta.get("texto")
+                         or [""])[0]
+                return self._fala(texto)
+            if caminho == "/fotos-recebidas" or \
+                    caminho.startswith(
+                        "/fotos-recebidas/"):
+                # Lista/download SO muse (v7.25.9):
+                # celular manda foto, nao lista a
+                # pasta dos outros envios.
+                if not self._autorizado():
+                    _diario_porta(
+                        pasta, "fotos-recebidas", 0,
+                        "recusado")
+                    return self._erro_json(403, (
+                        "DUKA: Só o aparelho muse da "
+                        "rede privada lista as fotos, "
+                        "colega."))
+                import foto_direta_app as _foto
+                if caminho == "/fotos-recebidas":
+                    fotos = _foto.listar_fotos(
+                        pasta_dados=pasta)
+                    _diario_porta(
+                        pasta, "fotos-recebidas",
+                        len(fotos), "ok")
+                    return self._responder_json(200, {
+                        "ok": True, "fotos": fotos})
+                arquivo = unquote(caminho[len(
+                    "/fotos-recebidas/"):])
+                caminho_foto = _foto.caminho_foto(
+                    arquivo, pasta_dados=pasta)
+                if caminho_foto is None:
+                    _diario_porta(
+                        pasta, "fotos-recebidas", 0,
+                        "erro404")
+                    return self._erro_json(404, (
+                        "DUKA: Essa foto nao ta aqui, "
+                        "MUSE."))
+                with open(caminho_foto, "rb") as f:
+                    dados_foto = f.read()
+                _diario_porta(pasta, "fotos-recebidas",
+                              len(dados_foto), "ok")
+                self.send_response(200)
+                self.send_header(
+                    "Content-Type",
+                    _foto.mime_de(caminho_foto))
+                self.send_header(
+                    "Content-Length",
+                    str(len(dados_foto)))
+                self.send_header("Cache-Control",
+                                 "no-store")
+                self.send_header(
+                    "X-Duka-Arquivo",
+                    caminho_foto.rsplit("/", 1)[-1])
+                self.end_headers()
+                self.wfile.write(dados_foto)
+                return
+            if caminho == "/diagnosticos":
+                # Erro oculto do app: SO muse le.
+                if not self._autorizado():
+                    _diario_porta(pasta, "diagnosticos",
+                                  0, "recusado")
+                    return self._erro_json(403, (
+                        "DUKA: Só o aparelho muse da "
+                        "rede privada le os "
+                        "diagnosticos, colega."))
+                import foto_direta_app as _foto
+                consulta = parse_qs(
+                    urlparse(self.path).query)
+                lotes = _foto.listar_diagnosticos(
+                    pasta_dados=pasta,
+                    limite=(consulta.get("limite")
+                            or ["20"])[0])
+                _diario_porta(pasta, "diagnosticos",
+                              len(lotes), "ok")
+                return self._responder_json(200, {
+                    "ok": True, "diagnosticos": lotes})
+            if self.path == "/sala":
+                if not self._autorizado_sala():
+                    _diario_porta(pasta, "sala", 0,
+                                  "recusado")
+                    return self._recusar_sala()
+                import sala_app as _sala
+                dados = _sala.respostas_para_app(
+                    pasta_dados=pasta, versao=versao)
+                _diario_porta(
+                    pasta, "sala",
+                    len(dados.get("mensagens") or []),
+                    "ok")
+                return self._responder_json(200, dados)
             if self.path in ("/saude", "/ensinamentos", "/avisos", "/resultados"):
                 if not self._autorizado():
                     return self._recusar()
@@ -1045,7 +1831,7 @@ def _classe_porta(token, ips_muse_fn, pasta,
                                   versao=versao)
                     _diario_porta(pasta, "saude", 0, "ok")
                     return self._responder_json(200, {
-                        "resposta": "ULTRON: Vivo, "
+                        "resposta": "DUKA: Vivo, "
                         "MUSE — olha meu estado.",
                         "saude": dados})
                 if self.path == "/resultados":
@@ -1053,27 +1839,27 @@ def _classe_porta(token, ips_muse_fn, pasta,
                     fila=_rm.pendentes(pasta=pasta)
                     _diario_porta(pasta,"resultados",len(fila),"ok")
                     return self._responder_json(200,{
-                        "resposta":"ULTRON: %d resultado(s) oculto(s) pra você, MUSE — acertos e erros."%len(fila),
+                        "resposta":"DUKA: %d resultado(s) oculto(s) pra você, MUSE — acertos e erros."%len(fila),
                         "resultados":fila,"resumo":_rm.resumo(pasta=pasta)})
                 if self.path == "/avisos":
                     import avisos_muse as _am
                     fila=_am.pendentes(pasta=pasta)
                     _diario_porta(pasta,"avisos",len(fila),"ok")
                     return self._responder_json(200,{
-                        "resposta":"ULTRON: %d aviso(s) pra você, MUSE."%len(fila),
+                        "resposta":"DUKA: %d aviso(s) pra você, MUSE."%len(fila),
                         "avisos":fila})
                 import diario_compartilhado as _dc
                 entradas = _dc.listar(pasta=pasta)
                 _diario_porta(pasta, "ensinamentos",
                               len(entradas), "ok")
                 return self._responder_json(200, {
-                    "resposta": "ULTRON: %d ensinamento(s) "
+                    "resposta": "DUKA: %d ensinamento(s) "
                     "guardados, MUSE." % len(entradas),
                     "ensinamentos": entradas})
             if self.path == "/erros":
                 if not self._autorizado():
                     return self._responder(
-                        403, "ULTRON: Só o aparelho "
+                        403, "DUKA: Só o aparelho "
                              "muse da rede privada, "
                              "colega.")
                 import erros_muse as _em
@@ -1081,7 +1867,7 @@ def _classe_porta(token, ips_muse_fn, pasta,
                 _diario_porta(pasta, "erros",
                               len(fila), "ok")
                 corpo = json.dumps(
-                    {"resposta": "ULTRON: %d erro(s) "
+                    {"resposta": "DUKA: %d erro(s) "
                      "esperando sua ajuda, MUSE."
                      % len(fila), "erros": fila},
                     ensure_ascii=False).encode()
@@ -1096,23 +1882,81 @@ def _classe_porta(token, ips_muse_fn, pasta,
                 return
             if self.path != "/ping":
                 return self._responder(
-                    404, "ULTRON: Porta errada, "
+                    404, "DUKA: Porta errada, "
                          "MUSE.")
             if not self._autorizado():
                 _diario_porta(pasta, "ping", 0,
                               "recusado")
                 return self._responder(
-                    403, "ULTRON: Só o aparelho "
+                    403, "DUKA: Só o aparelho "
                          "muse da rede privada, "
                          "colega.")
             _diario_porta(pasta, "ping", 0, "ok")
             return self._responder(
-                200, "ULTRON: Pong, MUSE — porta "
+                200, "DUKA: Pong, MUSE — porta "
                      "direta viva%s."
                      % ((" na " + versao)
                         if versao else ""))
 
         def do_POST(self):
+            return self._proteger(self._post_impl)
+
+        def _post_impl(self):
+            if urlparse(self.path).path == "/foto":
+                return self._foto_post()
+            if urlparse(self.path).path == \
+                    "/diagnostico":
+                return self._diagnostico_post()
+            if urlparse(self.path).path == "/fala":
+                dados = self._ler_json()
+                return self._fala(
+                    dados.get("texto")
+                    if isinstance(dados, dict)
+                    else None)
+            if self.path == "/sala":
+                quem = self._quem_sala()
+                if quem is None:
+                    _diario_porta(pasta, "sala", 0,
+                                  "recusado")
+                    return self._recusar_sala()
+                dados = self._ler_json()
+                # So muse publica como MUSE; celular
+                # tentando assinar MUSE leva 403 claro.
+                if (str((dados or {}).get("de") or "")
+                        .upper() == "MUSE"
+                        and quem != "muse"):
+                    _diario_porta(pasta, "sala", 0,
+                                  "muse_falso")
+                    return self._recusar_sala()
+                responder = sala_responder_fn or \
+                    _TRATADOR_SALA.get("fn")
+                if responder is None and not (
+                        quem == "muse" and str(
+                            (dados or {}).get("tipo")
+                            or "") == "resposta"):
+                    # Sem tratador nao marca visto: o
+                    # app guarda na fila e tenta de novo.
+                    return self._responder_json(503, {
+                        "sala": "duka", "versao": 1,
+                        "mensagens": [],
+                        "erro": "DUKA: Sala ainda "
+                                "ligando, Senhor — "
+                                "tenta de novo já já."})
+                import sala_app as _sala
+                resultado = _sala.receber_mensagem(
+                    dados, responder_fn=responder,
+                    pasta_dados=pasta, origem=quem)
+                _diario_porta(
+                    pasta, "sala",
+                    len(str(dados.get("texto") or "")),
+                    resultado.get("estado") or "?")
+                codigo = 400 if resultado.get(
+                    "estado") == "invalida" else 200
+                corpo = _sala.respostas_para_app(
+                    pasta_dados=pasta, versao=versao)
+                corpo["estado"] = resultado.get("estado")
+                corpo["id"] = resultado.get("id")
+                return self._responder_json(codigo, corpo)
             if self.path in ("/ensinamento",
                              "/atualizar-agora"):
                 if not self._autorizado():
@@ -1122,7 +1966,7 @@ def _classe_porta(token, ips_muse_fn, pasta,
                     _diario_porta(pasta, "atualizar-agora",
                                   0, "ok")
                     return self._responder(
-                        200, "ULTRON: Conferindo o "
+                        200, "DUKA: Conferindo o "
                              "correio agora, MUSE — se "
                              "tiver versão nova, instalo "
                              "e volto sozinho.")
@@ -1134,14 +1978,14 @@ def _classe_porta(token, ips_muse_fn, pasta,
                     fonte="muse", pasta=pasta)
                 if registro is None:
                     return self._responder(
-                        400, "ULTRON: Ensinamento vazio "
+                        400, "DUKA: Ensinamento vazio "
                              "ou só segredo, MUSE — não "
                              "guardei nada.")
                 _diario_porta(pasta, "ensinamento",
                               len(registro["texto"]),
                               "ok" if novo else "repetido")
                 return self._responder_json(200, {
-                    "resposta": "ULTRON: %s, MUSE — "
+                    "resposta": "DUKA: %s, MUSE — "
                     "fica no nosso diário, não "
                     "reaprendo." % (
                         "Aprendido e guardado" if novo
@@ -1154,18 +1998,18 @@ def _classe_porta(token, ips_muse_fn, pasta,
                 import resultados_muse as _rm
                 marcados=_rm.marcar_visto(dados.get("ids") or [],pasta=pasta)
                 _diario_porta(pasta,"resultados/visto",marcados,"ok")
-                return self._responder(200,"ULTRON: %d resultado(s) marcados como vistos, MUSE."%marcados)
+                return self._responder(200,"DUKA: %d resultado(s) marcados como vistos, MUSE."%marcados)
             if self.path == "/avisos/visto":
                 if not self._autorizado(): return self._recusar()
                 dados=self._ler_json()
                 import avisos_muse as _am
                 marcados=_am.marcar_visto(dados.get("ids") or [],pasta=pasta)
                 _diario_porta(pasta,"avisos/visto",marcados,"ok")
-                return self._responder(200,"ULTRON: %d aviso(s) marcados como vistos, MUSE."%marcados)
+                return self._responder(200,"DUKA: %d aviso(s) marcados como vistos, MUSE."%marcados)
             if self.path == "/erros/visto":
                 if not self._autorizado():
                     return self._responder(
-                        403, "ULTRON: Só o aparelho "
+                        403, "DUKA: Só o aparelho "
                              "muse da rede privada, "
                              "colega.")
                 try:
@@ -1183,18 +2027,18 @@ def _classe_porta(token, ips_muse_fn, pasta,
                 _diario_porta(pasta, "erros/visto",
                               marcados, "ok")
                 return self._responder(
-                    200, "ULTRON: %d erro(s) marcados "
+                    200, "DUKA: %d erro(s) marcados "
                          "como vistos, MUSE. Obrigado."
                          % marcados)
             if self.path != "/conversa":
                 return self._responder(
-                    404, "ULTRON: Porta errada, "
+                    404, "DUKA: Porta errada, "
                          "MUSE.")
             if not self._autorizado():
                 _diario_porta(pasta, "conversa", 0,
                               "recusado")
                 return self._responder(
-                    403, "ULTRON: Só o aparelho "
+                    403, "DUKA: Só o aparelho "
                          "muse da rede privada, "
                          "colega.")
             try:
@@ -1206,7 +2050,7 @@ def _classe_porta(token, ips_muse_fn, pasta,
                 texto = str(dados.get("texto") or "")
             except Exception:
                 return self._responder(
-                    400, "ULTRON: Não li a "
+                    400, "DUKA: Não li a "
                          "mensagem, MUSE.")
             codigo, resposta = responder_muse(
                 texto, pasta=pasta, versao=versao,
@@ -1249,9 +2093,20 @@ def abrir_porta_muse(pasta=None, versao="",
             estado=(estado_fn or estado_pc)()
             return (estado.get("ips_muse") or [],
                     _aparelho_muse_confiavel(estado,pasta=pasta))
+
+        def _ips_sala():
+            estado = (estado_fn or estado_pc)()
+            return {
+                "ips_muse": estado.get("ips_muse") or [],
+                "muse_ok": _aparelho_muse_confiavel(
+                    estado, pasta=pasta),
+                "ips_celular": estado.get(
+                    "ips_celular") or [],
+                "celular_ok": _aparelho_sala_confiavel(
+                    estado, pasta=pasta)}
         classe = _classe_porta(
             token, _ips_muse, pasta, versao,
-            tratador)
+            tratador, ips_sala_fn=_ips_sala)
         fabrica = servidor_fn or ThreadingHTTPServer
         servidor = fabrica((ip, PORTA_MUSE), classe)
         _PORTA["servidor"] = servidor
