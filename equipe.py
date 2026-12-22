@@ -119,8 +119,12 @@ def eh_composto(objetivo):
     if re.search(r"\b(e depois|depois|em seguida|"
                  r"tambem|alem disso)\b", t):
         return True
+    # v7.29.0: virgula comum e "e" de nome
+    # ("conversa aberta e tua memoria") nao
+    # quebram objetivo — so separador de tarefa.
     partes = [p for p in re.split(
-        r"\s+e\s+|;|,", t) if len(p.strip()) > 3]
+        r"\s+e depois\s+|;|\s+e tambem\s+", t)
+        if len(p.strip()) > 3]
     if len(partes) >= 2:
         return True
     return bool(re.search(
@@ -133,9 +137,21 @@ def eh_composto(objetivo):
 def quebrar(objetivo):
     """Mestre: quebra em tarefas curtas."""
     bruto = str(objetivo or "").strip()
+    # v7.29.0: so corta em separador de tarefa
+    # de verdade. "e" antes de verbo de acao
+    # corta; "e tua memoria" (nome) nao corta,
+    # virgula comum nunca corta.
+    _verbos = (
+        "abre|fecha|liga|desliga|cria|monta|"
+        "pesquisa|procura|compara|conserta|"
+        "arruma|melhora|organiza|prepara|"
+        "planeja|mostra|confere|verifica|"
+        "limpa|atualiza|manda|envia|tira|"
+        "coloca|anota|lista|resume|explica")
     partes = re.split(
         r"\s+e depois\s+|\s+depois\s+|;|"
-        r"\s+e tambem\s+|\s+e\s+(?=[a-z])",
+        r"\s+e tambem\s+|"
+        r"\s+e\s+(?=(?:" + _verbos + r")\b)",
         _norm(bruto))
     tarefas = [p.strip(" .,") for p in partes
                if len(p.strip()) > 3]

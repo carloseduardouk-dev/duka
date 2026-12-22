@@ -1,4 +1,22 @@
-# sala_app.py — DUKA v7.26.9 (base v7.26.8)
+# sala_app.py — DUKA v7.31.3 (base v7.30.3)
+# v7.30.0: notificacao basica no APK (ordem do
+# Senhor 21/12 18:05, ideia do print @asn.web):
+# evento estruturado na sala tipo=notificacao
+# (desconhecido / ordem-concluida; caiu/voltou o
+# APK percebe sozinho). Desconhecido: o APK so
+# avisa fora de casa ou origem=portao (camera do
+# portao ainda nao existe, gancho pronto); em
+# casa, silencio desse tipo. Ordem concluida
+# avisa sempre. Um aviso por episodio (id fixo),
+# segredo nunca entra.
+# v7.29.8: foto+recado de acao vira ORDEM-PRA-MUSE
+# publicada na sala + pendencia com um lembrete so
+# (20 min sem resposta dela); "Muse" curto apos a
+# pergunta antiga de foto = mostra pra Muse.
+# v7.28.6 correcao 21/12 07:19: notificacao pode
+# ficar; so duplicata identica em rajada suprime
+# na origem e presenca e 1 por versao. Conversa
+# compacta com rolagem e no APK 0.53.
 # v7.26.9: timer libera a vez apos o prazo
 # (pedido lento nao segura a rajada) e seq nasce
 # na chegada, antes de historico/dedup.
@@ -176,7 +194,8 @@ def _agora_iso(agora=None):
 def acrescentar_resposta(texto, de="DUKA",
                         pasta_dados=None, agora=None,
                         resposta_a="", id_msg="",
-                        quando_iso="", tipo="", seq=0):
+                        quando_iso="", tipo="", seq=0,
+                        extras=None):
     """Acrescenta resposta assinada preservando tudo
     que ja estava (inclusive MUSE). Devolve a
     mensagem gravada ou None se so sobrou segredo."""
@@ -201,6 +220,29 @@ def acrescentar_resposta(texto, de="DUKA",
         return None
     with _LOCK:
         dados = ler_respostas(pasta_dados)
+        # v7.28.8: dedup nunca engole resposta a
+        # pedido direto (prova 21/12: pergunta ficou
+        # sem resposta nenhuma na sala).
+        if de == "DUKA" and not resposta_a:
+            agora_ref = agora or datetime.now(BRT)
+            for m in reversed(dados.get("mensagens") or []):
+                if str(m.get("de") or "").upper() != "DUKA":
+                    continue
+                try:
+                    q = datetime.fromisoformat(str(m.get("quando") or ""))
+                except Exception:
+                    continue
+                if q.tzinfo is None:
+                    q = q.replace(tzinfo=BRT)
+                idade = (agora_ref - q).total_seconds()
+                if idade < 0 or idade > 600:
+                    continue
+                ant = str(m.get("texto") or "")
+                if ant == limpo and idade <= 300:
+                    return None
+                if (limpo.startswith("Não consegui pensar")
+                        and ant.startswith("Não consegui pensar")):
+                    return None
         if id_msg and any(
                 str(m.get("id")) == str(id_msg)
                 for m in dados.get("mensagens") or []
@@ -223,6 +265,10 @@ def acrescentar_resposta(texto, de="DUKA",
         }
         if tipo:
             msg["tipo"] = tipo
+        if extras:
+            for _k, _v in extras.items():
+                if _k in ("evento", "origem") and _v:
+                    msg[_k] = str(_v)[:40]
         if resposta_a:
             msg["resposta_a"] = resposta_a
         if seq:
@@ -238,6 +284,32 @@ def acrescentar_resposta(texto, de="DUKA",
             json.dump(dados, f, ensure_ascii=False)
         os.replace(tmp, caminho)
         return msg
+
+
+EVENTOS_NOTIFICACAO = ("desconhecido",
+                       "ordem-concluida")
+
+
+def publicar_notificacao(evento, texto, origem="",
+                         id_msg="", de="DUKA",
+                         pasta_dados=None, agora=None,
+                         subir=True, runner=None):
+    """Evento estruturado pro APK notificar no
+    celular (v7.30.0). So evento conhecido, texto
+    limpo (segredo fora), id fixo dedupa episodio.
+    Quem decide avisar e o APK (modo presenca:
+    desconhecido so fora de casa ou portao)."""
+    if evento not in EVENTOS_NOTIFICACAO:
+        return None
+    msg = acrescentar_resposta(
+        texto, de=de, pasta_dados=pasta_dados,
+        agora=agora, id_msg=id_msg,
+        tipo="notificacao",
+        extras={"evento": evento,
+                "origem": origem})
+    if msg is not None and subir:
+        _subir_em_thread(pasta_dados, runner)
+    return msg
 
 
 def _rodar(args, timeout=45):
@@ -307,12 +379,20 @@ def subir_respostas(pasta_dados=None, runner=None,
 
 
 def presenca_necessaria(pasta_dados=None, agora=None,
-                        janela_min=25):
+                        janela_min=25, versao=""):
     """Selo do app acende com resposta DUKA nos
     ultimos 30 min; presenca so se nao houver uma
     recente (sem spam a cada ciclo)."""
     dados = ler_respostas(pasta_dados)
     agora = agora or datetime.now(BRT)
+    # 1 presenca por versao: mesma versao ja
+    # anunciada nunca repete (era a cada 25 min).
+    if versao:
+        ja = any(
+            "do pc acordado" in str(m.get("texto") or "").lower()
+            and versao in str(m.get("texto") or "")
+            for m in dados.get("mensagens") or [])
+        return not ja  # versao nova anuncia 1 vez
     for msg in reversed(dados.get("mensagens") or []):
         if str(msg.get("de") or "").upper() != "DUKA":
             continue
@@ -334,7 +414,7 @@ def registrar_presenca(pasta_dados=None, agora=None,
     """Uma mensagem de presenca por abertura/janela:
     'DUKA do PC acordado, Senhor'. None se ja houver
     sinal recente."""
-    if not presenca_necessaria(pasta_dados, agora=agora):
+    if not presenca_necessaria(pasta_dados, agora=agora, versao=versao):
         return None
     texto = "DUKA do PC acordado, Senhor — tô na sala."
     if versao:
@@ -453,6 +533,12 @@ def conferir(responder_fn, pasta_dados=None, agora=None,
             resposta = None
             erro = re.sub(r"\s+", " ", str(exc))[:160]
         if resposta:
+            try:
+                import conhecidos_rapidos as _cr_t
+                _cr_t.registrar_troca(
+                    msg["texto"], resposta)
+            except Exception:
+                pass
             if acrescentar_resposta(
                     resposta, pasta_dados=pasta_dados,
                     agora=agora, resposta_a=msg["id"]):
@@ -691,6 +777,10 @@ def respostas_para_app(pasta_dados=None, agora=None,
                            subir=False)
     except Exception:
         pass
+    try:
+        verificar_ordens_muse(pasta_dados, agora)
+    except Exception:
+        pass
     dados = ler_respostas(pasta_dados)
     # Conversa dos tres: respostas MUSE/DUKA +
     # historico de=DUDA + entrada do correio ainda
@@ -709,11 +799,19 @@ def respostas_para_app(pasta_dados=None, agora=None,
                     "quando": m.get("quando") or ""})
     except Exception:
         entrada = []
+    todas = _mesclar_mensagens(
+        dados.get("mensagens"),
+        historico_duda(pasta_dados), entrada)
+    limpas, ultimo = [], None
+    for m in todas:
+        chave = (str(m.get("de") or ""),
+                 str(m.get("texto") or ""))
+        if chave == ultimo:
+            continue
+        ultimo = chave
+        limpas.append(m)
     return {"sala": "duka", "versao": 1,
-            "mensagens": _mesclar_mensagens(
-                dados.get("mensagens"),
-                historico_duda(pasta_dados),
-                entrada)}
+            "mensagens": limpas}
 
 
 
@@ -939,13 +1037,190 @@ def resposta_local_tpr(texto, pasta_dados=None):
     return None
 
 
+def _ultima_duka(pasta_dados=None):
+    try:
+        msgs = ler_respostas(pasta_dados).get(
+            "mensagens") or []
+        for m in reversed(msgs):
+            if str(m.get("de") or "").upper() \
+                    == "DUKA":
+                return str(m.get("texto") or "")
+    except Exception:
+        pass
+    return ""
+
+
+def publicar_ordem_muse(ordem, pasta_dados=None,
+                        agora=None):
+    """Ordem do Senhor pra Muse na sala, formato
+    ORDEM-PRA-MUSE + pendencia pra acompanhar.
+    Dedup: mesma foto+recado em 10 min nao duplica."""
+    agora = agora or datetime.now(BRT)
+    ts = agora.timestamp()
+    with _LOCK:
+        estado = carregar_estado(pasta_dados)
+        ordens = [o for o in (
+            estado.get("ordens_muse") or [])
+            if isinstance(o, dict)]
+        for o in ordens:
+            if o.get("arquivo") == ordem.get(
+                    "arquivo") and o.get(
+                    "recado") == ordem.get("recado") \
+                    and ts - float(
+                        o.get("quando_ts") or 0) < 600 \
+                    and not o.get("respondida"):
+                return o
+        registro = {
+            "arquivo": ordem.get("arquivo") or "",
+            "recado": ordem.get("recado") or "",
+            "tipo": ordem.get("tipo") or "foto",
+            "quando_ts": ts, "lembrete": False,
+            "respondida": False}
+        ordens.append(registro)
+        estado["ordens_muse"] = ordens[-50:]
+        _salvar_estado(estado, pasta_dados)
+    try:
+        import aula_falar as _aula
+        acrescentar_resposta(
+            _aula.texto_ordem_pra_muse(ordem),
+            de="DUKA", pasta_dados=pasta_dados,
+            agora=agora)
+    except Exception:
+        pass
+    return registro
+
+
+def verificar_ordens_muse(pasta_dados=None,
+                          agora=None, prazo_min=20):
+    """Acompanha ordem pra Muse: respondeu na sala
+    depois da ordem = fecha; 20 min sem resposta =
+    UM lembrete so, sem spam. Devolve lembretes."""
+    agora = agora or datetime.now(BRT)
+    ts = agora.timestamp()
+    lembretes = []
+    concluidas = []
+    try:
+        msgs = ler_respostas(pasta_dados).get(
+            "mensagens") or []
+    except Exception:
+        msgs = []
+    muse_ts = []
+    for m in msgs:
+        if str(m.get("de") or "").upper() != "MUSE":
+            continue
+        try:
+            q = datetime.fromisoformat(
+                str(m.get("quando") or ""))
+            if q.tzinfo is None:
+                q = q.replace(tzinfo=BRT)
+            muse_ts.append(q.timestamp())
+        except Exception:
+            continue
+    with _LOCK:
+        estado = carregar_estado(pasta_dados)
+        ordens = [o for o in (
+            estado.get("ordens_muse") or [])
+            if isinstance(o, dict)]
+        mudou = False
+        for o in ordens:
+            if o.get("respondida"):
+                continue
+            quando = float(o.get("quando_ts") or 0)
+            if any(t > quando for t in muse_ts):
+                o["respondida"] = True
+                mudou = True
+                concluidas.append(o)
+            elif not o.get("lembrete") and \
+                    ts - quando >= prazo_min * 60:
+                o["lembrete"] = True
+                mudou = True
+                lembretes.append(o)
+        if mudou:
+            estado["ordens_muse"] = ordens[-50:]
+            _salvar_estado(estado, pasta_dados)
+    for o in concluidas:
+        # v7.30.0: ordem respondida = notificacao
+        # ordem-concluida no APK (uma vez, na
+        # transicao; id fixo dedupa).
+        try:
+            publicar_notificacao(
+                "ordem-concluida",
+                "Ordem concluída, Senhor: a Muse "
+                "respondeu na sala (recado: \"%s\")."
+                % (o.get("recado") or "foto"),
+                origem="sala",
+                id_msg="notif-ordem-%s" % int(
+                    float(o.get("quando_ts") or 0)),
+                pasta_dados=pasta_dados, agora=agora)
+        except Exception:
+            pass
+    for o in lembretes:
+        try:
+            acrescentar_resposta(
+                "MUSE, lembrete da ORDEM-PRA-MUSE "
+                "do Senhor: foto %s — recado: "
+                "\"%s\". Ainda sem resposta aqui "
+                "na sala." % (
+                    o.get("arquivo") or "?",
+                    o.get("recado") or ""),
+                de="DUKA", pasta_dados=pasta_dados,
+                agora=agora)
+        except Exception:
+            pass
+    return lembretes
+
+
 def _resposta_aula(texto, pasta_dados=None):
     """Aula 20/12 21:00 na sala: foto+recado,
     local direto, correcao (desconhecido/
     impossivel/ambiguo/mencao). None = caminho
     normal. Nunca chave, nunca inventar."""
     try:
+        import conhecidos_rapidos as _cr_sala
+        # Maratona r7: follow-up de conta na sala
+        # do Senhor ("e vezes 3" sobre a ultima
+        # resposta) resolve local, igual a porta;
+        # antes a sala nao tinha memoria de troca.
+        _fu = _cr_sala.followup(texto)
+        if _fu and _fu[0] == "conta":
+            _resp_fu = _fu[1] + ", Senhor."
+            _cr_sala.registrar_troca(texto,
+                                     _resp_fu)
+            return _resp_fu
+        _versao_sala = ""
+        try:
+            import atualizador as _at_sala
+            _versao_sala = str(
+                _at_sala.versao_atual() or "")
+            if _versao_sala and not \
+                    _versao_sala.startswith("v"):
+                _versao_sala = "v" + _versao_sala
+        except Exception:
+            _versao_sala = ""
+        _r = _cr_sala.responder(
+            texto, versao=_versao_sala)
+        if _r:
+            _cr_sala.registrar_troca(texto, _r)
+            return _r
+    except Exception:
+        pass
+    try:
         import aula_falar as _aula
+        # Escolha curta apos a pergunta antiga de
+        # foto ("Muse") antes de qualquer identidade.
+        escolha = _aula.resposta_escolha_foto(
+            texto, _ultima_duka(pasta_dados))
+        if escolha:
+            if "Mostrado pra Muse" in escolha:
+                publicar_ordem_muse(
+                    {"arquivo": "(foto da conversa)",
+                     "recado": "mostrar pra Muse",
+                     "tipo": "mostrar_muse"},
+                    pasta_dados)
+            return escolha
+        ordem = _aula.ordem_pra_muse(texto)
+        if ordem:
+            publicar_ordem_muse(ordem, pasta_dados)
         foto = _aula.resposta_foto_recado(texto)
         if foto:
             return foto
@@ -973,6 +1248,61 @@ def _resposta_aula(texto, pasta_dados=None):
         return None
 
 
+def _resposta_casa_recursos(texto, pasta_dados=None,
+                            subir=True, runner=None):
+    """v7.30.3: 'explora a casa', 'atualiza a casa'
+    e 've as atualizacoes da casa' na sala sao
+    comando conhecido deterministico, sem cerebro
+    (antes caiam no cerebro e morriam no 'nao
+    consegui pensar'). Ack na hora, resultado
+    publicado na sala quando terminar. None = nao
+    e comando da casa."""
+    try:
+        import casa_pagina as _cp_sala
+        pedido = _cp_sala.reconhecer(texto)
+    except Exception:
+        return None
+    if not pedido:
+        return None
+    if pedido.get("negado"):
+        return "Beleza, Senhor. Não mexo nisso."
+    acao = pedido.get("acao")
+    if acao not in ("explorar_casa",
+                    "atualizar_casa_pipeline",
+                    "atualizacoes"):
+        return None
+    def _rodar():
+        try:
+            import casa_recursos as _rec_sala
+            if acao == "explorar_casa":
+                _ok, texto_r, _d = \
+                    _rec_sala.explorar_casa(
+                        pasta=pasta_dados)
+            elif acao == "atualizacoes":
+                _ok, texto_r, _d = \
+                    _rec_sala.texto_atualizacoes_casa(
+                        pasta=pasta_dados)
+            else:
+                _ok, texto_r, _d = \
+                    _rec_sala.atualizar_casa(
+                        pasta=pasta_dados)
+        except Exception as exc:
+            texto_r = (
+                "Tropecei na casa agora, Senhor "
+                "(%s) — confesso sem fingir que "
+                "fiz." % type(exc).__name__)
+        acrescentar_resposta(
+            texto_r, de="DUKA",
+            pasta_dados=pasta_dados)
+        if subir:
+            _subir_em_thread(pasta_dados, runner)
+    threading.Thread(
+        target=_rodar, daemon=True,
+        name="duka-casa-recursos-sala").start()
+    return ("Olhando a casa, Senhor — um instante. "
+            "Te respondo aqui quando terminar.")
+
+
 def receber_mensagem(dados, responder_fn=None,
                      pasta_dados=None, agora=None,
                      subir=True, runner=None,
@@ -992,7 +1322,8 @@ def receber_mensagem(dados, responder_fn=None,
     if not msg_id or not texto:
         return {"estado": "invalida", "id": msg_id}
     if tipo not in ("conversa", "suporte",
-                    "resposta", "comando"):
+                    "resposta", "comando",
+                    "notificacao"):
         tipo = "conversa"
     de = str(dados.get("de") or "DUDA").upper()
     if de not in ("DUDA", "MUSE"):
@@ -1005,6 +1336,8 @@ def receber_mensagem(dados, responder_fn=None,
                 "id": msg_id}
     if origem == "celular":
         de = "DUDA"
+    if tipo == "notificacao" and de != "MUSE":
+        tipo = "conversa"
     # v7.26.9: seq na chegada de verdade.
     # v7.27.6: pedido da MUSE (treino/ordem dela)
     # tambem entra na fila ordenada — antes furava
@@ -1021,6 +1354,25 @@ def receber_mensagem(dados, responder_fn=None,
         "quando": str(dados.get("quando") or
                       _agora_iso(agora)),
     }
+    if de == "MUSE" and tipo == "notificacao":
+        # Muse dispara ordem concluida pela sala
+        # (v7.30.0); evento fora da lista recusa.
+        if texto_limpo(texto) != texto:
+            return {"estado": "recusada_segredo",
+                    "id": msg_id}
+        msg = publicar_notificacao(
+            str(dados.get("evento") or
+                "ordem-concluida"),
+            texto, origem=str(
+                dados.get("origem") or "sala"),
+            id_msg=msg_id, de="MUSE",
+            pasta_dados=pasta_dados, agora=agora,
+            subir=subir, runner=runner)
+        if msg is None:
+            return {"estado": "repetida_ou_evento_"
+                    "desconhecido", "id": msg_id}
+        return {"estado": "publicada", "id": msg_id,
+                "resposta": msg}
     if de == "MUSE" and tipo == "resposta":
         # Muse falando na sala: publica assinado,
         # sem cerebro, sem resposta do DUKA.
@@ -1089,6 +1441,19 @@ def receber_mensagem(dados, responder_fn=None,
                 "id": msg_id}
     resposta_texto = None
     erro = ""
+    casa_rec = _resposta_casa_recursos(
+        texto, pasta_dados, subir, runner)
+    if casa_rec:
+        if registrar_fn is not None:
+            try:
+                registrar_fn(mensagem, True)
+            except Exception:
+                pass
+        msg = _ordem_responder(
+            msg_id, casa_rec, pasta_dados,
+            subir, runner)
+        return {"estado": "respondida", "id": msg_id,
+                "resposta": msg, "erro": ""}
     local_tpr = _resposta_aula(texto, pasta_dados)
     if local_tpr:
         if registrar_fn is not None:

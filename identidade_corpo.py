@@ -459,7 +459,7 @@ def registrar_conhecido(cfg, nome, assin, andar=None,
     nome = " ".join(str(nome or "").split()).strip()
     assin = _assinatura_valida(assin)
     comodo = str(comodo or "").strip().lower()
-    if not nome or nome.lower() in ("carlos", "duda", "senhor"):
+    if not nome or nome.lower() in ("carlos", "duda", "senhor", "muse", "duka", "ultron"):
         return {"registrado": False, "nome": nome,
                 "amostras": 0, "comodo": comodo}
     conhecidos = cfg.get("pessoas_conhecidas_corpo")

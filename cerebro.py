@@ -565,6 +565,17 @@ def eh_sensivel(texto):
                           r"|\b\d{11}\b", str(texto or "")))
 
 
+def _modo_offline():
+    """v7.29.1: modo offline persistido (local_first).
+    Ligado = zero nuvem em conversa/tarefa, sem
+    subir escondido se o local cair."""
+    try:
+        import local_first as _lf
+        return bool(_lf.modo_offline())
+    except Exception:
+        return False
+
+
 def rotear_pergunta(texto, local_disponivel=True,
                     nuvem_disponivel=True, pressa=None):
     """Decisao do automatico: {destino, motivo, sensivel,
@@ -607,11 +618,21 @@ def rotear_pergunta(texto, local_disponivel=True,
                        4.0 if nivel in ("dificil",
                                         "codigo")
                        else 8.0)
-    base = {"sensivel": sensivel, "tarefa": tarefa,
+    offline = _modo_offline()
+    base = {"offline": offline,
+            "sensivel": sensivel, "tarefa": tarefa,
             "pressa": bool(pressa), "nivel": nivel,
             "orcamento_local_s": orcamento_local,
             "codigo": tarefa == "codigo",
             "reserva_codigo": reserva_codigo}
+    if offline:
+        # v7.29.1: offline vale pra tudo (sensivel ja
+        # era so local). Sem local, confessa — nunca
+        # sobe pra nuvem escondido.
+        return dict(base, destino="local",
+                    privado=privado,
+                    motivo="modo offline: so cerebro "
+                           "local, zero nuvem")
     if privado:
         if local_disponivel:
             return dict(base, destino="local", privado=True,
@@ -633,8 +654,8 @@ def rotear_pergunta(texto, local_disponivel=True,
                     "escada" if reserva_codigo else
                     "pergunta difícil: tento aqui e "
                     "subo a escada" if nivel == "dificil"
-                    else "pergunta simples, aqui "
-                         "dentro" if nivel == "simples"
+                    else "pergunta simples: local "
+                         "primeiro" if nivel == "simples"
                     else "conversa daqui de casa"))
     return dict(
         base, destino="nuvem", privado=False,
@@ -685,6 +706,10 @@ def aplicar_roteamento(ordem, decisao, cooldowns=None,
     if decisao.get("sensivel") or decisao.get("privado"):
         ordem = [item for item in ordem
                  if item[0] == "ollama"]
+    if decisao.get("offline") or _modo_offline():
+        # v7.29.1: offline nao tem nuvem nem fixada.
+        return [item for item in ordem
+                if item[0] == "ollama"]
     ordem = ajustar_reserva_codigo(ordem, decisao)
     if fixado:
         # Motor fixado pelo Senhor (v7.9.1) vai
@@ -805,6 +830,12 @@ def selo_rota(provedor, decisao=None, falhas=None):
     """Selo da Conversa dizendo onde rodou + por que.
     Codigo resolvido pela vaga NVIDIA: o selo marca
     a reserva de codigo pelo nome (Nemotron)."""
+    if (decisao or {}).get("offline") or (
+            str(provedor or "").lower()
+            in ("ollama", "local") and _modo_offline()):
+        return ("[local/offline] pensei com o "
+                "cerebro local daqui de casa · modo "
+                "offline, zero nuvem", True)
     if (decisao or {}).get("destino") == "nenhum":
         return ("⬢ nenhum cérebro · senha/chave "
                 "barrada aqui dentro", True)
@@ -1371,9 +1402,15 @@ def frase_reserva(falhas=None, evitar=""):
     simples, nomeando o que falhou (v7.9.2).
     Nunca finge resposta nem mostra erro cru."""
     if _failover is not None:
-        return _failover.confessar_todos_mortos(falhas)
-    return ("Não consegui pensar agora, Senhor. "
-            "Comando local conhecido eu faço.")
+        frase = _failover.confessar_todos_mortos(falhas)
+        if frase and frase != evitar:
+            return frase
+    # v7.28.7: nao repete a mesma frase de reserva
+    for frase in _FRASES_RESERVA:
+        if frase != evitar and frase != _ultima_frase_reserva[0]:
+            _ultima_frase_reserva[0] = frase
+            return frase
+    return _FRASES_RESERVA[0]
 
 
 def _motivo_falha_curto(falha):
@@ -1500,12 +1537,19 @@ def timeout_tentativa(provedor, tem_reserva=False,
     orcamento de sobra; simples/conversa 8 s com
     reserva; ultimo/unico (privado) 15 s. O
     orcamento total da escada corta antes da soma."""
+    # v7.28.7: conversa/simples nao arrasta 14+14s
+    # em serie (prova 21/12: 31s pra falhar). Local
+    # leve 6s, nuvem 8s; dificil/codigo igual.
     if provedor == "ollama":
         if not tem_reserva:
             return TIMEOUT_GERACAO_OLLAMA
         if tarefa in ("dificil", "codigo"):
             return TIMEOUT_LOCAL_DIFICIL
+        if tarefa in ("conversa", "simples", None, ""):
+            return 6.0
         return TIMEOUT_OLLAMA_COM_RESERVA
+    if tarefa in ("conversa", "simples", None, ""):
+        return 8.0
     return TIMEOUT_NUVEM
 
 
@@ -1611,6 +1655,12 @@ def chamar_com_failover_detalhado(prompt, ordem, chamadores,
     gravam em failover_leve (fora do zip)."""
     falhas = list(falhas_previas or [])
     ordem = list(ordem or [])
+    if _modo_offline():
+        # v7.29.1 defesa em profundidade: mesmo se
+        # quem chamou esquecer o filtro, offline
+        # nao chama nuvem nenhuma.
+        ordem = [item for item in ordem
+                 if item[0] == "ollama"]
     # v7.3.8: orcamento total curto. Cada tentativa
     # recebe no maximo o que resta; restando menos de
     # 2 s, nem tenta — confessa curto em vez de deixar
@@ -1618,6 +1668,9 @@ def chamar_com_failover_detalhado(prompt, ordem, chamadores,
     relogio = relogio or time.time
     orcamento = ORCAMENTO_CEREBRO_S \
         if orcamento_s is None else float(orcamento_s)
+    if orcamento_s is None and tarefa in (
+            "conversa", "simples", None, ""):
+        orcamento = 14.0  # v7.28.7 conversa curta
     inicio_escada = relogio()
     # v7.9.4: cooldown nao prende tudo. Se TODOS da
     # escada estao descansando, tenta o de menor
@@ -1872,6 +1925,9 @@ def chamar_cerebros_paralelos(prompt, ordem, chamadores,
     menos de 2 vivos) — ai a escada de sempre
     decide. Plano traz modo/motivo/papeis/selo."""
     if _paralelos is None:
+        return None
+    if _modo_offline() or (decisao or {}).get(
+            "offline"):
         return None
     vivos = _vivos_paralelo(ordem, estado_pasta)
     plano = _paralelos.planejar(

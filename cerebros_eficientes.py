@@ -190,7 +190,13 @@ def proxima_acao(provedor, item, nota=None):
                 "recusada; não adianta insistir nela)"
                 % SITES_CHAVE.get(provedor,
                                   "página oficial"))
-    if motivo == "modelo_invalido":
+    if motivo in ("modelo_invalido", "http_410",
+                  "http_404"):
+        if provedor == "nvidia":
+            return ("modelo aposentado pelo "
+                    "provedor; eu tento o próximo "
+                    "do catálogo sozinho e confesso "
+                    "se nenhum responder")
         return ("trocar o modelo %s por um do "
                 "catálogo na aba Cérebro e testar de "
                 "novo" % (modelo or "atual"))

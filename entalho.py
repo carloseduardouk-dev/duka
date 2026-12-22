@@ -1,4 +1,19 @@
-# entalho.py — DUKA v7.26.3 (base v7.26.2)
+# entalho.py — DUKA v7.31.3 (base v7.30.3)
+# v7.30.0: desconhecido (telegram_aviso com foto)
+# tambem publica notificacao estruturada na sala
+# pro APK avisar no celular (modo presenca no
+# app: so fora de casa ou camera do portao).
+# v7.29.8: ordem pra Muse pela foto+recado e
+# limpeza do cadastro errado Muse conhecido.
+# v7.29.7: descanso da casa sem caixa rosa
+# (erro 21/12 15:03): varredura total dos
+# storages lovelace (absoluto LAN/nulo nao
+# sobrevivem), auto-reparo boot/vigia 15 min
+# uma vez por episodio, relay fechado do
+# Senhor com as duas frases do descanso.
+# v7.29.6: 3 furos baratos do estresse 21/12
+# (versao leitura, typo conhecido, foto sem
+# anexo) — ver conhecidos_rapidos.py/LEIA-ME.
 # v7.26.3: aula portugues/falar/correcao (ver
 # aula_falar/sala_app/conecta_tudo/aulas_muse);
 # chave que falhou nao vira tutorial na resposta
@@ -2692,6 +2707,14 @@ class EntalhoAssistente(QWidget):
         self._timer_virada_dia.timeout.connect(
             self._verificar_virada_dia)
         self._timer_virada_dia.start(30000)
+        # Heartbeat barato (v7.29.0, dream team):
+        # checklist sem cerebro a cada 15 min,
+        # silencio se nada mudou, um aviso por
+        # episodio, respeita dorme/madrugada.
+        self._timer_heartbeat = QTimer(self)
+        self._timer_heartbeat.timeout.connect(
+            self._checar_heartbeat)
+        self._timer_heartbeat.start(15 * 60 * 1000)
         # Dia anterior nao consolidado (PC desligado a
         # meia-noite): resumo/fatos entram na memoria em
         # segundo plano, sem travar a abertura.
@@ -2867,6 +2890,28 @@ class EntalhoAssistente(QWidget):
         self._timer_olhos_casa.timeout.connect(
             self._religar_olhos_casa)
         self._timer_olhos_casa.start(60 * 1000)
+        # v7.29.7: vigia do descanso a cada
+        # 15 min (leitura por contagens; so
+        # repara/avisa se absoluto/nulo voltar,
+        # uma vez por episodio).
+        self._timer_vigia_descanso = QTimer()
+        self._timer_vigia_descanso.timeout.connect(
+            self._vigia_descanso_periodica)
+        self._timer_vigia_descanso.start(
+            15 * 60 * 1000)
+        # v7.30.2: vigia de atualizacoes da casa
+        # (ordem do Senhor: aprender a atualizar a
+        # casa igual o PC). Confere no boot e a
+        # cada 6h, avisa UMA vez por episodio com
+        # nome/versao; instalar so na ordem dele
+        # ('atualiza a casa'), com backup provado.
+        self._timer_vigia_updates_casa = QTimer()
+        self._timer_vigia_updates_casa.timeout.connect(
+            self._vigia_updates_casa_periodica)
+        self._timer_vigia_updates_casa.start(
+            6 * 60 * 60 * 1000)
+        QTimer.singleShot(
+            120000, self._vigia_updates_casa_periodica)
         # Graca do clique na manchete (v7.1.3): hover com
         # manchete clicavel espera 1 s antes de expandir.
         self._timer_expandir_manchete = QTimer()
@@ -6867,6 +6912,40 @@ class EntalhoAssistente(QWidget):
             except Exception:
                 pass
         threading.Thread(target=_rodar, daemon=True).start()
+
+    def _checar_heartbeat(self):
+        """Heartbeat v7.29.0: probes baratas locais,
+        sem cerebro e sem rede. So fala se algo
+        mudou (um aviso por episodio)."""
+        try:
+            import dream_team as _dt_hb
+            probes = {}
+            try:
+                import sys as _sys_hb
+                _mv = _sys_hb.modules.get("modo_vivo")
+                _serv = getattr(_mv, "_servico", None) \
+                    if _mv else None
+                if _serv is not None:
+                    _olhos = _serv.estado_olhos()
+                    probes["olhos_abertos"] = bool(
+                        _olhos.get("thread")
+                        or _olhos.get("config", True))
+                    if _olhos.get("dormindo"):
+                        return
+            except Exception:
+                pass
+            try:
+                import resultados_muse as _rm_hb
+                probes["erros_novos"] = int(
+                    _rm_hb.pendentes().get("erros")
+                    or 0)
+            except Exception:
+                pass
+            aviso = _dt_hb.checar_heartbeat(probes)
+            if aviso:
+                self.adicionar_mensagem_ultron(aviso)
+        except Exception:
+            pass
 
     def _verificar_virada_dia(self, agora=None):
         """Meia-noite com ele aberto: consolida ontem na
@@ -13684,6 +13763,29 @@ class EntalhoAssistente(QWidget):
                 # so Telegram. Foto so de desconhecido.
                 foto = evento.get("foto") or ""
                 if foto:
+                    # v7.30.0: mesmo episodio, aviso no
+                    # APK tambem (id fixo do episodio,
+                    # um por episodio). O app decide
+                    # pelo modo presenca; aqui so
+                    # publica o evento, sem foto.
+                    try:
+                        import sala_app as _sala_notif
+                        _comodo = str(evento.get(
+                            "comodo") or "casa")
+                        _sala_notif.\
+                            publicar_notificacao(
+                            "desconhecido",
+                            "Pessoa sem nome na %s, "
+                            "Senhor. Foto e pergunta "
+                            "na conversa." % _comodo,
+                            origem=_comodo,
+                            id_msg="notif-"
+                            "desconhecido-%s" % (
+                                evento.get(
+                                    "episodio_id")
+                                or mensagem[:40]))
+                    except Exception:
+                        pass
                     self._avisar_telegram_foto(
                         foto, mensagem,
                         urgente=bool(evento.get("urgente")),
@@ -16507,6 +16609,42 @@ class EntalhoAssistente(QWidget):
         self.atualizar_contadores_menu()
         return True
 
+    def _relay_modelo_local_senhor(self, conteudo,
+                                   origem):
+        """v7.29.3: relay fechado na sala — MUSE com
+        'o Senhor pediu: usa o modelo local 1.5b
+        por um dia' (ou voltar o leve / testar)
+        executa so esses tres e responde DUKA:.
+        Qualquer outra orientacao segue registro,
+        sem executar. True = tratado aqui."""
+        try:
+            import porta_conversa as _pc_relay
+            comando = _pc_relay.extrair_relay_senhor(
+                conteudo)
+            if not comando:
+                return False
+            import local_first as _lf_relay
+            pedido = _lf_relay.reconhecer(comando)
+            if not pedido or pedido.get("tipo") \
+                    not in ("modelo_15b_testar",
+                            "modelo_15b_usar",
+                            "modelo_leve_voltar"):
+                return False
+            texto = _pc_relay.executar_relay_senhor(
+                comando)
+        except Exception:
+            return False
+        self._limpar_entradas_chat()
+        self._balao_bot_privado(
+            ("📱 MUSE: " if origem == "telegram"
+             else "MUSE: ") + str(conteudo)[:280])
+        self._rota_ultima = {
+            "destino": "local",
+            "motivo": "relay_modelo_local_senhor"}
+        self.enviar_resposta_sistema(
+            "DUKA: " + texto, falar=False)
+        return True
+
     def enviar_mensagem_texto(self, texto):
         # Usado pelos cartoes de comando rapido e pelo multi-pedido.
         self.input_cmd.setText(texto)
@@ -16815,6 +16953,14 @@ class EntalhoAssistente(QWidget):
                 except Exception:
                     pass
                 texto = "se autodiagnostica e resolve"
+            elif _classe_muse == "orientacao" and \
+                    self._relay_modelo_local_senhor(
+                        _conteudo_muse, origem):
+                # v7.29.3: relay fechado do Senhor na
+                # sala (modelo local 1.5b testar/usar
+                # por um dia/voltar o leve) executou e
+                # respondeu dentro do metodo.
+                return
             elif _classe_muse == "orientacao":
                 # v7.10.6: registra e confirma, NADA
                 # executa. Rota curta conhecida vira
@@ -20752,9 +20898,25 @@ class EntalhoAssistente(QWidget):
                     cfg_r).host
                 texto_r = _term_r.garantir_robo(
                     host_r)
-                texto_d = _term_r.\
-                    migrar_descanso_relativo(
-                        host_r)
+                # v7.29.7: auto-reparo do
+                # descanso no boot (absoluto/
+                # nulo = conserta e avisa curto;
+                # limpo = silencio).
+                texto_d = _term_r.vigia_descanso(
+                    host_r)
+                try:
+                    import presenca_casa as _pc_r
+                    _removidos = \
+                        _pc_r.limpar_nomes_sala()
+                    if _removidos:
+                        texto_d = (
+                            "Desfiz o cadastro "
+                            "errado da Muse como "
+                            "pessoa conhecida, "
+                            "Senhor — ela e da sala, "
+                            "nao da camera.")
+                except Exception:
+                    pass
                 if texto_d:
                     texto_r = texto_d
                 if texto_r:
@@ -20764,6 +20926,70 @@ class EntalhoAssistente(QWidget):
                 pass
         threading.Thread(target=_rodar,
                          daemon=True).start()
+
+    def _vigia_descanso_periodica(self):
+        # v7.29.7: descanso sujo (absoluto LAN/
+        # nulo) repara sozinho uma vez por
+        # episodio e avisa curto; limpo, silencio.
+        if getattr(self, "_dormindo", False):
+            return
+        if getattr(self, "_vigia_descanso_rodando",
+                   False):
+            return
+        self._vigia_descanso_rodando = True
+        def _rodar():
+            try:
+                import casa_ha as _casa_vd
+                import terminal_casa as _term_vd
+                cfg_vd = _casa_vd.carregar_config()
+                host_vd = _casa_vd.ClienteHA(
+                    cfg_vd).host
+                texto_vd = _term_vd.vigia_descanso(
+                    host_vd)
+                if texto_vd:
+                    self.enviar_resposta_sistema(
+                        texto_vd, falar=False)
+            except Exception:
+                pass
+            finally:
+                self._vigia_descanso_rodando = False
+        threading.Thread(
+            target=_rodar, daemon=True,
+            name="duka-vigia-descanso").start()
+
+    def _vigia_updates_casa_periodica(self):
+        # v7.30.2: um aviso por episodio, silencio
+        # se nada mudou; dormindo nao avisa.
+        if getattr(self, "_dormindo", False):
+            return
+        if getattr(self, "_vigia_updates_rodando",
+                   False):
+            return
+        self._vigia_updates_rodando = True
+        def _rodar():
+            try:
+                import casa_recursos as _rec_vu
+                texto_vu = _rec_vu.vigia_atualizacoes()
+                if texto_vu:
+                    self.enviar_resposta_sistema(
+                        texto_vu, falar=False)
+                    # Longe do PC ele ve na sala/app:
+                    # mesmo aviso, uma vez por episodio
+                    # (a vigia ja deduplica).
+                    try:
+                        import sala_app as _sala_vu
+                        _sala_vu.acrescentar_resposta(
+                            texto_vu, de="DUKA")
+                        _sala_vu._subir_em_thread()
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+            finally:
+                self._vigia_updates_rodando = False
+        threading.Thread(
+            target=_rodar, daemon=True,
+            name="duka-vigia-updates-casa").start()
 
     def _iniciar_vigia_casa(self):
         """Cache do HA em segundo plano (v7.3.1): so
@@ -22050,6 +22276,29 @@ class EntalhoAssistente(QWidget):
             except Exception:
                 pass
             return
+        if tipo == "testar_modelo_15b":
+            self._fila_autoconserto_turnos.append(
+                getattr(self, "_turno_atual", None))
+
+            def _rodar_teste_15b():
+                try:
+                    import local_first as _lf_15b
+                    texto = _lf_15b.testar_15b()
+                except Exception:
+                    texto = ("Tropecei testando o "
+                             "1.5b, Senhor — nao "
+                             "invento numero. O "
+                             "padrao continua o leve.")
+                try:
+                    self.worker.autoconserto_pronto.emit(
+                        texto)
+                except Exception:
+                    pass
+
+            threading.Thread(
+                target=_rodar_teste_15b,
+                daemon=True).start()
+            return
         if tipo == "medir_cerebro_local":
             self._fila_autoconserto_turnos.append(
                 getattr(self, "_turno_atual", None))
@@ -22057,8 +22306,8 @@ class EntalhoAssistente(QWidget):
             def _rodar_medicao():
                 try:
                     import cerebro_local as _cl
-                    resultado = _cl.medir_velocidade()
-                    texto = resultado.get("texto", "")
+                    import local_first as _lf_med
+                    texto = _lf_med.medir()
                     # Reducao automatica vale no chat:
                     # modelo ativo acompanha o estado.
                     estado = _cl.carregar_estado()
@@ -24089,7 +24338,8 @@ class EntalhoAssistente(QWidget):
                         self, "cerebro_ativo", None))
                 registro["motor_fixado"] = getattr(
                     self, "cerebro_ativo", None)
-            elif decisao.get("sensivel") or \
+            elif decisao.get("offline") or \
+                    decisao.get("sensivel") or \
                     decisao.get("privado"):
                 # v7.9.2: sensivel/privado SO no
                 # local; gratuito/teste nenhum
@@ -24105,6 +24355,20 @@ class EntalhoAssistente(QWidget):
             # v7.9.2: sensivel/privado sem local:
             # confessa e NAO manda pra provedor
             # gratuito/teste (nem resumo).
+            if decisao.get("offline") and not any(
+                    item[0] == "ollama"
+                    for item in ordem):
+                registro["rota"] = decisao
+                self._rota_ultima = decisao
+                registro["aprendizado_registrado"] = True
+                registro["falhas"] = falhas_previas
+                return (
+                    "Meu cérebro local tá fora, "
+                    "Senhor, e tô em modo offline — "
+                    "não subi pra nuvem escondido. "
+                    "Diz 'volta o modo normal' se "
+                    "quiser que eu tente a nuvem. "
+                    "[local/offline]")
             if (decisao.get("privado")
                     or decisao.get("sensivel")) \
                     and not any(
@@ -24203,6 +24467,16 @@ class EntalhoAssistente(QWidget):
         # v7.17.8: cerebros em paralelo quando ajuda
         # (divisao/corrida/revisao/votacao); simples
         # e sensivel nem tentam — escada de sempre.
+        # v7.28.7: cerebro dentro do cronometro
+        try:
+            import observabilidade as _obs_ent
+            _ped_ent = _obs_ent.Pedido(
+                "conversa", pergunta or "")
+            _ped_ent.__enter__()
+            _etapa_ent = _obs_ent.etapa("cerebro")
+            _etapa_ent.__enter__()
+        except Exception:
+            _ped_ent = _etapa_ent = None
         _par = None
         try:
             _par = chamar_cerebros_paralelos(
@@ -24227,6 +24501,13 @@ class EntalhoAssistente(QWidget):
                     tarefa=decisao.get("tarefa"),
                     pergunta=pergunta,
                     conversa_recente=pergunta)
+        try:
+            if _etapa_ent is not None:
+                _etapa_ent.__exit__(None, None, None)
+            if _ped_ent is not None:
+                _ped_ent.__exit__(None, None, None)
+        except Exception:
+            pass
         registro["falhas"] = falhas
         # v7.2.7 (print do Carlos): chave recusada/limite/
         # caiu troca sozinho (failover acima) e avisa
@@ -24239,6 +24520,10 @@ class EntalhoAssistente(QWidget):
             falhas, usado=usado,
             ja_avisou=self._avisos_falha_cerebro)
         if usado:
+            if decisao.get("offline") and \
+                    usado == "ollama" and \
+                    "[local/offline]" not in texto:
+                texto = texto + "\n[local/offline]"
             registro["provedor"] = usado
             self._motor_ultimo_usado = usado
             # v7.9.1: fixado morto/barrado confessa
@@ -24319,6 +24604,14 @@ class EntalhoAssistente(QWidget):
                 _selo_par2 = ""
             return (texto + "\n\n" + _selo_par2
                     if _selo_par2 else texto)
+        if decisao.get("offline"):
+            return (
+                "Meu cérebro local não respondeu "
+                "agora, Senhor, e tô em modo "
+                "offline — confesso e não subi "
+                "pra nuvem escondido. Diz 'volta "
+                "o modo normal' se quiser que eu "
+                "tente a nuvem. [local/offline]")
         if aviso:
             registro["aviso_falha_cerebro"] = aviso
             invalidas = [

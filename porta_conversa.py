@@ -99,6 +99,49 @@ _PERMITIDAS = (
     re.compile(r"\b(busca|procura|pesquisa|"
                r"consulta)\b.*\b(hacker news|"
                r"wikipedia)\b"),
+    # Conversa nao e acao (treino 22/12 4h):
+    # resumo/codigo/explicacao/traducao so
+    # respondem texto, nunca mexem no PC.
+    re.compile(r"^(me )?(resume|resumir|explica|"
+               r"explicar|traduz|traduzir|"
+               r"propoe|sugere)\b"),
+    re.compile(r"^(escreve|escrever|cria|criar|"
+               r"monta|montar) (uma? )?"
+               r"(funcao|codigo|texto|poema|"
+               r"historia|frase|exemplo)\b"),
+    re.compile(r"^(me )?(mostra|mostrar) (uma? )?"
+               r"(funcao|codigo|exemplo)\b"),
+    # Maratona r19: romano e conversa de conta,
+    # nao escrita no PC.
+    re.compile(r"^(escreve|escrever) \d+ em "
+               r"(numero )?romano$"),
+    re.compile(r"^(escreve|escrever) \d+ por extenso$"),
+    # Maratona r21: binario/hexadecimal e conta.
+    re.compile(r"^(escreve|escrever) \d+ em "
+               r"(binario|hexadecimal)$"),
+    re.compile(r"^como se (escreve|faz|cria|monta) "
+               r"(uma? )?(funcao|codigo|texto|"
+               r"poema|historia|frase|exemplo)\b"),
+    # Ambiguo sem objeto (maratona 22/12 r4):
+    # "liga isso ai" so pergunta o que no
+    # roteador local, nunca executa.
+    # Maratona r11: verbo de conta sobre o ultimo
+    # numero ("tira 5 disso") e conversa, nao acao
+    # no PC; objeto nomeado nao entra.
+    re.compile(r"^(soma|somar|adiciona|adicionar|"
+               r"tira|tirar|subtrai|subtrair|"
+               r"diminui) \d[\d.,]*"
+               r"( disso| nisso| dai| ai)?$"),
+    re.compile(r"^(multiplica|multiplicar|divide|"
+               r"dividir)( isso)? por \d[\d.,]*$"),
+    re.compile(r"^(liga|desliga|acende|apaga|"
+               r"abre|fecha|mexe|toca|pausa|"
+               r"coloca|tira|muda|troca|aumenta|"
+               r"diminui|ativa|desativa|faz|"
+               r"repete)( ai| aqui| isso| aquilo|"
+               r" esse| essa| ele| ela| isso ai|"
+               r" aquilo la| de novo| outra vez|"
+               r" pra mim| para mim)*$"),
 )
 _RECUSA_TERCEIRO = re.compile(
     r"\b(invade|invadir|hackeia|hackear|quebra|"
@@ -214,13 +257,98 @@ def extrair_relay_senhor(conteudo):
 
 
 def executar_relay_senhor(comando, pasta=None,
-                          abrir_fn=None):
+                          abrir_fn=None,
+                          descanso_fn=None):
     """Executa SOMENTE app conhecido na TV e devolve
     frase honesta. Fora do catalogo: recusa curta."""
     if _RE_NEGACAO.search(_norm(comando)):
         return ("Relay recebido, MUSE, mas o pedido "
                 "veio negado — não mexi em nada.")
     norm = _norm(comando)
+    # v7.29.7: descanso da casa fechado (erro
+    # 21/12 15:03, caixa rosa do WallPanel fora
+    # de casa; relay recusava). SO estas duas
+    # frases exatas do Senhor: papel de parede
+    # (rodizio Yasmin) e volta o clima. A troca
+    # varre absoluto/nulo junto e relê as
+    # contagens pelo terminal fechado.
+    if norm in ("papel de parede do descanso",
+                "volta o fundo do clima no "
+                "descanso"):
+        grupo = ("yasmin" if norm.startswith(
+            "papel") else "nublado")
+        try:
+            if descanso_fn is not None:
+                ok, texto = descanso_fn(
+                    pasta, grupo)
+            else:
+                import casa_ha as _casa_desc
+                import casa_painel as _painel_desc
+                import terminal_casa as _term_desc
+                cfg = _casa_desc.carregar_config(
+                    pasta) or {}
+                cliente = _casa_desc.ClienteHA(cfg)
+                ok, texto = _painel_desc.\
+                    configurar_descanso(
+                        cliente,
+                        {"acao": "descanso_yasmin"
+                         if grupo == "yasmin"
+                         else "descanso_clima"},
+                        pasta=pasta)
+                estado = _term_desc.\
+                    estado_descanso(
+                        cliente.host, pasta=pasta)
+                texto = texto + " (" + _term_desc.\
+                    _resumo_estado_descanso(
+                        estado) + ")"
+                if ok and _term_desc.\
+                        _descanso_sujo(estado):
+                    ok = False
+                    texto = texto + (
+                        " Sobrou config velha, "
+                        "confesso.")
+        except Exception:
+            return ("Tentei o descanso da casa "
+                    "pelo relay do Senhor, MUSE, "
+                    "mas tropecei aqui dentro — "
+                    "nao fingi troca nenhuma.")
+        if ok:
+            return ("Relay do Senhor feito, "
+                    "MUSE: " + _limpar(texto))
+        return ("Relay do Senhor tentado, "
+                "MUSE: " + _limpar(texto))
+    # v7.29.2/v7.29.3: modelo local 1.5b fechado
+    # (ordens do Senhor 21/12 14:20 e 14:26 "usa o
+    # 1.5b por um dia"): testar, usar por um dia e
+    # voltar o leve — so esses tres, assinado MUSE
+    # com "o Senhor pediu". Fora disso, recusa.
+    try:
+        import local_first as _lf_relay
+        _pedido_15b = _lf_relay.reconhecer(comando)
+    except Exception:
+        _pedido_15b = None
+    if _pedido_15b and _pedido_15b.get("tipo") in (
+            "modelo_15b_testar", "modelo_15b_usar",
+            "modelo_leve_voltar"):
+        try:
+            if _pedido_15b["tipo"] == \
+                    "modelo_15b_testar":
+                texto = _lf_relay.testar_15b(
+                    pasta=pasta)
+            elif _pedido_15b["tipo"] == \
+                    "modelo_15b_usar":
+                texto = _lf_relay.usar_15b(
+                    pasta=pasta, por_um_dia=True)
+            else:
+                texto = _lf_relay.voltar_leve(
+                    pasta=pasta)
+        except Exception:
+            return ("Tentei o modelo local pelo "
+                    "relay do Senhor, MUSE, mas "
+                    "tropecei aqui dentro — nao "
+                    "fingi troca nenhuma.")
+        return ("Relay do Senhor feito, MUSE: "
+                + _limpar(texto))
     # v7.23.1: correcao de identidade do Senhor via
     # Muse (19/12 12:38, ele longe): 'tem ninguem
     # na foto do quarto agora' / 'na sala era eu'.
@@ -423,7 +551,12 @@ def executar_relay_senhor(comando, pasta=None,
                 "teste extremo fechado, espelhar "
                 "o papel de parede, o DeepSeek "
                 "Harness isolado ou a correção "
-                "de identidade dele. "
+                "de identidade dele, o modelo "
+                "local 1.5b fechado (testar, usar "
+                "por um dia, voltar o leve) ou o "
+                "descanso da casa ('papel de "
+                "parede do descanso' / 'volta o "
+                "fundo do clima no descanso'). "
                 "Não mexi em nada; "
                 "o resto ele manda direto comigo.")
     nome = pedido.get("nome") or pedido.get("app")
@@ -467,7 +600,14 @@ _ACAO_SO_RESPOSTA = frozenset((
     # Equipe leve (v7.26.1): papeis e leitura.
     "equipe_papeis",
     # Observabilidade (v7.27.3): relatorio pronto.
-    "relatorio_tempo"))
+    "relatorio_tempo",
+    # Dream team (v7.29.0): resposta pronta.
+    "dream_team",
+    # Local-first (v7.29.1): resposta pronta.
+    "local_first",
+    # Resolver comando (v7.29.3): ja executou
+    # pelo catalogo fechado ou confessou.
+    "resolver_comando"))
 
 
 def _executar_leitura(acao, pasta=None):
@@ -540,6 +680,18 @@ def _executar_leitura_impl(acao, pasta=None):
                 site=acao.get("site", ""),
                 consulta=acao.get("consulta", "")
             )["texto"]
+        if tipo == "testar_modelo_15b":
+            # v7.29.2: download real + comparacao
+            # sincrona pela porta (relay do Senhor
+            # ou ordem direta na sala).
+            import local_first as _lf_15b
+            return _lf_15b.testar_15b(pasta=pasta)
+        if tipo == "medir_cerebro_local":
+            # v7.29.1: medicao real sincrona pela
+            # porta (pergunta curta fixa no Ollama
+            # local, numero real ou confissao).
+            import local_first as _lf_porta
+            return _lf_porta.medir(pasta=pasta)
         if tipo == "evals_rodar":
             # Evals (v7.27.3): bateria de criterio
             # fechado pelo caminho seguro da porta
@@ -625,6 +777,13 @@ def _cerebro_padrao(conteudo, pasta=None):
         decisao = {}
     ordem = _cb.ordem_provedores(
         janela, tarefa=decisao.get("tarefa"))
+    # v7.29.1: roteamento tambem pela porta —
+    # offline/sensivel tiram a nuvem da ordem.
+    try:
+        ordem = _cb.aplicar_roteamento(
+            ordem, decisao)
+    except Exception:
+        pass
     if decisao.get("sensivel") or \
             decisao.get("privado"):
         ordem = [i for i in ordem
@@ -656,6 +815,11 @@ def _cerebro_padrao(conteudo, pasta=None):
             if item[0] != "ollama":
                 prompts[item[0]] = nuvem
     if not ordem:
+        if decisao.get("offline"):
+            return ("Meu cérebro local tá fora, "
+                    "MUSE, e tô em modo offline — "
+                    "não subi pra nuvem escondido. "
+                    "[local/offline]")
         return ("Meus cérebros tão fora agora, "
                 "MUSE — não vou inventar "
                 "resposta.")
@@ -694,6 +858,12 @@ def _cerebro_padrao(conteudo, pasta=None):
                 tarefa=decisao.get("tarefa"),
                 pergunta=conteudo)
     if not texto or _cb.eh_erro_cerebro(texto):
+        if decisao.get("offline"):
+            return ("Meu cérebro local não "
+                    "respondeu agora, MUSE, e tô "
+                    "em modo offline — confesso e "
+                    "não subi pra nuvem escondido. "
+                    "[local/offline]")
         return ("Meus cérebros não responderam "
                 "agora, MUSE — confesso o limite "
                 "em vez de inventar.")
@@ -719,19 +889,32 @@ def responder(conteudo, pasta=None, versao="",
     except Exception:
         _obs_resp = None
     if _obs_resp is None:
-        return _responder_impl(
+        _cod_r, _txt_r = _responder_impl(
             conteudo, pasta=pasta, versao=versao,
             tratador=tratador, cerebro_fn=cerebro_fn,
             registrar_fn=registrar_fn,
             relay_fn=relay_fn, saude_fn=saude_fn)
-    with _obs_resp.Pedido(
-            "porta_muse", conteudo, pasta=pasta):
-        return _responder_impl(
-            conteudo, pasta=pasta, versao=versao,
-            tratador=tratador,
-            cerebro_fn=cerebro_fn,
-            registrar_fn=registrar_fn,
-            relay_fn=relay_fn, saude_fn=saude_fn)
+    else:
+        with _obs_resp.Pedido(
+                "porta_muse", conteudo,
+                pasta=pasta):
+            _cod_r, _txt_r = _responder_impl(
+                conteudo, pasta=pasta,
+                versao=versao,
+                tratador=tratador,
+                cerebro_fn=cerebro_fn,
+                registrar_fn=registrar_fn,
+                relay_fn=relay_fn,
+                saude_fn=saude_fn)
+    # Follow-up (maratona r6): guarda a ultima
+    # troca pra proxima pergunta curta nao
+    # perder o contexto.
+    try:
+        import conhecidos_rapidos as _cr_reg
+        _cr_reg.registrar_troca(conteudo, _txt_r)
+    except Exception:
+        pass
+    return _cod_r, _txt_r
 
 
 def _responder_impl(conteudo, pasta=None, versao="",
@@ -805,6 +988,27 @@ def _responder_impl(conteudo, pasta=None, versao="",
     recusa = bloqueio_acao(texto_rota)
     if recusa:
         return 200, recusa
+    # Follow-up com contexto (maratona r6):
+    # conta sobre a ultima resposta resolve
+    # local; referencial curto ("e quantos
+    # habitantes tem la") vai ao cerebro com a
+    # troca anterior, sem perder o "la".
+    try:
+        import conhecidos_rapidos as _cr_fu
+        _fu = _cr_fu.followup(texto_rota)
+    except Exception:
+        _fu = None
+    if _fu:
+        if _fu[0] == "conta":
+            return 200, _fu[1] + "."
+        try:
+            _resp_fu = (cerebro_fn
+                        or _cerebro_padrao)(
+                _fu[1], pasta=pasta)
+        except Exception:
+            _resp_fu = ""
+        if _resp_fu:
+            return 200, _limpar(_resp_fu)
     # Wi-Fi salvas: nomes + mascara, nunca senha.
     try:
         import wifi_salvas as _ws
@@ -923,6 +1127,36 @@ def _responder_impl(conteudo, pasta=None, versao="",
             return 200, ("Tropecei na autorreflexão "
                          "aqui dentro, MUSE — não "
                          "vou inventar conclusão.")
+    # Explorar casa / atualizacoes esperando
+    # (maratona 22/12 r5): leitura pura, mas o
+    # roteador devolvia acao e a porta recusava
+    # como tela/PC. Roda sincrono aqui; atualizar
+    # a casa (pipeline) NAO entra, segue recusado.
+    _norm_casa = _norm(texto_rota)
+    if _norm_casa in ("explora a casa",
+                      "explorar a casa",
+                      "explore a casa",
+                      "ve as atualizacoes da casa",
+                      "quais atualizacoes da casa",
+                      "atualizacoes da casa"):
+        try:
+            import casa_recursos as _rec_porta
+            if _norm_casa.startswith("explor"):
+                _ok_c, _txt_c, _d_c = \
+                    _rec_porta.explorar_casa(
+                        pasta=pasta)
+            else:
+                _ok_c, _txt_c, _d_c = \
+                    _rec_porta.\
+                    texto_atualizacoes_casa(
+                        pasta=pasta)
+            return 200, _limpar(_txt_c)
+        except Exception:
+            return 200, ("Tropecei lendo a casa "
+                         "agora, MUSE — confesso "
+                         "sem fingir que li. Token "
+                         "segue preso ate o "
+                         "desbloqueio do Senhor.")
     # Roteador real (o mesmo da Conversa/Telegram).
     if tratador is not None:
         try:

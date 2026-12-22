@@ -2998,6 +2998,47 @@ def _processar_comando_impl(texto, agora=None,
     _t_limpo = re.sub(r"\s+", " ", t).strip(" ?!.")
     _t_limpo = re.sub(
         r"^(ei |oi )?(duka|ultron)[ ,]+", "", _t_limpo)
+    # v7.29.6 (estresse 21/12 14:48, 3 furos
+    # baratos): versao/hora/dia/foto-sem-anexo e
+    # typo/abreviacao de conhecido barato resolvem
+    # LOCAL e deterministico, antes de qualquer
+    # cerebro ou do padrao "tua versao" da
+    # autoatualizacao (que fazia a porta recusar
+    # "qual tua versao" como acao de tela, 7/7).
+    # Negacao nao responde nem executa. Frase
+    # longa/conversa aberta nao entra.
+    if not original.lstrip().upper().startswith(
+            "MUSE:"):
+        try:
+            import conhecidos_rapidos as _cr_rap
+            _ctx_rap = contexto if isinstance(
+                contexto, dict) else {}
+            _voc_rap = ("" if _ctx_rap.get(
+                "conversa_muse") or _ctx_rap.get(
+                "origem") == "porta_muse"
+                else ", Senhor")
+            _ver_rap = ""
+            if "versao" in _cr_rap.normalizar(original):
+                try:
+                    import atualizador as _at_rap
+                    _ver_rap = _at_rap.versao_atual(
+                        os.path.dirname(
+                            os.path.abspath(__file__)))
+                except Exception:
+                    _ver_rap = ""
+            _resp_rap = _cr_rap.responder(
+                original, agora=agora,
+                versao=_ver_rap, vocativo=_voc_rap)
+            if _resp_rap:
+                return True, _resp_rap, None
+            _canon_rap = _cr_rap.frase_canonica(
+                original)
+            if _canon_rap and _canon_rap != _t_limpo:
+                original = _canon_rap
+                t = _canon_rap
+                _t_limpo = _canon_rap
+        except Exception:
+            pass
     if re.fullmatch(
             r"(qual|que) versao (tu |voce )?"
             r"(ta|esta|t[aá])? ?(rodando|usando)?"
@@ -3289,6 +3330,68 @@ def _processar_comando_impl(texto, agora=None,
                     "placar."), {"tipo": "evals_rodar"}
             return True, _obs_topo.texto_relatorio(), {
                 "tipo": "relatorio_tempo"}
+        # Local-first honesto (v7.29.1, reel
+        # @brmetaverso): modo offline persistido,
+        # medicao real do cerebro local e status —
+        # antes do dream team/api pra frase nao
+        # cair em cerebro nem em leitura de site.
+        try:
+            import local_first as _lf_topo
+            _lf_pedido = _lf_topo.reconhecer(original)
+        except Exception:
+            _lf_topo = None
+            _lf_pedido = None
+        if _lf_pedido:
+            if _lf_pedido["tipo"] == \
+                    "cerebro_local_medir":
+                # Tela: thread de sempre (entalho);
+                # porta/sala executam sincrono.
+                return True, (
+                    "Medindo de verdade, Senhor — "
+                    "pergunta curta fixa aqui dentro, "
+                    "sem travar a Conversa. Ja volto "
+                    "com o numero real e a comparacao "
+                    "honesta com o reel."), {
+                    "tipo": "medir_cerebro_local"}
+            if _lf_pedido["tipo"] == \
+                    "modelo_15b_testar":
+                # Download+teste demoram: tela roda
+                # em thread (entalho), porta/sala
+                # executam sincrono e devolvem o
+                # placar real.
+                return True, (
+                    "Testando o 1.5b de verdade, "
+                    "Senhor — baixo do Ollama "
+                    "oficial se precisar (cerca de "
+                    "1 GB), meço os dois com a "
+                    "mesma pergunta e comparo sem "
+                    "trocar o padrao. Pode demorar "
+                    "um pouco; ja volto com os "
+                    "numeros."), {
+                    "tipo": "testar_modelo_15b"}
+            return True, _lf_topo.executar(
+                _lf_pedido), {"tipo": "local_first"}
+        _lf_offline = False
+        try:
+            import local_first as _lf_chk
+            _lf_offline = _lf_chk.modo_offline()
+        except Exception:
+            _lf_offline = False
+        # Dream team (v7.29.0, ordem 21/12):
+        # skill com prova, heartbeat barato e
+        # responsabilidades — local, sem cerebro,
+        # antes de api/equipe pra frase com
+        # "wikipedia" nao roubar o objetivo.
+        try:
+            import dream_team as _dt_topo
+            _dt_pedido = _dt_topo.reconhecer(original)
+        except Exception:
+            _dt_topo = None
+            _dt_pedido = None
+        if _dt_pedido:
+            return True, _dt_topo.executar(
+                _dt_pedido), {
+                "tipo": "dream_team"}
         # Pesquisa visual (v7.27.1, reel 20/12):
         # grafo tema->setor->documento, log e
         # relatorio ao clicar; 2 leitores por vez,
@@ -3300,6 +3403,15 @@ def _processar_comando_impl(texto, agora=None,
             _pv_topo = None
             _pv_pedido = None
         if _pv_pedido:
+            if _lf_offline and _pv_pedido["tipo"] \
+                    not in ("pesquisa_visual_negado",
+                            "pesquisa_visual_mostrar"):
+                return True, (
+                    "To em modo offline, Senhor: "
+                    "pesquisa visual le site fora e "
+                    "eu nao chamo nuvem escondido. "
+                    "'Volta o modo normal' que eu "
+                    "pesquiso. [local/offline]"), None
             if _pv_pedido["tipo"] == \
                     "pesquisa_visual_negado":
                 return True, (
@@ -3337,6 +3449,14 @@ def _processar_comando_impl(texto, agora=None,
             _api_topo = None
             _api_pedido = None
         if _api_pedido:
+            if _lf_offline and _api_pedido["tipo"] \
+                    == "api_site_busca":
+                return True, (
+                    "To em modo offline, Senhor: "
+                    "ler site e chamada pra fora e "
+                    "eu nao faco escondido. 'Volta "
+                    "o modo normal' que eu leio. "
+                    "[local/offline]"), None
             if _api_pedido["tipo"] == "api_site_negado":
                 return True, (
                     "Beleza, Senhor. Não leio site "
@@ -3380,6 +3500,14 @@ def _processar_comando_impl(texto, agora=None,
                     "Não mandei, Senhor: tarefa com "
                     "senha/token/chave não sai daqui. "
                     "Tira o segredo e pede de novo."), None
+            if _lf_offline and _dsh_pedido["tipo"] \
+                    == "deepseek_ajuda":
+                return True, (
+                    "To em modo offline, Senhor: o "
+                    "DeepSeek Harness pensa na nuvem "
+                    "dele, entao nao chamo. 'Volta o "
+                    "modo normal' que eu peco. "
+                    "[local/offline]"), None
             if _dsh_pedido["tipo"] == "deepseek_ajuda":
                 return True, (
                     "Deixa comigo, Senhor — peço pro "
@@ -6175,7 +6303,8 @@ def _processar_comando_impl(texto, agora=None,
     if "cara ou coroa" in t:
         return True, f"Caiu: {random.choice(['cara', 'coroa'])}.", None
 
-    if "piada" in t:
+    if "piada" in t and not re.search(
+            r"\b(nao|nunca|sem|nem)\b[^.]{0,20}piada", t):
         return True, random.choice(_PIADAS), None
 
     # v7.16.2: "gera senha" NUNCA mostra a senha
@@ -6383,5 +6512,29 @@ def _processar_comando_impl(texto, agora=None,
             return True, "Sua área de trabalho já está organizada, não achei arquivos soltos.", None
         resumo = ", ".join(f"{len(v)} em {k}" for k, v in plano.items())
         return True, f"Vou organizar assim: {resumo}. Confirma? Responda sim.", {"tipo": "organizar", "precisa_confirmar": True}
+
+    # Resolver comando (v7.29.3, ordem 21/12
+    # 14:27 "mesmo lento quero algo que resolva
+    # quando der comandos"): conhecido ja caiu
+    # acima, deterministico sem cerebro. Ambiguo
+    # com cara de comando vai pro cerebro local
+    # com catalogo fechado; resolve com prova ou
+    # confessa e pergunta — nunca inventa acao.
+    # Conversa aberta segue pro cerebro de sempre.
+    _ctx_res = contexto if isinstance(
+        contexto, dict) else {}
+    if not _ctx_res.get("resolver_comando") and \
+            not original.lstrip().upper().startswith(
+                "MUSE:"):
+        try:
+            import resolver_comando as _rc_fim
+            if _rc_fim.parece_comando(original):
+                return True, _rc_fim.resolver(
+                    original,
+                    aviso_fn=_ctx_res.get(
+                        "aviso_fn")), {
+                    "tipo": "resolver_comando"}
+        except Exception:
+            pass
 
     return False, "", None

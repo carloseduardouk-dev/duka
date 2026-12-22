@@ -80,9 +80,20 @@ CATALOGO = [
      "descricao": "Apaga temporário velho "
                   "(mais de 1 dia), cache do "
                   "Windows Update e de "
-                  "miniaturas. Temporário "
-                  "apagado não volta. Conto "
-                  "arquivos e MB de verdade.",
+                  "miniaturas, e o conteúdo "
+                  "do CrashDumps, do WER "
+                  "ReportArchive e do cache "
+                  "de shaders NVIDIA "
+                  "(DXCache) — só o conteúdo, "
+                  "nunca a pasta; arquivo em "
+                  "uso eu pulo. Atenção: com "
+                  "o DXCache limpo, na "
+                  "primeira abertura o jogo "
+                  "recompila os shaders e "
+                  "pode demorar um pouco. "
+                  "Apagado não volta. Conto "
+                  "arquivos e MB por pasta, "
+                  "de verdade.",
      "admin": False, "reiniciar": False,
      "mexe": True},
     {"id": "cleanmgr",
@@ -416,29 +427,60 @@ def _registrar_diario(texto, registrador=None):
 # Limpeza de temporarios (contagem conferida)
 # -------------------------------------------------
 def pastas_limpeza_padrao(ambiente=None):
-    """(pasta, padroes|None). So temporario/
-    cache regeneravel; nunca pasta do
-    usuario."""
+    """Pastas da limpeza, cada uma com
+    rotulo (pro resultado por pasta),
+    padroes|None e idade minima propria.
+    So temporario/cache/relatorio
+    regeneravel; nunca pasta do usuario.
+    As 3 do reel do Fortleko (pedido do
+    Senhor 21/12): CrashDumps (relatorio
+    de programa que travou), WER
+    ReportArchive (relatorio de erro do
+    Windows) e NVIDIA DXCache (cache de
+    shaders; jogo recompila na 1a
+    abertura) — nessas sai o conteudo
+    todo, sem idade minima; nas de
+    temporario segue so o velho (>1 dia).
+    """
     env = ambiente if ambiente is not None \
         else os.environ
     pastas = []
-    temp = env.get("TEMP") or env.get("TMP")
-    if temp:
-        pastas.append((temp, None))
+
+    def junta(pasta, rotulo, padroes=None,
+              idade=None):
+        if pasta:
+            pastas.append({
+                "pasta": pasta, "rotulo": rotulo,
+                "padroes": padroes,
+                "idade_minima_seg": idade})
+
+    junta(env.get("TEMP") or env.get("TMP"),
+          "Temporários (TEMP)")
     raiz = env.get("SystemRoot") or env.get(
         "WINDIR") or r"C:\Windows"
-    pastas.append((os.path.join(raiz, "Temp"),
-                   None))
-    pastas.append((os.path.join(
+    junta(os.path.join(raiz, "Temp"),
+          r"Windows\Temp")
+    junta(os.path.join(
         raiz, "SoftwareDistribution",
-        "Download"), None))
+        "Download"), "Cache do Windows Update")
     local = env.get("LOCALAPPDATA")
     if local:
-        pastas.append((os.path.join(
+        junta(os.path.join(
             local, "Microsoft", "Windows",
-            "Explorer"),
-            ("thumbcache_*.db",
-             "iconcache_*.db")))
+            "Explorer"), "Miniaturas",
+            padroes=("thumbcache_*.db",
+                     "iconcache_*.db"))
+        junta(os.path.join(local, "CrashDumps"),
+              "CrashDumps", idade=0)
+        junta(os.path.join(
+            local, "NVIDIA", "DXCache"),
+            "NVIDIA DXCache", idade=0)
+    programdata = env.get("ProgramData") or \
+        r"C:\ProgramData"
+    junta(os.path.join(
+        programdata, "Microsoft", "Windows",
+        "WER", "ReportArchive"),
+        "WER ReportArchive", idade=0)
     return pastas
 
 
@@ -446,24 +488,50 @@ def limpar_temporarios(pastas=None,
                        idade_minima_seg=86400,
                        agora_ts=None,
                        progresso=None):
-    """Apaga so arquivo velho (>1 dia por
-    padrao) dentro das pastas dadas. Nunca
-    apaga a pasta em si nem arquivo recente.
-    Conta o que saiu de verdade (conferido
-    no disco), o que pulou e o recente que
-    ficou."""
+    """Apaga so o CONTEUDO das pastas dadas
+    (arquivo velho >1 dia por padrao; pasta
+    com idade propria 0 sai inteira).
+    Nunca apaga a pasta em si nem arquivo
+    recente onde a idade vale. Arquivo
+    travado/em uso ou sem permissao e
+    pulado sem travar o resto. Subpasta que
+    ficou vazia sai; a raiz nunca. Conta o
+    que saiu de verdade (conferido no
+    disco), por pasta e no total."""
     agora = agora_ts if agora_ts is not None \
         else time.time()
     resultado = {"arquivos": 0, "bytes": 0,
                  "pulados": 0, "recentes": 0,
-                 "pastas": 0}
-    for pasta, padroes in (pastas or []):
+                 "pastas": 0, "por_pasta": []}
+    for entrada in (pastas or []):
+        if isinstance(entrada, dict):
+            pasta = entrada.get("pasta")
+            padroes = entrada.get("padroes")
+            rotulo = entrada.get("rotulo") or \
+                os.path.basename(
+                    str(pasta or "").rstrip(
+                        "/\\")) or "Pasta"
+            idade = entrada.get(
+                "idade_minima_seg")
+            if idade is None:
+                idade = idade_minima_seg
+        else:
+            pasta, padroes = entrada
+            rotulo = os.path.basename(
+                str(pasta or "").rstrip(
+                    "/\\")) or "Pasta"
+            idade = idade_minima_seg
+        por = {"rotulo": rotulo, "arquivos": 0,
+               "bytes": 0, "pulados": 0,
+               "recentes": 0, "existe": False}
+        resultado["por_pasta"].append(por)
         if not pasta or not os.path.isdir(pasta):
             continue
+        por["existe"] = True
         resultado["pastas"] += 1
         if progresso:
-            progresso("Limpando temporários, "
-                      "Senhor…")
+            progresso("Limpando %s, Senhor…"
+                      % rotulo)
         for raiz, _dirs, arquivos in os.walk(
                 pasta):
             for nome in arquivos:
@@ -475,23 +543,41 @@ def limpar_temporarios(pastas=None,
                 try:
                     info = os.lstat(caminho)
                 except Exception:
-                    resultado["pulados"] += 1
+                    por["pulados"] += 1
                     continue
-                if agora - info.st_mtime < \
-                        idade_minima_seg:
-                    resultado["recentes"] += 1
+                if agora - info.st_mtime < idade:
+                    por["recentes"] += 1
                     continue
                 tamanho = info.st_size
                 try:
                     os.remove(caminho)
                 except Exception:
-                    resultado["pulados"] += 1
+                    por["pulados"] += 1
                     continue
                 if os.path.exists(caminho):
-                    resultado["pulados"] += 1
+                    por["pulados"] += 1
                     continue
-                resultado["arquivos"] += 1
-                resultado["bytes"] += tamanho
+                por["arquivos"] += 1
+                por["bytes"] += tamanho
+        # Subpasta vazia sai (de baixo pra
+        # cima); a raiz nunca, e subpasta com
+        # arquivo travado/recente fica.
+        for raiz, dirs, _arq in os.walk(
+                pasta, topdown=False):
+            if os.path.abspath(raiz) == \
+                    os.path.abspath(pasta):
+                continue
+            try:
+                os.rmdir(raiz)
+            except Exception:
+                pass
+        por["mb"] = round(
+            por["bytes"] / (1024.0 * 1024.0), 2)
+        for chave in ("arquivos", "bytes",
+                      "pulados", "recentes"):
+            resultado[chave] += por[chave]
+    for por in resultado["por_pasta"]:
+        por.setdefault("mb", 0.0)
     resultado["mb"] = round(
         resultado["bytes"] / (1024.0 * 1024.0),
         2)
@@ -928,8 +1014,8 @@ def executar_acao(acao_id, confirmado=False,
             codigo = 0
             saida = ""
             detalhes.append(
-                "%d arquivo(s) velho(s) "
-                "apagado(s), %.2f MB liberados "
+                "%d arquivo(s) apagado(s), "
+                "%.2f MB liberados "
                 "(conferido no disco); %d "
                 "pulado(s) (em uso/sem "
                 "permissão), %d recente(s) "
@@ -938,6 +1024,25 @@ def executar_acao(acao_id, confirmado=False,
                    resumo["mb"],
                    resumo["pulados"],
                    resumo["recentes"]))
+            for por in resumo.get(
+                    "por_pasta") or []:
+                if not por.get("existe"):
+                    continue
+                detalhes.append(
+                    "%s: %d arquivo(s), %.2f "
+                    "MB liberados."
+                    % (por["rotulo"],
+                       por["arquivos"],
+                       por["mb"]))
+                if por["rotulo"] == \
+                        "NVIDIA DXCache" and \
+                        por["arquivos"]:
+                    detalhes.append(
+                        "DXCache limpo, Senhor: "
+                        "na primeira abertura o "
+                        "jogo recompila os "
+                        "shaders e pode demorar "
+                        "um pouco.")
             etapas_resultado.append({
                 "rotulo": etapa["rotulo"],
                 "codigo": 0, "ok": True,

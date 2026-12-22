@@ -96,6 +96,24 @@ def resposta_simples(conteudo, versao=""):
                 "casa do Senhor — antes Ultron, agora "
                 "DUKA. Cérebro trocável, memória "
                 "local.")
+    # v7.29.6: versao/hora/dia/foto-sem-anexo/
+    # negacao tambem na sala da Muse, com typo e
+    # abreviacao ("qual tua versao", "q horas
+    # sao") — leitura local, sem cerebro.
+    try:
+        import conhecidos_rapidos as _cr_cm
+        if _cr_cm.eh_pergunta_versao(conteudo):
+            if versao:
+                return "Tô na %s, MUSE." % versao
+            return ("Não consegui ler minha versão "
+                    "agora, MUSE.")
+        _resp_cm = _cr_cm.responder(
+            conteudo, versao=versao, vocativo="")
+        if _resp_cm:
+            return _resp_cm.replace(
+                "chamo a Muse", "te chamo aqui")
+    except Exception:
+        pass
     if re.fullmatch(
             r"(qual (a )?sua versao|que versao|"
             r"versao)", norm):

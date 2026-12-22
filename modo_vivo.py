@@ -351,6 +351,24 @@ def _sem_documento(texto):
                                  str(texto or ""))
 
 
+
+def _titulo_diario(titulo, limite=200):
+    """Titulo do Diario sem corte no meio da palavra
+    (maratona 22/12: '...mostrar e da ul' truncado).
+    Corta na ultima frase completa; sem frase, na
+    ultima palavra inteira com reticencias."""
+    t = _sem_documento(titulo).strip()
+    if len(t) <= limite:
+        return t
+    corte = t[:limite]
+    fim_frase = max(corte.rfind(". "), corte.rfind("! "),
+                    corte.rfind("? "))
+    if fim_frase >= limite // 2:
+        return corte[:fim_frase + 1].strip()
+    if " " in corte:
+        corte = corte.rsplit(" ", 1)[0]
+    return corte.rstrip(" ,;:") + "..."
+
 def formatar_bytes(n):
     n = float(n or 0)
     for unidade in ("B", "KB", "MB", "GB", "TB"):
@@ -1376,7 +1394,7 @@ class MotorModoVivo(object):
                 "id": novo_id,
                 "quando": quando.isoformat(timespec="seconds"),
                 "acao": acao,
-                "titulo": _sem_documento(titulo)[:200],
+                "titulo": _titulo_diario(titulo),
                 "motivo": _sem_documento(motivo)[:300],
                 "resultado": _sem_documento(resultado)[:500],
                 "detalhes": _sem_documento(detalhes)[:500],

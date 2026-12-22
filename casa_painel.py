@@ -3879,9 +3879,11 @@ def _instalar_fundos(cliente, pasta,
 
 
 
-# v7.25.8: g=yasmin alterna yasmin1..yasmin6 a
-# cada 60 s com crossfade; foto que falhar cai
-# pro fundo do clima (nublado), nunca tela preta.
+# v7.25.8 + v7.29.7: g=yasmin alterna
+# yasmin1..yasmin6 a cada 60 s com crossfade;
+# foto/clima que falhar cai pro nublado,
+# nublado que falhar some — nunca caixa de
+# erro. Igual ao terminal_casa._HTML_FUNDO.
 _HTML_FUNDO_DESCANSO = (
     "<!doctype html><html><head>"
     "<meta charset=utf-8><style>"
@@ -3897,16 +3899,19 @@ _HTML_FUNDO_DESCANSO = (
     ".get('g');"
     "var A=document.getElementById('a'),"
     "B=document.getElementById('b');"
+    "function reserva(img){"
+    "img.onerror=function(){"
+    "img.onerror=null;img.style.display='none'};"
+    "img.src='nublado.jpg'}"
     "if(g=='yasmin'){"
     "var fotos=['yasmin1.jpg','yasmin2.jpg','yasmin3.jpg','yasmin4.jpg','yasmin5.jpg','yasmin6.jpg'],i=0,"
     "frente=A,tras=B;"
-    "frente.onerror=function(){"
-    "frente.onerror=null;frente.src='nublado.jpg'};"
+    "frente.onerror=function(){reserva(frente)};"
     "frente.src=fotos[0];tras.style.opacity=0;"
     "setInterval(function(){"
     "i=(i+1)%fotos.length;"
-    "tras.onerror=function(){"
-    "tras.onerror=null;tras.src='nublado.jpg'};"
+    "tras.style.display='block';"
+    "tras.onerror=function(){reserva(tras)};"
     "tras.onload=function(){"
     "tras.style.opacity=1;frente.style.opacity=0;"
     "var t=frente;frente=tras;tras=t};"
@@ -3914,7 +3919,9 @@ _HTML_FUNDO_DESCANSO = (
     "}else{"
     "if(['sol','nublado','chuva']"
     ".indexOf(g)<0)g='nublado';"
-    "B.style.display='none';A.src=g+'.jpg';"
+    "B.style.display='none';"
+    "A.onerror=function(){reserva(A)};"
+    "A.src=g+'.jpg';"
     "}"
     "</script></body></html>").encode("utf-8")
 

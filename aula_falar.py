@@ -1,4 +1,12 @@
-# aula_falar.py — DUKA v7.26.7 (base v7.26.5)
+# aula_falar.py — DUKA v7.29.9 (base v7.29.8)
+# v7.29.8 (ordem do Senhor 21/12 16:23/16:26:
+# "Ensina ele a te mandar a ordem"): foto com
+# recado de acao (postar/story/Instagram, diario
+# alimentar, erro, mostrar pra Muse) vira ORDEM
+# PRA MUSE na sala, confirmacao curta, sem
+# "nao entendi" nem pergunta guardar/apagar.
+# Resposta curta "Muse" apos a pergunta antiga =
+# mostra pra Muse, nunca cadastro de pessoa.
 # v7.26.7 estresse 21:17 "quebra tudo": freio
 # direto pra reiniciar computador/apagar sistema,
 # contraditorio confessa sem executar, comando
@@ -67,6 +75,7 @@ def limpar_resposta(texto, garantir_senhor=False):
     bruto = "\n\n".join(_paragrafos).strip()
     bruto = re.sub(r"\bSenhor,\s*Senhor\b", "Senhor",
                    bruto)
+    bruto = re.sub(r"(?i)\b(chefe|patrao|mestre)\b", "Senhor", bruto)
     partes = re.split(r"(?<=[.!?])\s+", bruto)
     vistas = set()
     limpas = []
@@ -79,6 +88,8 @@ def limpar_resposta(texto, garantir_senhor=False):
         limpas.append(parte.strip())
     saida = " ".join(p for p in limpas if p)
     saida = re.sub(r"\n{3,}", "\n\n", saida).strip()
+    if saida and saida[-1:] not in ".!?…)" and re.search(r"\b(e|de|do|da|que|com|para|pra|o|a|um|uma|se|ao|na|no)$", _norm(saida)):
+        saida += " — cortei aqui, Senhor, pede que continuo."
     if garantir_senhor and "senhor" not in sem_acento(
             saida):
         if len(saida) <= 200 and saida[-1:] in ".!?":
@@ -120,7 +131,7 @@ def eh_anuncio_rotina(texto, para_voz=False):
 # ---- 3. correcao: foto com recado ----
 _FOTO_RECADO = re.compile(
     r"(?:📸\s*)?([A-Za-z0-9][A-Za-z0-9._-]*\."
-    r"(?:jpg|jpeg|png|webp|heic|gif))\s*[:\-–]?\s*(.*)",
+    r"(?:jpg|jpeg|png|webp|heic|gif|mp4|mov))\s*[:\-–]?\s*(.*)",
     re.I | re.S)
 
 
@@ -149,6 +160,177 @@ _PERGUNTA_FOTO = (
 )
 
 
+# Recado que pede acao da Muse: vira ordem pra ela
+# na sala (quem publica e a sala_app, com o formato
+# ORDEM-PRA-MUSE). Negacao nao vira ordem.
+_ACAO_MUSE = (
+    ("postar", ("posta", "poste", "postar",
+                "publica", "publique", "publicar",
+                "story", "stories", "instagram",
+                "insta")),
+    ("diario_alimentar", ("diario alimentar",
+                          "diario de comida",
+                          "anota a comida",
+                          "anota no diario",
+                          "registra a comida",
+                          "o que eu comi")),
+    ("erro", ("erro", "resolve isso",
+              "explica isso", "conserta isso",
+              "o que deu errado", "tela de erro")),
+    ("mostrar_muse", ("mostra pra muse",
+                      "mostrar pra muse",
+                      "manda pra muse",
+                      "mandar pra muse",
+                      "passa pra muse",
+                      "fala pra muse",
+                      "pergunta pra muse")),
+)
+
+
+
+def estruturar_postagem(recado, arquivo=""):
+    """Basico do Senhor (21/12 16:30): formato,
+    perfil, legenda, midia. Grafia torta aceita.
+    Perfil ausente = @inspetorduda (padrao dele);
+    formato ausente vai vazio, Muse decide."""
+    r = _norm(recado)
+    formato = ""
+    if re.search(r"\b(story|stories|storie|"
+                 r"istori|estori)\b", r):
+        formato = "story"
+    elif re.search(r"\b(reel|reels|rils|"
+                   r"video curto)\b", r):
+        formato = "reel"
+    elif re.search(r"\b(feed|post|postagem|"
+                   r"publicacao|foto no perfil)\b",
+                   r):
+        formato = "feed"
+    perfil = "@inspetorduda"
+    if re.search(r"carlo[sa]? ?eduardo|"
+                 r"carloseduardouk|eduardouk", r):
+        perfil = "@carloseduardouk"
+    elif re.search(r"inspetor ?duda|"
+                   r"inspetorduda", r):
+        perfil = "@inspetorduda"
+    legenda = False
+    texto_legenda = ""
+    m = re.search(r"legenda\s*:\s*(.+)$",
+                  str(recado or ""), re.I)
+    aspas = re.search(r'["\u201c]([^"\u201d]{1,300})'
+                      r'["\u201d]', str(recado or ""))
+    if re.search(r"\bsem legenda\b|\bsem texto\b",
+                 r):
+        legenda = False
+    elif m:
+        legenda = True
+        texto_legenda = m.group(1).strip().strip('"')
+    elif aspas and re.search(r"\blegenda\b", r):
+        legenda = True
+        texto_legenda = aspas.group(1).strip()
+    elif re.search(r"\bcom legenda\b", r):
+        legenda = True
+    ext = str(arquivo or "").lower().rsplit(".", 1)
+    midia = "video" if len(ext) == 2 and ext[1] in (
+        "mp4", "mov") else "foto"
+    return {"formato": formato, "perfil": perfil,
+            "legenda": legenda,
+            "texto_legenda": texto_legenda,
+            "midia": midia}
+
+
+def ordem_pra_muse(texto):
+    """Foto+recado de acao -> {arquivo, recado,
+    tipo} ou None. So recado claro; ambiguo segue
+    perguntando, negacao nao executa."""
+    achado = reconhecer_foto_recado(texto)
+    if not achado:
+        return None
+    nome, recado = achado
+    r = _norm(recado)
+    if not r:
+        return None
+    if re.search(r"\b(nao|nunca|jamais)\b[^.]*"
+                 r"\b(posta|poste|postar|publica|"
+                 r"publicar|manda|mostra)\b", r):
+        return None
+    for tipo, marcas in _ACAO_MUSE:
+        if any(re.search(r"\b%s\b" % re.escape(m), r)
+               for m in marcas):
+            ordem = {"arquivo": nome,
+                     "recado": recado, "tipo": tipo}
+            if tipo == "postar":
+                ordem.update(estruturar_postagem(
+                    recado, nome))
+            return ordem
+    # "Muse, <acao>" tambem e ordem pra ela.
+    if re.search(r"\bmuse\b", r) and any(
+            re.search(r"\b%s\b" % v, r) for v in (
+                "posta", "poste", "olha", "ve",
+                "resolve", "explica", "anota",
+                "guarda", "cuida")):
+        return {"arquivo": nome, "recado": recado,
+                "tipo": "mostrar_muse"}
+    return None
+
+
+def texto_ordem_pra_muse(ordem):
+    """Formato unico que a vigia da Muse reconhece
+    na sala: prefixo fixo + arquivo + recado."""
+    base = ("MUSE, ORDEM-PRA-MUSE do Senhor: foto "
+            "%s — recado: \"%s\" (tipo: %s)." % (
+                ordem.get("arquivo") or "?",
+                ordem.get("recado") or "",
+                ordem.get("tipo") or "foto"))
+    if ordem.get("tipo") == "postar":
+        legenda = "sim"
+        if ordem.get("texto_legenda"):
+            legenda += ": " + str(
+                ordem["texto_legenda"])
+        if not ordem.get("legenda"):
+            legenda = "nao"
+        base += (" Estruturado: formato=%s; "
+                 "perfil=%s; legenda=%s; midia=%s; "
+                 "arquivo=%s." % (
+                     ordem.get("formato")
+                     or "(decide pelo contexto)",
+                     ordem.get("perfil")
+                     or "@inspetorduda",
+                     legenda,
+                     ordem.get("midia") or "foto",
+                     ordem.get("arquivo") or "?"))
+    return (base + " Pega a foto, cumpre sem pedir "
+            "permissao e responde aqui na sala, "
+            "por favor.")
+
+
+def resposta_escolha_foto(texto, ultima_duka):
+    """Resposta curta a pergunta antiga de foto
+    ('guarde, mostre pra Muse ou apague?'):
+    'Muse' = mostra pra Muse. Fora desse contexto
+    devolve None (conversa normal)."""
+    u = _norm(ultima_duka)
+    if "mostre pra muse" not in u and \
+            "mostrar pra muse" not in u:
+        return None
+    t = _norm(texto)
+    if t in ("muse", "mostra pra muse",
+             "mostrar pra muse", "manda pra muse",
+             "passa pra muse", "a muse",
+             "pra muse", "para a muse"):
+        return ("Mostrado pra Muse, Senhor — ordem "
+                "passada pra ela aqui na sala, ela "
+                "responde aqui.")
+    if t in ("guarda", "guardar", "guarde",
+             "salva", "salvar"):
+        return "Guardada, Senhor."
+    if t in ("apaga", "apagar", "apague",
+             "exclui", "deleta"):
+        return ("Não apago só no 'apaga', Senhor — "
+                "confirma o nome da foto que eu "
+                "mando pra quarentena.")
+    return None
+
+
 def resposta_foto_recado(texto):
     """Foto+recado responde o recado. Conteudo da
     foto ele nao ve daqui: confessa e chama a
@@ -162,6 +344,10 @@ def resposta_foto_recado(texto):
         return ("Foto recebida, Senhor. Sem recado "
                 "eu só guardo — me diz o que quer "
                 "com ela que eu faço.")
+    if ordem_pra_muse(texto):
+        return ("Foto guardada, Senhor — ordem "
+                "passada pra Muse, ela responde "
+                "aqui na sala.")
     if any(p in r for p in _PERGUNTA_FOTO):
         return ("Recebi a foto, Senhor, mas daqui "
                 "eu não vejo o conteúdo dela — não "
@@ -344,6 +530,11 @@ def resposta_correcao(texto):
         return ("Ouvi dois pedidos, Senhor. Faço "
                 "um de cada vez pra não embolar — "
                 "me diz qual faço primeiro.")
+    # Pedido de conversa (codigo/resumo/explicacao/
+    # melhoria) nao e execucao: segue pro cerebro,
+    # nunca recusa como comando desconhecido.
+    if re.search(r"\b(escreve|escrever|cria|criar|resume|resuma|resumo|explica|explicar|propoe|propor|sugere|melhoria|melhorias|codigo|funcao|texto|ideia)\b", t):
+        return None
     # Comando desconhecido: verbo de ordem no
     # comeco, sem objeto conhecido, sem pergunta.
     if "?" in bruto:

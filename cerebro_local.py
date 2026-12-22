@@ -283,7 +283,7 @@ def modelos_leves_instalados(instalados=None):
 
 
 def escolher_leve_instalado(instalados=None,
-                            configurado=""):
+                            configurado="", estado=None):
     """Modelo pra conversa: o leve ja instalado.
     Configurado leve e instalado fica; configurado
     pesado (qwen3.5:4b) com leve instalado cede pro
@@ -294,6 +294,21 @@ def escolher_leve_instalado(instalados=None,
     nada. Devolve (modelo, motivo)."""
     leves = modelos_leves_instalados(instalados)
     configurado = str(configurado or "").strip()
+    # v7.29.2: escolha explicita do Senhor ("usa o
+    # modelo local 1.5b") vale na conversa se o
+    # modelo esta instalado; sem ela, conversa
+    # continua no leve (v7.27.7).
+    if estado is None:
+        try:
+            estado = carregar_estado()
+        except Exception:
+            estado = {}
+    if (estado or {}).get("escolha_explicita") and \
+            configurado and \
+            modelo_instalado(configurado, instalados):
+        return (configurado,
+                "escolha explicita do Senhor (%s)"
+                % configurado)
     if not leves:
         return (configurado or MODELO_RECOMENDADO,
                 "nenhum modelo leve instalado "
@@ -477,7 +492,8 @@ def _registrar_diario(acao, titulo, motivo="", resultado="",
 
 def baixar_modelo(modelo=MODELO_RECOMENDADO, confirmado=False,
                   runner=None, which=None, deteccao=None,
-                  pasta_dados=None, registrador=None):
+                  pasta_dados=None, registrador=None,
+                  escolher=True):
     """Baixa o modelo pelo Ollama (ollama pull), SO com o
     sim dele (confirmado=True) e so modelo do catalogo.
     Confere depois se entrou de verdade. Devolve dict
@@ -517,7 +533,8 @@ def baixar_modelo(modelo=MODELO_RECOMENDADO, confirmado=False,
         resultado["mensagem"] = (
             "O %s já tá baixado aqui, Senhor — conferi e "
             "não baixei de novo." % modelo)
-        _escolher_modelo(modelo, pasta_dados)
+        if escolher:
+            _escolher_modelo(modelo, pasta_dados)
         return resultado
     binario = deteccao.get("binario") or \
         (which or shutil.which)("ollama") or "ollama"
@@ -550,7 +567,8 @@ def baixar_modelo(modelo=MODELO_RECOMENDADO, confirmado=False,
             "— então não vou jurar que deu certo. Tenta "
             "de novo que eu confiro outra vez." % modelo)
         return resultado
-    _escolher_modelo(modelo, pasta_dados)
+    if escolher:
+        _escolher_modelo(modelo, pasta_dados)
     resultado["ok"] = True
     resultado["estado"] = "baixado"
     resultado["mensagem"] = (

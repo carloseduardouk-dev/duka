@@ -1702,6 +1702,19 @@ def reconhecer_pedido_autoatualizacao(texto):
     original = str(texto or "").strip()
     if not original:
         return None
+    # v7.29.6: pergunta de versao ("qual tua
+    # versao", "qual sua versao mesmo") e LEITURA,
+    # nunca ordem de atualizar — o padrao "tua
+    # versao" abaixo roubava a pergunta e a porta
+    # recusava como acao de tela (estresse 21/12,
+    # 7/7). "Chegou sua nova versao se atualize"
+    # continua ordem (tem nova/chegou/verbo).
+    try:
+        import conhecidos_rapidos as _cr_up
+        if _cr_up.eh_pergunta_versao(original):
+            return None
+    except Exception:
+        pass
     t = _limpo_pedido(original)
     t = re.sub(r"^(ei|oi|ola|hey)[, ]+", "", t)
     t = re.sub(r"^(?:ei |oi |ola )?(?:duka|ultron|jarvis)[, ]+", "", t).strip()

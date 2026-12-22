@@ -324,50 +324,229 @@ def instalar_fundo_descanso(host, nome, dados,
 
 
 
-# v7.25.5: fundo do descanso relativo sem
-# depender do token da casa (travado no
+# v7.25.5 + v7.29.7 + v7.30.1: fundo do
+# descanso relativo. v7.30.1: varredura
+# alem de lovelace.* — todo .storage e YAML
+# de dashboard (absoluto sobrevivia fora do
+# lovelace e a caixa rosa voltou 21/12 20:51)
+# sem depender do token da casa (travado no
 # keyring; vigia da casa nem lia entidades).
-# Pelo terminal fechado: poe fundo.html e
-# troca image_url com IP da LAN por
-# iframe+/local/... no storage do Lovelace,
-# backup antes; mudou = reinicio rapido do
-# core pra config nova valer (painel volta
-# sozinho). Idempotente.
-_SCRIPT_DESCANSO_RELATIVO = (
-    "CFG=/config; [ -d \"$CFG\" ] || "
-    "CFG=/homeassistant; "
-    "mkdir -p \"$CFG/www/descanso\" || exit 5; "
-    "base64 -d > \"$CFG/www/descanso/"
-    "fundo.html.ultron-tmp\" || exit 6; "
-    "mv \"$CFG/www/descanso/"
-    "fundo.html.ultron-tmp\" "
-    "\"$CFG/www/descanso/fundo.html\"; "
-    "MUDOU=0; ACHOU=0; "
-    "for F in \"$CFG\"/.storage/lovelace.*; do "
-    "[ -f \"$F\" ] || continue; "
-    "case \"$F\" in *.bak*) continue;; esac; "
-    "grep -q 'local/descanso' \"$F\" "
-    "2>/dev/null || continue; ACHOU=1; "
-    "if grep -q 'iframe+/local/descanso' "
-    "\"$F\" 2>/dev/null; then continue; fi; "
-    "cp \"$F\" \"$F.bak-ultron-descanso\"; "
-    "sed -i 's#https\\?://[^\" ]*/local/"
-    "descanso/\\(sol\\|nublado\\|chuva\\)"
-    "\\.jpg#iframe+/local/descanso/"
-    "fundo.html?g=\\1#g' \"$F\"; "
-    "grep -q 'iframe+/local/descanso' \"$F\" "
-    "&& MUDOU=1; done; "
-    "if [ \"$MUDOU\" = 1 ]; then "
-    "ha core restart >/dev/null 2>&1; "
-    "echo migrado; "
-    "elif [ \"$ACHOU\" = 1 ]; then "
-    "echo ja-relativo; else echo sem-achado; fi")
+# Pelo terminal fechado: poe fundo.html e varre
+# TODOS os storages lovelace (sem pular arquivo
+# que ja tem relativo — era o furo de 21/12
+# 15:03: relativo num bloco + absoluto LAN
+# noutro, o absoluto sobrevivia e o WallPanel
+# mostrava caixa rosa "Failed to update media"
+# fora de casa; "media from null" = image_url
+# nulo/ausente/lista com null com show_images
+# ligado). Troca QUALQUER URL absoluta
+# http(s)://.../local/descanso/... (jpg qualquer,
+# fundo.html com qualquer g) e relativo puro
+# "/local/descanso/..." por
+# iframe+/local/descanso/fundo.html?g=<grupo>,
+# normaliza image_url nulo/vazio/ausente/lista
+# com null pro iframe do grupo. Backup antes
+# (so quando muda), idempotente, core restart
+# so se mudou. Mudanca retira o velho: nenhum
+# endereco LAN absoluto sobra em config de
+# descanso. ULTRON_CFG so pra teste local com
+# storage falso; na casa vale /config.
+_GRUPOS_DESCANSO = ("yasmin", "sol", "nublado",
+                    "chuva")
+
+
+def _script_descanso(destino=None, padrao="yasmin"):
+    """Script fechado do descanso. destino=None:
+    reparo relativo mantendo o grupo atual de
+    cada arquivo (padrao se sem pista). destino
+    yasmin/nublado: aponta tudo pra esse grupo.
+    fundo.html (base64) vem pelo stdin."""
+    if destino not in (None, "yasmin", "nublado"):
+        destino = None
+    if padrao not in _GRUPOS_DESCANSO:
+        padrao = "yasmin"
+    troca_iframe = (
+        "sed -i \"s#iframe+/local/descanso/"
+        "fundo\\.html?g=[a-z]*#$URL#g\" \"$F\"; "
+        if destino else "")
+    return (
+        "# descanso g=" + (destino or "atual")
+        + "\n"
+        "CFG=${ULTRON_CFG:-/config}; "
+        "[ -d \"$CFG\" ] || CFG=/homeassistant; "
+        "mkdir -p \"$CFG/www/descanso\" || exit 5; "
+        "base64 -d > \"$CFG/www/descanso/"
+        "fundo.html.ultron-tmp\" || exit 6; "
+        "mv \"$CFG/www/descanso/"
+        "fundo.html.ultron-tmp\" "
+        "\"$CFG/www/descanso/fundo.html\"; "
+        "MUDOU=0; ACHOU=0; JA=0; "
+        "for F in \"$CFG\"/.storage/* "
+        "\"$CFG\"/*.yaml "
+        "\"$CFG\"/dashboards/*.yaml; do "
+        "[ -f \"$F\" ] || continue; "
+        "case \"$F\" in *.bak*|*.ultron-tmp*|"
+        "*_resources|*_dashboards|*auth*|"
+        "*token*|*person*|*restore*) "
+        "continue;; esac; "
+        "if grep -q 'local/descanso' \"$F\" "
+        "2>/dev/null; then ACHOU=1; "
+        "elif grep -q 'wallpanel' \"$F\" "
+        "2>/dev/null && grep -Eq "
+        "'\"show_images\"[[:space:]]*:[[:space:]]*"
+        "true' \"$F\" 2>/dev/null; then ACHOU=1; "
+        "else continue; fi; "
+        + ("G=" + destino + "; " if destino else
+           "G=$(grep -o 'iframe+/local/descanso/"
+           "fundo\\.html?g=[a-z]*' \"$F\" "
+           "2>/dev/null | head -n 1 | "
+           "sed 's/.*g=//'); "
+           "case \"$G\" in yasmin|sol|nublado|"
+           "chuva) ;; *) G=;; esac; "
+           "if [ -z \"$G\" ]; then "
+           "G=$(grep -o 'fundo\\.html?g=[a-z]*' "
+           "\"$F\" 2>/dev/null | head -n 1 | "
+           "sed 's/.*g=//'); "
+           "case \"$G\" in yasmin|sol|nublado|"
+           "chuva) ;; *) G=;; esac; fi; "
+           "if [ -z \"$G\" ] && grep -q "
+           "'/local/descanso/yasmin[0-9]*\\.jpg' "
+           "\"$F\" 2>/dev/null; then G=yasmin; fi; "
+           "if [ -z \"$G\" ]; then "
+           "for C in sol nublado chuva; do "
+           "if grep -q \"/local/descanso/$C.jpg\" "
+           "\"$F\" 2>/dev/null; then G=$C; "
+           "break; fi; done; fi; "
+           "[ -n \"$G\" ] || G=" + padrao + "; ")
+        + "URL=\"iframe+/local/descanso/"
+        "fundo.html?g=$G\"; "
+        "cp \"$F\" \"$F.ultron-tmp-antes\" "
+        "|| continue; "
+        # lista com null/absoluto/vazia vira a
+        # string iframe (antes do absoluto, pra
+        # nao sobrar [\"iframe+...\"]).
+        "if grep -Eq '\"image_url\"[[:space:]]*:"
+        "[[:space:]]*\\[[^]]*(null|"
+        "/local/descanso)' \"$F\" 2>/dev/null || "
+        "grep -Eq '\"image_url\"[[:space:]]*:"
+        "[[:space:]]*\\[[[:space:]]*\\]' \"$F\" "
+        "2>/dev/null; then "
+        "sed -i \"s#\\\"image_url\\\"[[:space:]]*:"
+        "[[:space:]]*\\[[^]]*\\]#\\\"image_url\\\": "
+        "\\\"$URL\\\"#g\" \"$F\"; fi; "
+        + troca_iframe
+        # qualquer absoluto de descanso, jpg
+        # qualquer ou fundo.html com qualquer g.
+        + "sed -i \"s#https\\?://[^\\\" ]*/local/"
+        "descanso/[^\\\" ]*#$URL#g\" \"$F\"; "
+        # relativo puro (WallPanel le como pasta
+        # de midia e quebra igual).
+        "sed -i \"s#\\\"/local/descanso/[^\\\"]*"
+        "\\\"#\\\"$URL\\\"#g; "
+        "s#\\\"local/descanso/[^\\\"]*\\\"#"
+        "\\\"$URL\\\"#g\" \"$F\"; "
+        # image_url nulo/vazio com imagens
+        # ligadas = caixa "media from null".
+        "if grep -Eq '\"show_images\"[[:space:]]*:"
+        "[[:space:]]*true' \"$F\" 2>/dev/null; "
+        "then "
+        "sed -i \"s#\\\"image_url\\\"[[:space:]]*:"
+        "[[:space:]]*null#\\\"image_url\\\": "
+        "\\\"$URL\\\"#g; "
+        "s#\\\"image_url\\\"[[:space:]]*:"
+        "[[:space:]]*\\\"\\\"#\\\"image_url\\\": "
+        "\\\"$URL\\\"#g\" \"$F\"; "
+        "if ! grep -q '\"image_url\"' \"$F\" "
+        "2>/dev/null; then "
+        "sed -i \"s#\\\"show_images\\\""
+        "[[:space:]]*:[[:space:]]*true#"
+        "\\\"show_images\\\": true, "
+        "\\\"image_url\\\": \\\"$URL\\\"#\" "
+        "\"$F\"; fi; fi; "
+        "if cmp -s \"$F.ultron-tmp-antes\" \"$F\"; "
+        "then rm -f \"$F.ultron-tmp-antes\"; "
+        "else mv \"$F.ultron-tmp-antes\" "
+        "\"$F.bak-ultron-descanso\"; MUDOU=1; fi; "
+        "grep -q \"fundo.html?g=$G\" \"$F\" "
+        "2>/dev/null && JA=1; done; "
+        "if [ \"$MUDOU\" = 1 ]; then "
+        "ha core restart >/dev/null 2>&1; "
+        + ("echo aplicado; " if destino else
+           "echo migrado; ")
+        + ("elif [ \"$JA\" = 1 ]; then "
+           "echo ja-estava; " if destino else
+           "elif [ \"$ACHOU\" = 1 ]; then "
+           "echo ja-relativo; ")
+        + "elif [ \"$ACHOU\" = 1 ]; then "
+        "echo sem-troca; else echo sem-achado; fi")
+
+
+_SCRIPT_DESCANSO_RELATIVO = _script_descanso()
 CATALOGO_ESCRITA["descanso_relativo"] = \
     _SCRIPT_DESCANSO_RELATIVO
 
-# v7.25.8: g=yasmin alterna yasmin1..yasmin6 a
-# cada 60 s com crossfade; foto que falhar cai
-# pro fundo do clima (nublado), nunca tela preta.
+# Leitura fechada do estado do descanso: SO
+# contagens e grupo, nenhum endereco/segredo
+# sai da casa (prova sem vazar LAN em log).
+_SCRIPT_DESCANSO_ESTADO = (
+    "CFG=${ULTRON_CFG:-/config}; "
+    "[ -d \"$CFG\" ] || CFG=/homeassistant; "
+    "ABS=0; PURO=0; NULO=0; REL=0; ARQ=0; "
+    "GRUPO=; "
+    "for F in \"$CFG\"/.storage/* "
+        "\"$CFG\"/*.yaml "
+        "\"$CFG\"/dashboards/*.yaml; do "
+    "[ -f \"$F\" ] || continue; "
+    "case \"$F\" in *.bak*|*.ultron-tmp*|"
+        "*_resources|*_dashboards|*auth*|"
+        "*token*|*person*|*restore*) "
+    "continue;; esac; "
+    "if grep -q 'local/descanso' \"$F\" "
+    "2>/dev/null; then :; "
+    "elif grep -q 'wallpanel' \"$F\" 2>/dev/null "
+    "&& grep -Eq '\"show_images\"[[:space:]]*:"
+    "[[:space:]]*true' \"$F\" 2>/dev/null; "
+    "then :; else continue; fi; "
+    "ARQ=$((ARQ+1)); "
+    "ABS=$((ABS+$(grep -o 'https\\?://[^\" ]*/"
+    "local/descanso/' \"$F\" 2>/dev/null | "
+    "wc -l | tr -d ' '))); "
+    "PURO=$((PURO+$(grep -o '\"/local/descanso/' "
+    "\"$F\" 2>/dev/null | wc -l | tr -d ' ')"
+    "+$(grep -o '\"local/descanso/' \"$F\" "
+    "2>/dev/null | wc -l | tr -d ' '))); "
+    "NULO=$((NULO+$(grep -o '\"image_url\""
+    "[[:space:]]*:[[:space:]]*null' \"$F\" "
+    "2>/dev/null | wc -l | tr -d ' ')"
+    "+$(grep -o '\"image_url\"[[:space:]]*:"
+    "[[:space:]]*\\[[^]]*null' \"$F\" "
+    "2>/dev/null | wc -l | tr -d ' ')"
+    "+$(grep -o '\"image_url\"[[:space:]]*:"
+    "[[:space:]]*\"\"' \"$F\" 2>/dev/null | "
+    "wc -l | tr -d ' '))); "
+    "if grep -Eq '\"show_images\"[[:space:]]*:"
+    "[[:space:]]*true' \"$F\" 2>/dev/null && "
+    "! grep -q '\"image_url\"' \"$F\" "
+    "2>/dev/null; then NULO=$((NULO+1)); fi; "
+    "REL=$((REL+$(grep -o 'iframe+/local/"
+    "descanso/fundo.html?g=[a-z]*' \"$F\" "
+    "2>/dev/null | wc -l | tr -d ' '))); "
+    "if [ -z \"$GRUPO\" ]; then "
+    "GRUPO=$(grep -o 'iframe+/local/descanso/"
+    "fundo.html?g=[a-z]*' \"$F\" 2>/dev/null | "
+    "head -n 1 | sed 's/.*g=//'); fi; done; "
+    "echo \"arquivos=$ARQ absoluto=$ABS "
+    "puro=$PURO nulo=$NULO relativo=$REL "
+    "grupo=${GRUPO:-nenhum}\"")
+CATALOGO_LEITURA["descanso_estado"] = \
+    _SCRIPT_DESCANSO_ESTADO
+
+# v7.25.8 + v7.29.7: g=yasmin alterna
+# yasmin1..yasmin6 a cada 60 s com crossfade;
+# foto que falhar cai pro fundo do clima
+# (nublado), clima que falhar cai pro nublado,
+# nublado que falhar some (fundo preto do
+# relogio) — nunca caixa de erro na tela.
 _HTML_FUNDO = (
     "<!doctype html><html><head>"
     "<meta charset=utf-8><style>"
@@ -383,16 +562,19 @@ _HTML_FUNDO = (
     ".get('g');"
     "var A=document.getElementById('a'),"
     "B=document.getElementById('b');"
+    "function reserva(img){"
+    "img.onerror=function(){"
+    "img.onerror=null;img.style.display='none'};"
+    "img.src='nublado.jpg'}"
     "if(g=='yasmin'){"
     "var fotos=['yasmin1.jpg','yasmin2.jpg','yasmin3.jpg','yasmin4.jpg','yasmin5.jpg','yasmin6.jpg'],i=0,"
     "frente=A,tras=B;"
-    "frente.onerror=function(){"
-    "frente.onerror=null;frente.src='nublado.jpg'};"
+    "frente.onerror=function(){reserva(frente)};"
     "frente.src=fotos[0];tras.style.opacity=0;"
     "setInterval(function(){"
     "i=(i+1)%fotos.length;"
-    "tras.onerror=function(){"
-    "tras.onerror=null;tras.src='nublado.jpg'};"
+    "tras.style.display='block';"
+    "tras.onerror=function(){reserva(tras)};"
     "tras.onload=function(){"
     "tras.style.opacity=1;frente.style.opacity=0;"
     "var t=frente;frente=tras;tras=t};"
@@ -400,71 +582,209 @@ _HTML_FUNDO = (
     "}else{"
     "if(['sol','nublado','chuva']"
     ".indexOf(g)<0)g='nublado';"
-    "B.style.display='none';A.src=g+'.jpg';"
+    "B.style.display='none';"
+    "A.onerror=function(){reserva(A)};"
+    "A.src=g+'.jpg';"
     "}"
     "</script></body></html>").encode("utf-8")
 
 
-def migrar_descanso_relativo(host, pasta=None,
-                             executor=None):
-    """Texto curto ou '': migra o fundo do
-    descanso pra relativo pelo terminal."""
+def _grupo_padrao_descanso(pasta=None):
+    """Grupo atual guardado no PC (rodizio da
+    Yasmin manda; clima usa o ultimo grupo).
+    Sem pista: yasmin, a ordem vigente."""
+    try:
+        import json as _json
+        caminho = os.path.join(
+            pasta or PASTA_ULTRON,
+            "casa_descanso_relogio.json")
+        with open(caminho, encoding="utf-8") as f:
+            estado = _json.load(f)
+        if isinstance(estado, dict):
+            if estado.get("fundo_conjunto") == \
+                    "yasmin":
+                return "yasmin"
+            grupo = estado.get("fundo_grupo")
+            if grupo in ("sol", "nublado",
+                         "chuva"):
+                return grupo
+    except Exception:
+        pass
+    return "yasmin"
+
+
+def estado_descanso(host, pasta=None,
+                    executor=None):
+    """Contagens do descanso na casa pelo
+    terminal fechado (sem endereco/segredo) ou
+    None se nao deu pra ler."""
+    if not host or not os.path.exists(
+            caminho_privada(pasta)):
+        return None
+    codigo, saida, _p = _rodar_ssh(
+        host, CATALOGO_LEITURA["descanso_estado"],
+        pasta, executor)
+    if codigo != 0:
+        return None
+    estado = {}
+    for par in saida.split():
+        if "=" in par:
+            chave, valor = par.split("=", 1)
+            estado[chave] = valor
+    for chave in ("arquivos", "absoluto", "puro",
+                  "nulo", "relativo"):
+        try:
+            estado[chave] = int(estado.get(chave))
+        except Exception:
+            return None
+    if estado.get("grupo") not in \
+            _GRUPOS_DESCANSO + ("nenhum",):
+        estado["grupo"] = "nenhum"
+    return estado
+
+
+def _resumo_estado_descanso(estado):
+    if not estado:
+        return "estado nao lido"
+    return ("absoluto=%d puro=%d nulo=%d "
+            "relativo=%d grupo=%s" % (
+                estado["absoluto"], estado["puro"],
+                estado["nulo"], estado["relativo"],
+                estado["grupo"]))
+
+
+def _descanso_sujo(estado):
+    return bool(estado) and (
+        estado["absoluto"] > 0
+        or estado["puro"] > 0
+        or estado["nulo"] > 0)
+
+
+def reparar_descanso(host, pasta=None,
+                     executor=None, padrao=None):
+    """(mudou, texto_curto, estado_depois):
+    varredura total do descanso pelo terminal
+    fechado. Diario so quando muda."""
     import base64 as _b64
     if not host or not os.path.exists(
             caminho_privada(pasta)):
-        return ""
-    comando = "sh -c '%s'" % (
-        CATALOGO_ESCRITA["descanso_relativo"]
-        .replace("'", "'\\''"))
+        return False, "", None
+    script = _script_descanso(
+        padrao=padrao
+        or _grupo_padrao_descanso(pasta))
+    comando = "sh -c '%s'" % script.replace(
+        "'", "'\\''")
     codigo, saida, _p = _rodar_ssh(
         host, comando, pasta, executor,
         entrada=_b64.b64encode(
             _HTML_FUNDO).decode())
-    if codigo == 0 and "migrado" in saida:
-        _diario("Descanso relativo",
-                motivo="image_url sem IP da LAN; "
-                       "core reiniciado")
-        return ("Fundo do descanso arrumado, "
-                "Senhor: sem IP da rede local, "
-                "funciona em casa e de fora. "
-                "A casa reiniciou rapidinho e "
-                "o painel volta sozinho.")
-    return ""
+    linha = (saida.splitlines()
+             or ["sem resposta"])[0][:80]
+    estado = estado_descanso(
+        host, pasta=pasta, executor=executor)
+    resumo = _resumo_estado_descanso(estado)
+    if codigo == 0 and linha == "migrado":
+        _diario("Descanso reparado",
+                motivo="varredura total sem "
+                       "endereco LAN absoluto/"
+                       "nulo; core reiniciado; "
+                + resumo)
+        return True, (
+            "Consertei o descanso da casa, "
+            "Senhor: tirei o endereço velho da "
+            "rede local e o fundo nulo da "
+            "configuração (%s). A casa "
+            "reiniciou rapidinho e o painel "
+            "volta sozinho; recarrega que a "
+            "caixa rosa some." % resumo), estado
+    if codigo == 0 and linha in ("ja-relativo",
+                                 "sem-achado"):
+        return False, "", estado
+    _diario("Descanso: reparo nao fechou",
+            motivo=linha + "; " + resumo)
+    return False, (
+        "Tentei consertar o descanso da casa, "
+        "Senhor, mas nao fechou (%s; %s) — "
+        "nao fingi conserto." % (linha, resumo)
+    ), estado
 
-# v7.25.6: descanso com fotos da Yasmin (ordem
-# 20/12 19:03, so as duas por enquanto) ou volta
-# pro clima. Pelo terminal fechado, sem token da
-# casa: troca o g= do image_url no storage do
-# Lovelace (backup antes), reinicia o core uma
-# vez se mudou. Idempotente.
+
+def migrar_descanso_relativo(host, pasta=None,
+                             executor=None):
+    """Texto curto ou '': reparo total do
+    descanso pelo terminal (boot). Limpo =
+    silencio."""
+    _mudou, texto, _estado = reparar_descanso(
+        host, pasta=pasta, executor=executor)
+    return texto
+
+
+# v7.29.7: auto-reparo no boot/vigia — detecta
+# absoluto/puro/nulo, aplica a migracao sozinho
+# UMA vez por episodio e avisa curto; ja
+# relativo = silencio. Episodio guardado com
+# assinatura+hora: mesmo problema nao martela
+# (retry so se mudar a assinatura ou passar 1 h,
+# ex. terminal fora do ar no boot).
+ARQUIVO_EPISODIO_DESCANSO = \
+    "descanso_reparo_estado.json"
+
+
+def vigia_descanso(host, pasta=None, executor=None,
+                   agora=None):
+    """Texto curto ou '' (silencio se limpo ou
+    episodio ja tratado)."""
+    import json as _json
+    import time as _time
+    pasta = pasta or PASTA_ULTRON
+    estado = estado_descanso(
+        host, pasta=pasta, executor=executor)
+    if estado is None:
+        return ""
+    caminho = os.path.join(
+        pasta, ARQUIVO_EPISODIO_DESCANSO)
+    if not _descanso_sujo(estado):
+        try:
+            if os.path.exists(caminho):
+                os.remove(caminho)
+        except Exception:
+            pass
+        return ""
+    assinatura = _resumo_estado_descanso(estado)
+    agora = _time.time() if agora is None \
+        else float(agora)
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            episodio = _json.load(f)
+    except Exception:
+        episodio = {}
+    if isinstance(episodio, dict) and \
+            episodio.get("assinatura") == \
+            assinatura and agora - float(
+                episodio.get("quando") or 0) < 3600:
+        return ""
+    try:
+        with open(caminho, "w",
+                  encoding="utf-8") as f:
+            _json.dump(
+                {"assinatura": assinatura,
+                 "quando": agora}, f)
+    except Exception:
+        pass
+    _mudou, texto, _depois = reparar_descanso(
+        host, pasta=pasta, executor=executor)
+    return texto
+
+
+# v7.25.6 + v7.29.7: descanso com fotos da
+# Yasmin ou volta pro clima, com a mesma
+# varredura total (absoluto/nulo nao sobrevivem
+# a troca de grupo). Pelo terminal fechado, sem
+# token da casa; backup antes, reinicia o core
+# uma vez se mudou. Idempotente. Depois relê o
+# estado (contagens) e confessa se sobrou sujo.
 def _script_descanso_grupo(destino):
-    return (
-        "CFG=/config; [ -d \"$CFG\" ] || "
-        "CFG=/homeassistant; "
-        "MUDOU=0; ACHOU=0; JA=0; "
-        "for F in \"$CFG\"/.storage/lovelace.*; do "
-        "[ -f \"$F\" ] || continue; "
-        "case \"$F\" in *.bak*) continue;; esac; "
-        "grep -q 'local/descanso' \"$F\" "
-        "2>/dev/null || continue; ACHOU=1; "
-        "if grep -q 'fundo.html?g=" + destino + "' "
-        "\"$F\" 2>/dev/null; then JA=1; continue; fi; "
-        "cp \"$F\" \"$F.bak-ultron-descanso\"; "
-        "sed -i 's#fundo\\.html?g="
-        "\\(sol\\|nublado\\|chuva\\|yasmin\\)"
-        "#fundo.html?g=" + destino + "#g; "
-        "s#https\\?://[^\" ]*/local/descanso/"
-        "\\(sol\\|nublado\\|chuva\\)\\.jpg"
-        "#iframe+/local/descanso/fundo.html?g="
-        + destino + "#g' \"$F\"; "
-        "grep -q 'fundo.html?g=" + destino + "' "
-        "\"$F\" && MUDOU=1; done; "
-        "if [ \"$MUDOU\" = 1 ]; then "
-        "ha core restart >/dev/null 2>&1; "
-        "echo aplicado; "
-        "elif [ \"$JA\" = 1 ]; then echo ja-estava; "
-        "elif [ \"$ACHOU\" = 1 ]; then "
-        "echo sem-troca; else echo sem-achado; fi")
+    return _script_descanso(destino=destino)
 
 
 CATALOGO_ESCRITA["descanso_yasmin"] = \
@@ -477,26 +797,42 @@ def aplicar_descanso_grupo(host, grupo,
                            pasta=None, executor=None):
     """(ok, detalhe): aponta o descanso pra
     'yasmin' (rodizio das fotos) ou 'nublado'
-    (clima; a vigia ajusta depois)."""
-    chave = ("descanso_yasmin" if grupo == "yasmin"
-             else "descanso_clima")
+    (clima; a vigia ajusta depois), varrendo
+    absoluto/nulo junto. Detalhe traz as
+    contagens relidas, sem endereco."""
+    import base64 as _b64
+    destino = ("yasmin" if grupo == "yasmin"
+               else "nublado")
     if not host or not os.path.exists(
             caminho_privada(pasta)):
         return False, "sem chave do terminal da casa"
     comando = "sh -c '%s'" % (
-        CATALOGO_ESCRITA[chave].replace(
+        _script_descanso_grupo(destino).replace(
             "'", "'\\''"))
     codigo, saida, _p = _rodar_ssh(
-        host, comando, pasta, executor)
+        host, comando, pasta, executor,
+        entrada=_b64.b64encode(
+            _HTML_FUNDO).decode())
     linha = (saida.splitlines()
              or ["sem resposta"])[0][:80]
-    if codigo == 0 and linha in ("aplicado",
-                                 "ja-estava"):
-        _diario("Descanso " + grupo,
-                motivo="image_url g=" + grupo
-                + " pelo terminal; " + linha)
-        return True, linha
-    return False, linha
+    if codigo != 0 or linha not in ("aplicado",
+                                    "ja-estava"):
+        return False, linha
+    estado = estado_descanso(
+        host, pasta=pasta, executor=executor)
+    resumo = _resumo_estado_descanso(estado)
+    if _descanso_sujo(estado):
+        _diario("Descanso " + destino,
+                motivo="trocou mas sobrou sujo: "
+                + resumo)
+        return False, (
+            "%s mas sobrou config velha (%s)"
+            % (linha, resumo))
+    _diario("Descanso " + destino,
+            motivo="image_url g=" + destino
+            + " pelo terminal; " + linha
+            + "; " + resumo)
+    return True, linha + " (" + resumo + ")"
 
 
 CATALOGO_LEITURA["robo_estado"] = (
@@ -719,6 +1055,21 @@ def _rodar_ssh(host, comando, pasta=None,
            if resultado.returncode != 0
            and resultado.stderr else ""))
     return resultado.returncode, saida.strip(), primeira
+
+
+def ler_catalogo(host, chave, pasta=None,
+                 executor=None):
+    """Leitura fechada do catalogo (versao/espaco/
+    logs): texto sanitizado ou '' se nao deu.
+    v7.30.2: explorar a casa sem token usa isto."""
+    comando = CATALOGO_LEITURA.get(str(chave or ""))
+    if not host or not comando:
+        return ""
+    if not os.path.exists(caminho_privada(pasta)):
+        return ""
+    codigo, saida, _p = _rodar_ssh(
+        host, comando, pasta, executor)
+    return saida if codigo == 0 else ""
 
 
 def testar(host, pasta=None, executor=None,

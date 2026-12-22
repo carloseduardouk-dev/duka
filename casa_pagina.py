@@ -440,6 +440,19 @@ def _reconhecer_cedo_v7102(t, base):
     if re.search(r"\b(?:" + _PAG + r"|" + _NAV +
                  r"|aba)\b", t):
         return None
+    # v7.30.2: explorar a casa / catalogo de
+    # recursos (so leitura) e atualizar a casa na
+    # ordem direta (backup antes + prova da volta).
+    if re.search(
+            r"\b(?:explora|explorar|explore|"
+            r"recursos|alma)\b.*\bcasa\b", t) or \
+            re.search(
+                r"\bo que (?:tu|voce) sabe fazer\b"
+                r".*\bcasa\b", t) or re.search(
+                r"\bcatalogo\b.*\bcasa\b", t):
+        if re.match(r"(?:nao|nunca|nem)\b", t):
+            return {"negado": True}
+        return pedido("explorar_casa", "ha")
     tem_casa = bool(re.search(
         r"\b" + _ALVO_UPDATE_CASA + r"\b", t))
     tem_pc = bool(re.search(
@@ -477,9 +490,12 @@ def _reconhecer_cedo_v7102(t, base):
             # primeiro, um de cada vez, sem chutar.
             return pedido("perguntar_atualizar", "ha")
         if verbo:
+            # Ordem direta dele = sim pra pipeline
+            # nomeada (v7.30.2): lista, backup
+            # provado, instala uma de cada vez,
+            # prova a volta. Alvo core/os filtra.
             return pedido(
-                "sensivel", "ha",
-                sensivel="atualizar_ha",
+                "atualizar_casa_pipeline", "ha",
                 alvo_update=_alvo_update_tipo(t))
     return None
 
@@ -881,8 +897,8 @@ def reconhecer(texto):
             and not re.search(
                 r"\b(?:pc|windows|ultron|computador)\b",
                 t_limpo):
-        return pedido("sensivel", "ha",
-                      sensivel="atualizar_ha")
+        return pedido("atualizar_casa_pipeline",
+                      "ha", alvo_update="casa")
     # Reiniciar HA/servidor: fluxo existente
     # (casa_ha, com confirmacao) — nao roubo aqui.
 
@@ -1126,6 +1142,8 @@ def resumir_updates(estados):
             "em_andamento": bool(
                 attrs.get("in_progress")),
             "titulo": str(attrs.get("title") or ""),
+            "supported_features": int(
+                attrs.get("supported_features") or 0),
         })
     return saida
 
@@ -1787,11 +1805,11 @@ def texto_atualizacoes(estado):
                              up["instalada"] or "?"))
     if disponiveis:
         linhas.append(
-            "Não instalo nada sozinho. Diz 'sim, "
-            "atualiza' que eu instalo só a primeira "
-            "anunciada (%s) e confiro; ou clica o "
-            "senhor em Configurações → Sistema → "
-            "Atualizações." % disponiveis[0]["nome"])
+            "Não instalo sozinho sem ordem. Diz "
+            "'atualiza a casa' que eu faço backup "
+            "antes (provado), instalo uma de cada "
+            "vez e confiro a volta — painel, "
+            "câmeras e descanso." )
     return "\n".join(linhas), disponiveis
 
 
@@ -3692,6 +3710,41 @@ def executar(pedido, cfg=None, pasta=None,
             "Reiniciar ambiguo: perguntei HA x host; "
             "nada armado.")
         return resultado
+    if acao in ("explorar_casa",
+                "atualizar_casa_pipeline"):
+        import casa_recursos as _rec
+        if acao == "explorar_casa":
+            ok_r, texto_r, diario_r = \
+                _rec.explorar_casa(
+                    cfg=cfg, pasta=pasta,
+                    transporte=transporte,
+                    agora=agora)
+        else:
+            alvo_up = pedido.get("alvo_update") \
+                or "casa"
+            estado_up = _estado_ha(
+                cfg, pasta, transporte)
+            disp_up = [u for u in
+                       estado_up.get("updates")
+                       or [] if u["disponivel"]
+                       and not u["em_andamento"]]
+            do_alvo = _filtrar_updates_alvo(
+                disp_up, alvo_up)
+            ok_r, texto_r, diario_r = \
+                _rec.atualizar_casa(
+                    cfg=cfg, pasta=pasta,
+                    transporte=transporte,
+                    dormir=dormir,
+                    entity_ids=(
+                        [u["entity_id"]
+                         for u in do_alvo]
+                        if alvo_up != "casa"
+                        else None),
+                    avisar=avisar)
+        resultado["texto"] = mascarar(texto_r)
+        resultado["ok"] = bool(ok_r)
+        resultado["diario"] = diario_r
+        return resultado
     if acao == "rotas_aprendidas":
         resultado["texto"] = texto_rotas(pasta)
         resultado["ok"] = True
@@ -4996,135 +5049,21 @@ def executar_confirmado(pendente, cfg=None,
             "apagado por mim." % tipo)
         return resultado
     if tipo == "ha_atualizar":
-        # So com sim, so a update.* anunciada e
-        # nomeada; depois confiro a VOLTA do HA e o
-        # log Bluetooth hci0 (janela), sem jurar
-        # sucesso sem conferencia.
-        estado = _estado_ha(cfg, pasta, transporte)
-        if not estado.get("conectado"):
-            resultado["texto"] = (
-                "Com seu sim, mas nao atualizei, "
-                "Senhor: o HA nao respondeu (%s). "
-                "Nada foi mexido."
-                % (estado.get("causa")
-                   or "sem resposta"))
-            resultado["diario"] = (
-                "Sim pra atualizar HA, mas HA nao "
-                "respondeu; nada atualizado.")
-            return resultado
+        # v7.30.2: sim confirmado entra na mesma
+        # pipeline — backup provado antes, instala
+        # so a nomeada, prova a volta completa.
+        import casa_recursos as _rec_conf
         entity_id = pendente.get("entity_id") or ""
-        disponiveis = [u for u in estado["updates"]
-                       if u["disponivel"]
-                       and not u["em_andamento"]]
-        alvo = None
-        for up in disponiveis:
-            if entity_id and \
-                    up["entity_id"] == entity_id:
-                alvo = up
-                break
-        if alvo is None and not entity_id and \
-                disponiveis:
-            alvo = disponiveis[0]
-        if alvo is None:
-            resultado["texto"] = (
-                "Com seu sim, conferi de novo, "
-                "Senhor: a atualizacao nomeada nao "
-                "esta mais anunciada esperando. Nao "
-                "instalei outra no lugar.")
-            resultado["ok"] = True
-            resultado["diario"] = (
-                "Sim pra atualizar HA; nomeada nao "
-                "anunciada, nada instalado.")
-            return resultado
-        anunciado_up = _servico_anunciado(
-            estado, "update", "install")
-        if anunciado_up is not True:
-            resultado["texto"] = (
-                "Com seu sim, mas nao instalei, "
-                "Senhor: o servico update.install %s. "
-                "Nada foi mexido; o caminho manual e "
-                "Configuracoes -> Sistema -> "
-                "Atualizacoes."
-                % ("nao foi anunciado pelo HA"
-                   if anunciado_up is False else
-                   "nao deu pra ler nos servicos "
-                   "anunciados"))
-            resultado["diario"] = (
-                "update.install nao confirmado "
-                "anunciado; nada instalado.")
-            return resultado
-        log_antes = analisar_logs(_buscar_log(
-            estado, transporte=transporte))
-        hci0_antes = int(log_antes.get("hci0_112")
-                         or 0) if log_antes.get(
-                             "lido") else None
-        cliente = estado["cliente"]
-        ok, erro = cliente.servico(
-            "update", "install",
-            {"entity_id": alvo["entity_id"]})
-        if not ok:
-            resultado["texto"] = mascarar(
-                "Tentei instalar so %s com seu "
-                "sim, Senhor, e o HA recusou/"
-                "tropecou: %s Nao confirmo "
-                "atualizacao." % (alvo["nome"],
-                                  erro))
-            resultado["relatorio_erro"] = {
-                "area": "casa_pagina",
-                "tentou": "update.install %s"
-                          % alvo["entity_id"],
-                "aconteceu": mascarar(erro)[:160],
-                "causa_possivel": "HA recusou o "
-                                  "servico"}
-            resultado["diario"] = (
-                "Sim pra atualizar; HA recusou "
-                "update.install; nada confirmado.")
-            return resultado
-        import casa_bluetooth as _bt_conf
-        voltou, _estado_volta = \
-            _bt_conf._esperar_volta_update(
-                cfg, pasta, transporte,
-                dormir or time.sleep,
-                alvo["entity_id"])
-        if not voltou:
-            resultado["texto"] = (
-                "Com seu sim, mandei instalar so %s "
-                "(%s -> %s), Senhor, mas ele ainda "
-                "nao confirmou a volta no prazo que "
-                "conferi. Nao juro que atualizou e "
-                "nao desativei nada. Daqui a pouco "
-                "diz 've as atualizacoes da casa' "
-                "que eu confiro a versao e o log "
-                "hci0 de verdade."
-                % (alvo["nome"],
-                   alvo["instalada"] or "?",
-                   alvo["nova"] or "?"))
-            resultado["ok"] = False
-            resultado["diario"] = (
-                "Sim explicito: update.install %s "
-                "chamado; volta nao confirmada no "
-                "prazo." % alvo["entity_id"])
-            return resultado
-        ok_log, _e, log_depois, resumo_log = \
-            _bt_conf._conferir_janela(
-                cfg, pasta, transporte, None,
-                dormir or time.sleep, hci0_antes,
-                janela_s=20.0)
-        resultado["texto"] = (
-            "Com seu sim, instalei so %s (%s -> "
-            "%s), Senhor, e conferi: o HA voltou a "
-            "responder e a atualizacao nao esta "
-            "mais pendente. Log do Bluetooth: %s. "
-            "Nao desativei nada."
-            % (alvo["nome"], alvo["instalada"] or "?",
-               alvo["nova"] or "?", resumo_log))
-        resultado["ok"] = True
-        resultado["diario"] = (
-            "Sim explicito: update.install %s, "
-            "volta conferida, log hci0 %s."
-            % (alvo["entity_id"],
-               "sem erro novo" if ok_log else
-               "com ressalva registrada"))
+        ok_c, texto_c, diario_c = \
+            _rec_conf.atualizar_casa(
+                cfg=cfg, pasta=pasta,
+                transporte=transporte,
+                dormir=dormir,
+                entity_ids=([entity_id]
+                            if entity_id else None))
+        resultado["texto"] = mascarar(texto_c)
+        resultado["ok"] = bool(ok_c)
+        resultado["diario"] = diario_c
         registrar_rota("atualizacoes", pasta=pasta,
                        fonte="update.install com sim",
                        agora=agora)

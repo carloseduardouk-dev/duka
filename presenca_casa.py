@@ -438,6 +438,44 @@ def salvar_config(cfg, pasta=None):
         return False
 
 
+_NOMES_SALA = ("muse", "duka", "ultron")
+
+
+def limpar_nomes_sala(pasta=None):
+    """v7.29.8: desfaz cadastro errado de Muse/
+    DUKA/Ultron como pessoa conhecida (erro 21/12
+    16:23). So esses tres nomes saem de pessoas e
+    do corpo conhecido; pessoa de verdade fica.
+    Devolve quantos registros sairam."""
+    removidos = 0
+    with _CONFIG_LOCK:
+        cfg = carregar_config(pasta)
+        pessoas = cfg.get("pessoas")
+        if isinstance(pessoas, dict):
+            for chave in list(pessoas):
+                if str(chave).strip().lower() \
+                        in _NOMES_SALA:
+                    pessoas.pop(chave, None)
+                    removidos += 1
+            cfg["pessoas"] = pessoas
+        conhecidos = cfg.get(
+            "pessoas_conhecidas_corpo")
+        if isinstance(conhecidos, dict):
+            for chave in list(conhecidos):
+                if str(chave).strip().lower() \
+                        in _NOMES_SALA:
+                    conhecidos.pop(chave, None)
+                    removidos += 1
+            cfg["pessoas_conhecidas_corpo"] = \
+                conhecidos
+        if str(cfg.get("ultima_identificacao_nome")
+               or "").strip().lower() in _NOMES_SALA:
+            cfg["ultima_identificacao_nome"] = ""
+        if removidos:
+            salvar_config(cfg, pasta)
+    return removidos
+
+
 # Leitura+gravacao do config sem corrida entre a thread
 # dos olhos e a correcao dele no chat (v7.3.8).
 _CONFIG_LOCK = threading.Lock()
@@ -954,7 +992,11 @@ def _nome_resposta_negada(texto, t, etapa):
     if not trecho:
         return None
     trecho = re.sub(r"^(?:o|a) ", "", trecho.strip())
-    if trecho in ("carlos", "duda", "senhor", "eu",
+    # v7.29.8: Muse/DUKA sao nos da sala, nunca
+    # pessoa da camera (erro 21/12 16:23: "Muse"
+    # virou conhecido). Senhor ja estava na lista.
+    if trecho in ("muse", "duka", "ultron",
+                  "carlos", "duda", "senhor", "eu",
                   "sim", "nao", "sou eu", "nao sou eu",
                   "conhecido", "conhecida", "estranho",
                   "estranha", "desconhecido",
@@ -3733,6 +3775,13 @@ _NAO_E_NOME_IDENT = {
     "mal", "ja", "ainda", "sempre", "nunca", "agora",
     "depois", "antes", "cedo", "tarde", "longe",
     "perto", "dentro", "fora", "cima", "baixo",
+    # Follow-up de conta/conversa nunca e pessoa
+    # (maratona 22/12 r10: "e a metade disso" e
+    # "e o dobro disso" viraram gente no quadro).
+    "metade", "dobro", "disso", "disto", "dividido",
+    "dividida", "vezes", "soma", "somando", "conta",
+    "resultado", "resto", "quadrado", "raiz",
+    "piada", "curiosidade", "aniversario", "porcento",
 }
 
 
@@ -3932,6 +3981,13 @@ def reconhecer_identificacao(texto, pasta=None,
         trecho)
     if not nome:
         return None
+    if not conhecido and not explicita and not \
+            contexto_sem_nome(pasta, agora, detector):
+        # "e o fulano" solto, sem episodio sem nome
+        # aberto, e conversa/follow-up — nao cadastra
+        # pessoa. Nome generico so com frase explicita
+        # do quadro ou contexto sem nome de verdade.
+        return None
     # Nome dito vale mesmo sem episodio aberto ("e o
     # fulano"); palavra comum ja foi barrada no
     # resolvedor. A trava contra envenenar amostra
@@ -4067,6 +4123,9 @@ def registrar_identificacao(nome, pasta=None, agora=None,
     agora = agora or datetime.now()
     agora_ts = agora.timestamp()
     nome = str(nome or "").strip() or "Carlos"
+    if nome.lower() in _NOMES_SALA:
+        return {"nome": nome, "registrado": False,
+                "motivo": "nome_da_sala"}
     with _CONFIG_LOCK:
         cfg = carregar_config(pasta)
         pessoas = cfg.setdefault("pessoas", {})

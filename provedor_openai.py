@@ -332,7 +332,8 @@ def _transporte_real(url, corpo, cabecalhos, timeout):
 
 
 def chamar(provedor, prompt, chave, modelo=None, timeout=25,
-           transporte=None, pasta=None):
+           transporte=None, pasta=None,
+           _fallback_modelo=False):
     """Chama o provedor; devolve o texto ou marcador interno
     'Erro <Nome>: ...' (failover entende, tela nunca mostra
     cru). transporte(url, corpo, cabecalhos, timeout) ->
@@ -430,7 +431,21 @@ def chamar(provedor, prompt, chave, modelo=None, timeout=25,
     if status == 429:
         return ("Erro %s: limite gratis atingido por agora. "
                 "Espera um pouco." % nome)
-    if status == 400 or status == 404:
+    if status in (400, 404, 410):  # 410=modelo aposentado (Nemotron 22/12)
+        # Treino 22/12: Nemotron padrao virou
+        # modelo_invalido e a conversa aberta
+        # morreu inteira. Modelo recusado tenta
+        # UMA vez o proximo do catalogo do
+        # provedor (nunca Grok: trava so-gratis).
+        if provedor != "grok" and not _fallback_modelo:
+            for _rotulo, _alt in PROVEDORES[provedor]["modelos"]:
+                if _alt and _alt != modelo:
+                    return chamar(
+                        provedor, prompt, chave,
+                        modelo=_alt, timeout=timeout,
+                        transporte=transporte,
+                        pasta=pasta,
+                        _fallback_modelo=True)
         return ("Erro %s: modelo invalido ou pedido "
                 "rejeitado. Confere o modelo nas Reservas."
                 % nome)

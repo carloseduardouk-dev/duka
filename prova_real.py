@@ -167,6 +167,13 @@ def polir_portugues(texto):
     Senhor, sem repetir vocativo/frase, maiúscula
     depois de ponto. Não mexe em comando citado."""
     s = str(texto or "")
+    # v7.29.1: selo [local/offline] e o nome do
+    # comando "modo offline" sao contrato — a
+    # traducao de estado nao mexe neles.
+    s = s.replace("[local/offline]",
+                  "\uE000SELOOFFLINE\uE001")
+    s = re.sub(r"(?i)\bmodo offline\b",
+               "\uE000MODOOFFLINE\uE001", s)
     # estados/termos em inglês que vazaram de verdade
     s = re.sub(r"(?i)\bestado:\s*(started|running|"
                r"starting|stopped|stopping|error|"
@@ -218,6 +225,10 @@ def polir_portugues(texto):
                m.group(2).upper(), s)
     if s:
         s = s[0].upper() + s[1:]
+    s = s.replace("\uE000SELOOFFLINE\uE001",
+                  "[local/offline]")
+    s = s.replace("\uE000MODOOFFLINE\uE001",
+                  "modo offline")
     return s.strip()
 
 
@@ -682,6 +693,18 @@ def _titulo_humano(titulo):
     t = t.replace("_", " ")
     t = re.sub(r"\bsem zip\b",
                "sem versão nova no correio", t)
+    # Titulo antigo gravado com corte seco no meio
+    # da palavra (maratona 22/12): resume na ultima
+    # frase completa em vez de mostrar o fragmento.
+    if len(t) > 160:
+        corte = t[:160]
+        fim = max(corte.rfind(". "), corte.rfind("! "),
+                  corte.rfind("? "))
+        if fim >= 60:
+            t = corte[:fim + 1].strip()
+        elif " " in corte:
+            t = corte.rsplit(" ", 1)[0].rstrip(
+                " ,;:") + "..."
     return t[:1].upper() + t[1:] if t else t
 
 
