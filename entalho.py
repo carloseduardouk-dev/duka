@@ -1,4 +1,127 @@
-# entalho.py — DUKA v7.31.3 (base v7.30.3)
+# entalho.py — DUKA v7.36.28
+# v7.36.28: monitor DPMS + relay exato + avisos religam tudo
+# v7.36.14: regra da senha pessoal dele (maiuscula+
+# minuscula+numeros, simbolo opcional, sem minimo).
+# v7.36.13: cofre ordem certa (janelinha primeiro,
+# confirmacao depois) + medidor justo sem tamanho.
+# v7.36.12: senha pessoal livre, fraca so avisa
+# v7.36.11: facial substitui tudo (regra dele)
+# v7.36.10: desbloqueio facial uso interno
+# v7.36.9: olhinho na senha pessoal + confirmacao justa
+# v7.36.8: senha do PC/pessoal no cofre por comando
+# local (janelinha mascarada, ele so digita); guarda
+# None.mostrar da fila de erros.
+# v7.36.6: cofre frase visivel + interrupcao
+# v7.36.5: maratona r50 — planeta perto/longe
+# do sol, maior/menor oceano, moeda de pais,
+# maior montanha/rio/deserto (ressalva onde
+# ha disputa) em tabela fechada local
+# (cerebro 3-6s); evals +2.
+# v7.36.4: conserto da aspa que faltava em
+# conhecidos_rapidos.py (zip 7.36.3 recusado
+# 22/12 20:29, string nao terminada linha 3980);
+# resto igual a v7.36.3 (maratona r49 — capital invertida,
+# capitais da europa, lingua de pais, maior/
+# menor planeta, planetas, simbolo quimico e
+# continentes em tabela fechada local
+# (cerebro 6-48s divergindo); evals +2.
+# v7.36.2: maratona r48 — capital de pais
+# (Franca/Espanha/...), fuso madrid/roma/
+# berlim, proximo aniversario, dia da semana
+# do Natal/Ano Novo de ano e daqui a quantos
+# dias e dia da semana, tudo local (cerebro
+# negava data guardada, madrid dava hora
+# local, sabado errou o dia de hoje);
+# evals +2.
+# v7.36.1: maratona r47 — dias uteis pro
+# Natal/Ano Novo e do mes, segundos pro
+# Natal/Ano Novo/virada, dia da semana do
+# aniversario do Senhor, proxima sexta-feira
+# 13, mes que vem/passado, dias do ano que
+# vem/passado, fins de semana ate o fim do
+# ano, horas pra amanha de manha (6h
+# confessado) e 29/2 no proximo bissexto,
+# tudo local (cerebro negava data guardada,
+# inventou 14 milhoes de segundos e
+# 24/10/2024, ano que vem disse 366);
+# evals +2.
+# v7.36.0: maratona r46 — proximo feriado/
+# hoje e feriado, virada do ano, segundos pra
+# meia-noite, daqui a meia hora, data de
+# amanha, dia da semana do Natal, primeiro/
+# ultimo dia do ano que vem, fim da semana e
+# tokyo, tudo local (furos provados no modulo
+# com a porta fora); evals +2.
+# v7.35.9: maratona r45 — (ver abaixo)
+# v7.35.9: maratona r45 — horas/minutos pro
+# Natal/Ano Novo e pra meia-noite, primeiro/
+# ultimo dia deste mes/mes passado, semanas
+# do mes, dias pro dia N, idade em meses,
+# dias pra fazer X anos e quinzena, tudo do
+# relogio/calendario local (cerebro inventou
+# 1.360 horas e dia 17, negou relogio/data);
+# evals +2.
+# v7.35.8: maratona r44 — periodo do ano
+# (bimestre/trimestre/semestre), comeco da
+# estacao, acabar ano/semana/periodo, fim de
+# semana e primeiro/ultimo dia do mes que vem
+# do calendario local (cerebro inventava
+# 2024/agosto/data); evals +2.
+# v7.35.7: maratona r43 — estacao/semana/data
+# por extenso do calendario local, decimal na
+# metade (2,5 nao vira 25), ambiguo arruma/
+# resolve pergunta o que. (r42: mes/ano/dia do mes/
+# dias deste mes/fim do mes do calendario local
+# (cerebro inventava maio/2025/17-10-2024), typo
+# vc sabe/qro saber, ambiguo poe/bota isso ai e
+# decimal com virgula (2,5+1,5); evals 99->101.
+# v7.35.5: maratona r41 — typo ql/signu na
+# tripla (cerebro negava relogio/data) e
+# ambiguo nisso/dai pergunta o que (mexe
+# nisso ai ia ao cerebro, tira isso dai caia
+# no guard); evals 97->99 (contagem real).
+# v7.35.4: maratona r40 — tripla mista com
+# virgula (hora+signo+feriado) e lista de
+# feriados sem o "e" final, tudo local;
+# evals 96->98.
+# v7.35.3: maratona r39 — signo em lista com
+# virgula e signo dela/dele pelo nome citado,
+# tudo local; evals 94->96.
+# v7.35.2: maratona r38 — lista mista feriado+
+# aniversario e capital em lista (brasil/
+# australia entram), tudo local; evals 92->94.
+# v7.35.1: maratona r37 — feriado em lista
+# (2-4, tripla com typo), aniversario da
+# familia em dupla/tripla e follow-up metade
+# mais dobro do mesmo numero, tudo local;
+# evals 90->92.
+# v7.35.0: maratona r36 — feriado em dupla
+# (natal+pascoa, pascoa+carnaval) do
+# calendario local e follow-up metade/dobro/
+# triplo mais/menos N por cento disso;
+# evals 88->90.
+# v7.34.9: maratona r35 — typo duplo
+# Natal+Ano Novo, negacao encadeada sem
+# repetir, follow-up metade/dobro/triplo
+# mais/menos e hora em ate 4 lugares com
+# aqui, tudo local; evals 86->88.
+# v7.34.8: maratona r34 — signo com data
+# guardada, regioes/maior/menor estado,
+# moeda/lingua e irmaos locais (cerebro
+# negava/demorava); evals 84->86.
+# v7.34.7: patch de observacao da Dola (ordem
+# do Senhor 22/12) — log simples local da sala
+# em observabilidade.py (id, origem APK/Muse/PC,
+# estado recebida/entregue/respondida/503, tempo
+# total, selo; sem texto/segredo, sem mudar
+# resposta/autorizacao) + comando "log da sala".
+# v7.34.6: maratona r33 — quantas filhas,
+# estado onde mora, capitais dos estados e
+# 26 estados + DF locais (cerebro errava/
+# confessava); evals 82->84.
+# v7.34.5: upload GitHub corrigido (repo duka,
+# versao real, varredura reforcada, IP da casa
+# fora do repo publico) — ver upload_github.py.
 # v7.30.0: desconhecido (telegram_aviso com foto)
 # tambem publica notificacao estruturada na sala
 # pro APK avisar no celular (modo presenca no
@@ -195,7 +318,7 @@
 # sanitizado e responde DUKA: curto. Paramount+
 # com.cbs.ca, YouTube Music tvmusic, Live TV/Wi-Fi
 # Display Sink tambem no sistema (tv_apps).
-# v7.10.5: TV do quarto 192.168.2.113:44245
+# v7.10.5: TV do quarto 192.168.0.0:44245
 # (depuracao Wi-Fi ativa, foto dele) tentada
 # primeiro, 45241 aposentada; descoberta ADB so
 # no IP autorizado, package real dos 11, sem
@@ -866,7 +989,7 @@
 # Ultron conferindo o efeito relendo o disco. Pilula
 # nao espera rede/HA/cerebro: pesado segue em thread.
 # v7.3.1: casa viva — Home Assistant de verdade
-# (192.168.2.114): entidades/estado real, TV Philips/
+# (192.168.0.0): entidades/estado real, TV Philips/
 # Roku/Samsung controlada e conferida, comandos locais
 # "liga a tv"/"o que ta ligado em casa?", dispositivo
 # novo avisado uma vez, cache em segundo plano sem
@@ -4087,6 +4210,18 @@ class EntalhoAssistente(QWidget):
     def _confirmar_abertura(self):
         """Janela de pe e eventos rodando: confirma o marcador
         de atualizacao (habito 1x) e anuncia na Conversa."""
+        # v7.36.6: criacao de frase/senha interrompida
+        # por atualizacao/reinicio vira erro pra Muse
+        # + aviso honesto, nada salvo (sem valor).
+        try:
+            import cofre_ritual as _cr_boot
+            _aviso_interrupcao = _cr_boot.\
+                verificar_criacao_interrompida()
+            if _aviso_interrupcao:
+                self.adicionar_mensagem_ultron(
+                    _aviso_interrupcao)
+        except Exception:
+            pass
         if not getattr(self, "_marcador_pendente", None):
             return
         self._marcador_pendente = None
@@ -7029,33 +7164,12 @@ class EntalhoAssistente(QWidget):
     def _ritual_cofre(self, pedido):
         # v7.24.1 ritual do cofre (modelo do Senhor
         # 12:29): permissao do DUKA na tela + senha
-        # pessoal mega forte mascarada; mostra uma
+        # pessoal mascarada; mostra uma
         # vez, some sozinho. Valor nunca no chat.
         import cofre_ritual as _cr
         nome = str((pedido or {}).get("nome") or "")
         if not _cr.tem_senha_pessoal():
-            senha, ok = QInputDialog.getText(
-                self, "Cofre do DUKA",
-                "Cria tua senha pessoal mega forte "
-                "(16+, maiuscula, minuscula, numero "
-                "e simbolo), Senhor:",
-                QLineEdit.Password)
-            if not ok or not senha:
-                return
-            senha2, ok2 = QInputDialog.getText(
-                self, "Cofre do DUKA",
-                "Repete a senha pessoal, Senhor:",
-                QLineEdit.Password)
-            if not ok2 or senha != senha2:
-                self.enviar_resposta_sistema(
-                    "Nao conferiu, Senhor. Nada criado.",
-                    falar=False)
-                return
-            criado, texto = _cr.definir_senha_pessoal(
-                senha)
-            self.enviar_resposta_sistema(
-                texto, falar=False)
-            if not criado:
+            if not self._criar_senha_pessoal_olhinho():
                 return
         resposta = QMessageBox.question(
             self, "Cofre do DUKA",
@@ -7068,9 +7182,36 @@ class EntalhoAssistente(QWidget):
                 "Senhor.", falar=False)
             return
         _cr.confirmar_permissao()
+        _facial_ok = False
+        try:
+            import desbloqueio_facial as _df_r
+            _facial_ok, _ftxt = _df_r.tentar()
+            if _facial_ok:
+                self.enviar_resposta_sistema(
+                    _ftxt, falar=False)
+        except Exception:
+            _facial_ok = False
+        if _facial_ok:
+            valor, texto = _cr.revelar(
+                "", frase_recuperacao=None,
+                facial_ok=True)
+            if not valor:
+                self.enviar_resposta_sistema(
+                    texto, falar=False)
+                return
+            caixa = QMessageBox(self)
+            caixa.setWindowTitle("Cofre do DUKA")
+            caixa.setText(valor)
+            caixa.setInformativeText(
+                "Uma vez so, Senhor. Some em %d "
+                "segundos." % _cr.MOSTRA_S)
+            QTimer.singleShot(_cr.MOSTRA_S * 1000,
+                              caixa.close)
+            caixa.exec_()
+            return
         senha, ok = QInputDialog.getText(
             self, "Cofre do DUKA",
-            "Senha pessoal mega forte, Senhor:",
+            "Senha pessoal, Senhor:",
             QLineEdit.Password)
         if not ok:
             return
@@ -7098,6 +7239,124 @@ class EntalhoAssistente(QWidget):
                           caixa.close)
         caixa.exec_()
 
+    def _senha_pc_cofre(self):
+        # v7.36.8: ele so digita na janelinha
+        # mascarada local; valor nunca na conversa.
+        import senha_cofre as _sc
+        senha, ok = QInputDialog.getText(
+            self, "Cofre do DUKA",
+            "Senha do PC, Senhor (mascarada, so "
+            "aqui):", QLineEdit.Password)
+        if not ok or not senha:
+            self.enviar_resposta_sistema(
+                "Nada guardado, Senhor — cancelou "
+                "ou campo vazio.", falar=False)
+            return
+        try:
+            _ok, _onde, mensagem = \
+                _sc.salvar_senha(senha)
+        except Exception:
+            mensagem = ("Tropecei guardando, "
+                        "Senhor — nao juro que "
+                        "guardou.")
+        senha = ""
+        self.enviar_resposta_sistema(
+            mensagem, falar=False)
+
+    def _pedir_senha_olhinho(self, texto):
+        # v7.36.9 (pedido dele): comeca mascarada, olhinho
+        # mostra/oculta so nesta tela local pra ele ver
+        # se errou. Valor nunca sai daqui.
+        caixa = QDialog(self)
+        caixa.setWindowTitle("Cofre do DUKA")
+        lay = QVBoxLayout(caixa)
+        lay.addWidget(QLabel(texto))
+        linha = QHBoxLayout()
+        campo = QLineEdit()
+        campo.setEchoMode(QLineEdit.Password)
+        olho = QPushButton("\U0001f441 Mostrar")
+        olho.setCheckable(True)
+        def _alternar(mostrar):
+            campo.setEchoMode(
+                QLineEdit.Normal if mostrar
+                else QLineEdit.Password)
+            olho.setText("\U0001f441 Ocultar" if mostrar
+                         else "\U0001f441 Mostrar")
+            campo.setFocus()
+        olho.toggled.connect(_alternar)
+        linha.addWidget(campo)
+        linha.addWidget(olho)
+        lay.addLayout(linha)
+        botoes = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        botoes.accepted.connect(caixa.accept)
+        botoes.rejected.connect(caixa.reject)
+        lay.addWidget(botoes)
+        campo.setFocus()
+        ok = caixa.exec_() == QDialog.Accepted
+        valor = campo.text().strip() if ok else ""
+        campo.clear()
+        return valor, ok
+
+    def _criar_senha_pessoal_olhinho(self):
+        # Criar + repetir com olhinho; erro apontado,
+        # sem expor valor, sem apagar a tentativa dele.
+        import cofre_ritual as _cr
+        _cr.marcar_criacao("senha_pessoal")
+        for _tentativa in range(5):
+            senha, ok = self._pedir_senha_olhinho(
+                "Cria tua senha pessoal, Senhor — a "
+                "que tu quiser, sem exigencia. "
+                "Olhinho mostra pra tu ver se errou:")
+            if not ok or not senha:
+                _cr.limpar_criacao()
+                return False
+            senha2, ok2 = self._pedir_senha_olhinho(
+                "Repete a senha pessoal, Senhor. "
+                "Olhinho mostra pra conferir:")
+            if not ok2:
+                _cr.limpar_criacao()
+                return False
+            confere, texto = _cr.comparar_senha_pessoal(
+                senha, senha2)
+            if not confere:
+                self.enviar_resposta_sistema(
+                    texto, falar=False)
+                continue
+            criado, texto = _cr.definir_senha_pessoal(
+                senha)
+            senha = senha2 = ""
+            self.enviar_resposta_sistema(
+                texto, falar=False)
+            return criado
+        _cr.limpar_criacao()
+        self.enviar_resposta_sistema(
+            "Nao conferiu nas tentativas, Senhor. "
+            "Nada criado; geramos quando quiser.",
+            falar=False)
+        return False
+
+    def _senha_pessoal_cofre(self):
+        import cofre_ritual as _cr
+        if _cr.tem_senha_pessoal():
+            self.enviar_resposta_sistema(
+                "Senha pessoal do cofre ja ativa, "
+                "Senhor.", falar=False)
+            return
+        self._criar_senha_pessoal_olhinho()
+
+    def _desbloqueio_facial(self):
+        # v7.36.10: facial so uso interno, certeza
+        # alta; saida de segredo intacta (12 frases
+        # + permissao + senha pessoal).
+        try:
+            import desbloqueio_facial as _df
+            _ok, texto = _df.tentar()
+        except Exception:
+            texto = ("Tropecei na facial, Senhor — "
+                     "senha continua valendo.")
+        self.enviar_resposta_sistema(texto, falar=False)
+
     def _frase_cofre(self):
         # v7.24.1: 12 palavras SO nesta tela, uma
         # vez; ele anota no papel fora do PC e
@@ -7115,13 +7374,39 @@ class EntalhoAssistente(QWidget):
             "Anota no papel fora do PC, Senhor. "
             "Nao fotografa, nao manda pra ninguem.")
         caixa.exec_()
-        digitada, ok = QInputDialog.getText(
-            self, "Cofre do DUKA",
-            "Digita as 12 palavras de volta pra "
-            "confirmar que anotou, Senhor:",
-            QLineEdit.Password)
-        if not ok:
-            digitada = ""
+        # v7.36.6 (pedido dele): campo VISIVEL so
+        # nesta tela local pra ele ver o que digita;
+        # espaco extra/caixa/acento nao reprovam;
+        # erro aponta a posicao, sem apagar nada.
+        for _tentativa in range(5):
+            digitada, ok = QInputDialog.getText(
+                self, "Cofre do DUKA",
+                "Digita as 12 palavras de volta pra "
+                "confirmar que anotou, Senhor "
+                "(campo visivel so aqui):",
+                QLineEdit.Normal)
+            if not ok:
+                _cr.cancelar_frase_pendente()
+                self.enviar_resposta_sistema(
+                    "Cancelei a frase pendente, "
+                    "Senhor. Geramos outra quando "
+                    "quiser.", falar=False)
+                return
+            _div = _cr.divergencia_frase(
+                digitada, frase)
+            if not _div:
+                break
+            QMessageBox.information(
+                self, "Cofre do DUKA",
+                "Nao conferiu: " + _div)
+        else:
+            _cr.cancelar_frase_pendente()
+            self.enviar_resposta_sistema(
+                "Nao conferiu nas tentativas, "
+                "Senhor. Apaguei a pendente; "
+                "geramos outra quando quiser.",
+                falar=False)
+            return
         _ativo, texto = _cr.confirmar_anotou(digitada)
         self.enviar_resposta_sistema(
             texto, falar=False)
@@ -11705,7 +11990,10 @@ class EntalhoAssistente(QWidget):
         self.menu_ativo_texto = "Configurações"
         self.trocar_tela(12, "Configurações")
         try:
-            self.tela_configuracoes.mostrar(aba)
+            _tela_cfg = getattr(
+                self, "tela_configuracoes", None)
+            if _tela_cfg is not None:
+                _tela_cfg.mostrar(aba)
         except Exception as exc:
             # Aba tropecou: aviso na Conversa, sem fechar.
             self._avisar_erro_tela(
@@ -16311,11 +16599,21 @@ class EntalhoAssistente(QWidget):
         if not texto:
             return
         sala_id = turno.get("sala_id") or ""
+        # v7.34.7: selo real de quem respondeu (o
+        # mesmo do HUD da Conversa) vai no campo
+        # selo da sala pro APK exibir; falhar aqui
+        # publica sem selo, nunca inventa.
+        try:
+            selo_sala = \
+                self._atualizar_selo_cerebro() or ""
+        except Exception:
+            selo_sala = ""
         def _rodar_sala():
             try:
                 import sala_app as _sala_resp
                 _sala_resp.publicar_resposta(
-                    texto, resposta_a=sala_id)
+                    texto, resposta_a=sala_id,
+                    selo=selo_sala)
             except Exception:
                 pass
         threading.Thread(target=_rodar_sala,
@@ -18072,7 +18370,13 @@ class EntalhoAssistente(QWidget):
                         acao)
             elif acao:
                 self._executar_acao_seguro(acao)
-            if acao and acao.get("manter_tela"):
+            if not str(resposta or "").strip():
+                # v7.36.13: acao de janelinha do cofre
+                # ja confirmou (ou cancelou) na tela;
+                # sem balao vazio nem texto atrasado
+                # depois da confirmacao.
+                pass
+            elif acao and acao.get("manter_tela"):
                 # A acao abriu outra tela (ex.: Protecao com
                 # rosto): a resposta entra no historico sem
                 # roubar a tela de volta pra Conversa.
@@ -22768,6 +23072,12 @@ class EntalhoAssistente(QWidget):
                 daemon=True).start()
         elif tipo == "cofre_frase":
             self._frase_cofre()
+        elif tipo == "cofre_senha_pc":
+            self._senha_pc_cofre()
+        elif tipo == "cofre_senha_pessoal":
+            self._senha_pessoal_cofre()
+        elif tipo == "cofre_facial":
+            self._desbloqueio_facial()
         elif tipo == "cofre_ritual":
             self._ritual_cofre(
                 (acao or {}).get("pedido") or {})
@@ -23147,6 +23457,69 @@ class EntalhoAssistente(QWidget):
                     objetivo = (acao or {}).get(
                         "objetivo", "")
                     def _executar_eq(texto):
+                        # v7.36.21: subtarefa da equipe
+                        # roteia igual a porta — saude
+                        # dos cerebros e erros pendentes
+                        # sao leitura local, nao cerebro
+                        # (antes: 24,5s no catalogo e
+                        # "acao de tela" no erro).
+                        _t_eq = str(texto or "").lower()
+                        try:
+                            import diagnostico_cerebros \
+                                as _diag_eq
+                            if _diag_eq.\
+                                    reconhecer_diagnostico(
+                                        texto):
+                                import types as _tp_eq
+                                import cerebro as _cb_eq
+                                import cerebros_eficientes \
+                                    as _ef_eq
+                                _j_eq = _tp_eq.\
+                                    SimpleNamespace(
+                                        modo_cerebro="auto",
+                                        cerebro_ativo="ollama",
+                                        chave_groq="",
+                                        chave_gemini="",
+                                        modelo_groq="",
+                                        modelo_gemini="",
+                                        modelo_ativo="")
+                                _d_eq = _cb_eq.\
+                                    diagnosticar_cerebros(
+                                        _j_eq,
+                                        testar=True) or {}
+                                return {"ok": True,
+                                        "texto": _ef_eq.
+                                        texto_saude(
+                                            _d_eq, stats=_ef_eq.
+                                            stats_da_tarefa())}
+                        except Exception:
+                            pass
+                        if "erro" in _t_eq and (
+                                "pendente" in _t_eq or
+                                "fila" in _t_eq):
+                            try:
+                                import erros_muse \
+                                    as _em_eq
+                                _pend = _em_eq.pendentes()
+                                if not _pend:
+                                    return {"ok": True,
+                                            "texto":
+                                            "fila de erros "
+                                            "limpa, nenhum "
+                                            "pendente"}
+                                _resumo = "; ".join(
+                                    str(r.get("pedido")
+                                        or r.get("erro")
+                                        or "erro")[:60]
+                                    for r in _pend[:5])
+                                return {"ok": True,
+                                        "texto":
+                                        "%d erro(s) "
+                                        "pendente(s): %s"
+                                        % (len(_pend),
+                                           _resumo)}
+                            except Exception:
+                                pass
                         tratado, resposta, sub = \
                             _cmd_eq.processar_comando(
                                 texto)

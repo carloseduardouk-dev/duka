@@ -300,7 +300,7 @@ def texto_ip(resolver=None):
             soquete = socket.socket(
                 socket.AF_INET, socket.SOCK_DGRAM)
             try:
-                soquete.connect(("192.168.2.1", 80))
+                soquete.connect(("192.168.0.0", 80))
                 ip = soquete.getsockname()[0]
             finally:
                 soquete.close()

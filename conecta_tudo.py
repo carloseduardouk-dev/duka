@@ -1936,6 +1936,17 @@ def _classe_porta(token, ips_muse_fn, pasta,
                             or "") == "resposta"):
                     # Sem tratador nao marca visto: o
                     # app guarda na fila e tenta de novo.
+                    # Log da sala (v7.34.7, observacao):
+                    # 503 registrado sem texto/segredo.
+                    try:
+                        import observabilidade as \
+                            _obs_503
+                        _obs_503.registrar_sala(
+                            str((dados or {}).get(
+                                "id") or ""),
+                            quem, "503", pasta=pasta)
+                    except Exception:
+                        pass
                     return self._responder_json(503, {
                         "sala": "duka", "versao": 1,
                         "mensagens": [],

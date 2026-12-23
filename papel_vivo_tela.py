@@ -676,6 +676,9 @@ class PapelVivoControlador(object):
                     or estado.get("nucleo_ativo", True))
 
     def _mostrar_conjunto(self, reerguer=False):
+        if getattr(self, "visual", None) is None or \
+                getattr(self, "botoes", None) is None:
+            return
         estado = self._estado or papel_vivo.estado_padrao()
         self.visual.definir_cor(estado.get("cor"))
         self.botoes.definir_cor(estado.get("cor"))
@@ -688,8 +691,10 @@ class PapelVivoControlador(object):
                 "nucleo_ativo", True))
 
     def _esconder_conjunto(self):
-        self.botoes.esconder()
-        self.visual.esconder()
+        if getattr(self, "botoes", None) is not None:
+            self.botoes.esconder()
+        if getattr(self, "visual", None) is not None:
+            self.visual.esconder()
 
     def aplicar(self, estado):
         estado = papel_vivo.sanitizar_estado(estado)

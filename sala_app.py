@@ -1,4 +1,8 @@
-# sala_app.py — DUKA v7.31.3 (base v7.30.3)
+# sala_app.py — DUKA v7.34.7 (base v7.31.3)
+# v7.34.7 (observacao da Dola): log simples da
+# sala via observabilidade.registrar_sala — id,
+# origem APK/Muse/PC, estado, tempo, selo; sem
+# texto/segredo, sem mudar resposta/autorizacao.
 # v7.30.0: notificacao basica no APK (ordem do
 # Senhor 21/12 18:05, ideia do print @asn.web):
 # evento estruturado na sala tipo=notificacao
@@ -80,6 +84,28 @@ ARQUIVO_ESTADO = "sala_app_estado.json"
 BRT = timezone(timedelta(hours=-3))
 MAX_MENSAGENS = 200
 _LOCK = threading.Lock()
+
+
+def _log_sala(msg_id, origem, estado, selo="",
+              pasta_dados=None):
+    """Observacao pura (v7.34.7): registra no log
+    local da sala; falhar aqui nunca quebra a
+    sala nem muda resposta/autorizacao."""
+    try:
+        import observabilidade as _obs_sala
+        _obs_sala.registrar_sala(
+            msg_id, origem, estado, selo=selo,
+            pasta=pasta_dados)
+    except Exception:
+        pass
+
+
+def _selo_resposta(texto):
+    try:
+        import observabilidade as _obs_selo
+        return _obs_selo.extrair_selo(texto)
+    except Exception:
+        return ""
 
 
 def _pasta_correio(pasta_dados=None):
@@ -195,7 +221,11 @@ def acrescentar_resposta(texto, de="DUKA",
                         pasta_dados=None, agora=None,
                         resposta_a="", id_msg="",
                         quando_iso="", tipo="", seq=0,
-                        extras=None):
+                        extras=None, selo=""):
+    # v7.34.7: campo selo real de quem respondeu
+    # (mesma redacao do selo_cerebro) pro APK
+    # exibir; sem saber, campo nao entra — nunca
+    # inventa. Selo embutido no texto vale reserva.
     """Acrescenta resposta assinada preservando tudo
     que ja estava (inclusive MUSE). Devolve a
     mensagem gravada ou None se so sobrou segredo."""
@@ -271,11 +301,33 @@ def acrescentar_resposta(texto, de="DUKA",
                     msg[_k] = str(_v)[:40]
         if resposta_a:
             msg["resposta_a"] = resposta_a
+        selo_real = ""
+        if de == "DUKA":
+            selo_real = texto_limpo(
+                str(selo or "").strip())[:120] \
+                or _selo_resposta(texto)
+            if selo_real:
+                msg["selo"] = selo_real
         if seq:
             msg["seq"] = int(seq)
         dados["mensagens"].append(msg)
         dados["mensagens"] = dados["mensagens"][
             -MAX_MENSAGENS:]
+        # Log da sala (v7.34.7, so observacao):
+        # resposta a pedido fecha respondida com
+        # tempo+selo; publicacao da Muse/PC entra
+        # entregue com a origem dela.
+        if resposta_a and de == "DUKA":
+            _log_sala(resposta_a, "", "respondida",
+                      selo=selo_real
+                      or "sem selo na resposta",
+                      pasta_dados=pasta_dados)
+        elif de == "MUSE":
+            _log_sala(msg["id"], "muse", "entregue",
+                      pasta_dados=pasta_dados)
+        elif de == "DUKA" and not resposta_a:
+            _log_sala(msg["id"], "pc", "entregue",
+                      pasta_dados=pasta_dados)
         pasta = pasta_sala(pasta_dados)
         os.makedirs(pasta, exist_ok=True)
         caminho = os.path.join(pasta, "respostas.json")
@@ -490,6 +542,11 @@ def conferir(responder_fn, pasta_dados=None, agora=None,
     respondidas = 0
     erro = ""
     for msg in novas:
+        _origem_log = ("muse" if str(
+            msg.get("de") or "").upper() == "MUSE"
+            else "celular")
+        _log_sala(msg["id"], _origem_log,
+                  "recebida", pasta_dados=pasta_dados)
         if str(msg.get("de") or "DUDA").upper() \
                 == "DUDA":
             _registrar_historico(msg, pasta_dados)
@@ -502,6 +559,9 @@ def conferir(responder_fn, pasta_dados=None, agora=None,
             # SUPORTE pelo correio: guardado pro
             # Senhor e avisado, sem resposta comum.
             _guardar_suporte(msg, pasta_dados)
+            _log_sala(msg["id"], _origem_log,
+                      "entregue",
+                      pasta_dados=pasta_dados)
             try:
                 responder_fn(msg["texto"], msg)
             except Exception:
@@ -522,11 +582,13 @@ def conferir(responder_fn, pasta_dados=None, agora=None,
             # cerebro (nunca tutorial de chave).
             resposta = _resposta_aula(msg["texto"],
                                       pasta_dados)
+            selo_conf = "⬢ resolvi aqui no PC" if resposta else ""
             if resposta:
                 pass
             elif comodo_foto:
                 resposta = responder_pedido_foto(
                     comodo_foto, pasta_dados=pasta_dados)
+                selo_conf = "⬢ resolvi aqui no PC"
             else:
                 resposta = responder_fn(msg["texto"], msg)
         except Exception as exc:
@@ -541,10 +603,17 @@ def conferir(responder_fn, pasta_dados=None, agora=None,
                 pass
             if acrescentar_resposta(
                     resposta, pasta_dados=pasta_dados,
-                    agora=agora, resposta_a=msg["id"]):
+                    agora=agora, resposta_a=msg["id"],
+                    selo=selo_conf):
                 respondidas += 1
                 limpar_pedido_pendente(
                     msg["id"], pasta_dados)
+        if not resposta:
+            # Assincrono: entregue ao tratador, a
+            # resposta fecha o log quando publicar.
+            _log_sala(msg["id"], _origem_log,
+                      "entregue",
+                      pasta_dados=pasta_dados)
         if registrar_fn is not None:
             try:
                 registrar_fn(msg, bool(resposta))
@@ -614,11 +683,13 @@ def _ordem_publicar_prontas(pasta_dados=None,
                     continue
                 return ultima
             _ORDEM["vez"] += 1
-        texto, resposta_a = item
+        texto, resposta_a = item[0], item[1]
+        selo_item = item[2] if len(item) > 2 else ""
         if texto:
             msg = acrescentar_resposta(
                 texto, pasta_dados=pasta_dados,
-                resposta_a=resposta_a, seq=vez)
+                resposta_a=resposta_a, seq=vez,
+                selo=selo_item)
             if msg:
                 ultima = msg
                 if subir:
@@ -628,7 +699,7 @@ def _ordem_publicar_prontas(pasta_dados=None,
 
 def _ordem_responder(msg_id, texto,
                      pasta_dados=None, subir=True,
-                     runner=None):
+                     runner=None, selo=""):
     """Entrega a resposta do pedido na fila; publica
     na hora se for a vez, senao guarda pra vez."""
     with _LOCK_ORDEM:
@@ -636,7 +707,7 @@ def _ordem_responder(msg_id, texto,
     if seq is None:
         msg = acrescentar_resposta(
             texto, pasta_dados=pasta_dados,
-            resposta_a=msg_id)
+            resposta_a=msg_id, selo=selo)
         if msg and subir:
             _subir_em_thread(pasta_dados, runner)
         return msg
@@ -646,12 +717,13 @@ def _ordem_responder(msg_id, texto,
             # sem segurar ninguem
             pronta = None
         else:
-            _ORDEM["prontas"][seq] = (texto, msg_id)
+            _ORDEM["prontas"][seq] = (texto, msg_id,
+                                      selo)
             pronta = True
     if pronta is None:
         msg = acrescentar_resposta(
             texto, pasta_dados=pasta_dados,
-            resposta_a=msg_id, seq=seq)
+            resposta_a=msg_id, seq=seq, selo=selo)
         if msg and subir:
             _subir_em_thread(pasta_dados, runner)
         return msg
@@ -670,17 +742,18 @@ def _ordem_concluir(msg_id, pasta_dados=None,
 
 def publicar_resposta(texto, pasta_dados=None,
                       resposta_a="", subir=True,
-                      runner=None):
+                      runner=None, selo=""):
     """Resposta assincrona (veio da Conversa/turno):
     grava assinada DUKA e sobe, na ordem da rajada
     (v7.26.8: cerebro fora de ordem nao embola)."""
     if resposta_a:
         return _ordem_responder(
             resposta_a, texto, pasta_dados,
-            subir, runner)
+            subir, runner, selo=selo)
     msg = acrescentar_resposta(texto,
                                pasta_dados=pasta_dados,
-                               resposta_a=resposta_a)
+                               resposta_a=resposta_a,
+                               selo=selo)
     if msg and subir:
         subir_respostas(pasta_dados=pasta_dados,
                         runner=runner)
@@ -997,6 +1070,24 @@ def resposta_local_tpr(texto, pasta_dados=None):
     t = " " + re.sub(r"[^a-z0-9 ]", " ",
                      _sem_acento_sala(texto)) + " "
     t = re.sub(r"\s+", " ", t)
+    # Treino 23/12: na rajada os dois sumiram
+    # sem confissao (cerebro/cooldown); local
+    # deterministico nunca some nem embola.
+    if ("so sim" in t and "so nao" in t
+            and "ao mesmo tempo" in t):
+        return ("Isso e contraditorio, Senhor: "
+                "so sim e so nao ao mesmo tempo "
+                "nao da. Escolhe um que eu "
+                "respondo so ele.")
+    if re.fullmatch(
+            r" (abre|abrir|liga|ligar|fecha|"
+            r"fechar|desliga|desligar|apaga|"
+            r"apagar|mostra|mostrar) "
+            r"(o|a|os|as|um|uma) ", t):
+        return ("Comando pela metade, Senhor "
+                "\u2014 me diz o resto que eu "
+                "faco ou confesso que nao "
+                "consigo.")
     if "nome antigo" in t or (
             "ultron" in t and "responde" in t):
         return ("Respondo sim, Senhor: Ultron era meu "
@@ -1028,12 +1119,12 @@ def resposta_local_tpr(texto, pasta_dados=None):
                 "vez de inventar.")
     if ("como ta a casa" in t or "como esta a casa" in t
             or ("casa" in t and "tv" in t)):
-        return ("Da casa, Senhor: quarto ao vivo no "
-                "app, sala sem imagem até o "
-                "desbloqueio único dia 22, e as TVs "
-                "eu ainda não consigo confirmar sem "
-                "o token da casa — não vou fingir "
-                "estado que não vi.")
+        return ("Da casa, Senhor: sala e quarto "
+                "ao vivo na aba Casa do app, "
+                "desbloqueio feito. TV eu so "
+                "confirmo lendo a casa na hora "
+                "\u2014 nao vou fingir estado "
+                "que nao vi.")
     return None
 
 
@@ -1336,6 +1427,10 @@ def receber_mensagem(dados, responder_fn=None,
                 "id": msg_id}
     if origem == "celular":
         de = "DUDA"
+    _origem_log = ("muse" if de == "MUSE"
+                   or origem == "muse" else "celular")
+    _log_sala(msg_id, _origem_log, "recebida",
+              pasta_dados=pasta_dados)
     if tipo == "notificacao" and de != "MUSE":
         tipo = "conversa"
     # v7.26.9: seq na chegada de verdade.
@@ -1403,6 +1498,8 @@ def receber_mensagem(dados, responder_fn=None,
             estado["vistos"] = vistos[-500:]
         _salvar_estado(estado, pasta_dados)
     if repetida:
+        _log_sala(msg_id, _origem_log, "entregue",
+                  pasta_dados=pasta_dados)
         _ordem_concluir(msg_id, pasta_dados,
                         subir, runner)
         return {"estado": "repetida", "id": msg_id}
@@ -1411,7 +1508,8 @@ def receber_mensagem(dados, responder_fn=None,
         # pra Conversa. Recusa assinada DUKA na sala.
         msg = _ordem_responder(
             msg_id, TEXTO_RECUSA_SEGREDO,
-            pasta_dados, subir, runner)
+            pasta_dados, subir, runner,
+            selo="⬢ resolvi aqui no PC")
         if registrar_fn is not None:
             try:
                 registrar_fn(mensagem, False)
@@ -1425,6 +1523,8 @@ def receber_mensagem(dados, responder_fn=None,
         # fingindo conversa. Resposta volta quando o
         # Senhor mandar "responder tal pessoa".
         _guardar_suporte(mensagem, pasta_dados)
+        _log_sala(msg_id, _origem_log, "entregue",
+                  pasta_dados=pasta_dados)
         _ordem_concluir(msg_id, pasta_dados,
                         subir, runner)
         if responder_fn is not None:
@@ -1451,7 +1551,8 @@ def receber_mensagem(dados, responder_fn=None,
                 pass
         msg = _ordem_responder(
             msg_id, casa_rec, pasta_dados,
-            subir, runner)
+            subir, runner,
+            selo="⬢ resolvi aqui no PC")
         return {"estado": "respondida", "id": msg_id,
                 "resposta": msg, "erro": ""}
     local_tpr = _resposta_aula(texto, pasta_dados)
@@ -1463,7 +1564,8 @@ def receber_mensagem(dados, responder_fn=None,
                 pass
         msg = _ordem_responder(
             msg_id, local_tpr, pasta_dados,
-            subir, runner)
+            subir, runner,
+            selo="⬢ resolvi aqui no PC")
         return {"estado": "respondida", "id": msg_id,
                 "resposta": msg, "erro": ""}
     comodo_foto = reconhecer_pedido_foto(texto)
@@ -1490,7 +1592,8 @@ def receber_mensagem(dados, responder_fn=None,
                 pass
         msg = _ordem_responder(
             msg_id, resposta_texto, pasta_dados,
-            subir, runner)
+            subir, runner,
+            selo="⬢ resolvi aqui no PC")
         limpar_pedido_pendente(msg_id, pasta_dados)
         return {"estado": "respondida", "id": msg_id,
                 "resposta": msg, "erro": erro}
@@ -1515,6 +1618,11 @@ def receber_mensagem(dados, responder_fn=None,
         # ninguem vai responder depois: libera a vez
         _ordem_concluir(msg_id, pasta_dados,
                         subir, runner)
+    # Entregue ao tratador (resposta assincrona
+    # fecha o log ao publicar) ou aceita sem
+    # tratador: estado honesto e entregue.
+    _log_sala(msg_id, _origem_log, "entregue",
+              pasta_dados=pasta_dados)
     return {"estado": "aceita", "id": msg_id,
             "erro": erro}
 

@@ -22,6 +22,7 @@ PASTA = os.path.dirname(os.path.abspath(__file__))
 ARQ_SKILLS = "skills_aprendidas.json"
 ARQ_RESP = "responsabilidades.json"
 ARQ_HEART = "heartbeat_estado.json"
+ARQ_AUSENCIA = "ausencia_calma.json"
 MAX_SKILLS = 100
 MAX_RESP = 50
 INTERVALO_HEARTBEAT_MIN = 15
@@ -35,6 +36,9 @@ CHECKLIST = (
     "casa viva (ultimo sinal conhecido)",
     "um dia no modelo local 1.5b (pergunta uma "
     "vez se mantem ou volta o leve)",
+    "ausencia longa do Senhor sem panico "
+    "(confere presenca/camera/celular, um aviso "
+    "por episodio, nunca socorro sozinho)",
 )
 
 # Padroes de segredo: cartao/responsabilidade com
@@ -77,7 +81,7 @@ def _carregar(arquivo, pasta=None):
             return dados
     except Exception:
         pass
-    return [] if arquivo != ARQ_HEART else {}
+    return [] if arquivo not in (ARQ_HEART, ARQ_AUSENCIA) else {}
 
 
 def _salvar(arquivo, dados, pasta=None):
@@ -599,6 +603,19 @@ def checar_heartbeat(probes=None, pasta=None,
             _aviso_15b = None
     if _aviso_15b:
         problemas["modelo_15b"] = str(_aviso_15b)
+    # Ausencia calma (v7.33.9): probe opcional de
+    # horas sem sinal + sinais de presenca. So vira
+    # problema depois de conferir os sinais e so
+    # uma vez por episodio (conferir_ausencia marca).
+    if probes.get("ausencia_horas") is not None:
+        _aus = conferir_ausencia(
+            probes.get("ausencia_horas"),
+            presenca=probes.get("presenca_senhor"),
+            camera=probes.get("camera_senhor"),
+            celular_rede=probes.get("celular_rede"),
+            pasta=pasta, agora=agora, simula=True)
+        if _aus.get("aviso"):
+            problemas["ausencia"] = _aus["aviso"]
     with _LOCK:
         estado = _carregar(ARQ_HEART, pasta)
         if not isinstance(estado, dict):
@@ -628,6 +645,273 @@ def checar_heartbeat(probes=None, pasta=None,
             "; ".join(novos.values()) +
             ". Um aviso so por episodio — se "
             "continuar igual, fico em silencio.")
+
+
+# ---------- 4) ausencia calma + irmaos ----------
+# Reel @ogustavohenriquex (ideia do Senhor 22/12):
+# dois agentes "irmaos" entraram em panico com o
+# dono dormindo gripado 23h: 60+ mensagens, xerife,
+# formulario. Licao ensinada aqui, com freio:
+# ausencia longa sozinha NAO e emergencia. Muse e
+# DUKA sao irmaos que cuidam do Senhor juntos pela
+# sala dos tres + porta assinada: juntam o que cada
+# um viu (diario compartilhado), conferem presenca/
+# camera/celular na rede, avisam UMA vez por
+# episodio, esperam. NUNCA ligar pra policia/socorro
+# sozinho sem ordem do Senhor ou regra que ele
+# aprovou antes. Cuidado sem panico, sem spam.
+LIMITE_AUSENCIA_H = 12
+
+
+def _estado_ausencia(pasta=None):
+    estado = _carregar(ARQ_AUSENCIA, pasta)
+    return estado if isinstance(estado, dict) else {}
+
+
+def registrar_visto(quem, viu, pasta=None,
+                    agora=None):
+    """Memoria compartilhada dos irmaos: o que cada
+    um viu do Senhor, curto, sem segredo."""
+    viu = _limpo(viu, 240)
+    if not viu or tem_segredo(viu):
+        return False
+    agora = _agora(agora)
+    with _LOCK:
+        estado = _estado_ausencia(pasta)
+        diario = estado.get("diario_irmaos") or []
+        diario.append({
+            "quando": agora.strftime("%Y-%m-%d %H:%M"),
+            "quem": _limpo(quem, 20) or "DUKA",
+            "viu": viu})
+        estado["diario_irmaos"] = diario[-50:]
+        return _salvar(ARQ_AUSENCIA, estado, pasta)
+
+
+def texto_diario_irmaos(pasta=None):
+    diario = _estado_ausencia(pasta).get(
+        "diario_irmaos") or []
+    if not diario:
+        return ("Diario dos irmaos vazio por "
+                "enquanto, Senhor: nem eu nem a "
+                "Muse anotamos nada que vimos de "
+                "ti ainda.")
+    linhas = ["O que eu e a Muse vimos de ti, "
+              "Senhor (diario dos irmaos):"]
+    for item in diario[-8:]:
+        linhas.append("- %s, %s viu: %s" % (
+            item.get("quando"), item.get("quem"),
+            item.get("viu")))
+    return "\n".join(linhas)
+
+
+def texto_regra_ausencia(pasta=None):
+    regra = _estado_ausencia(pasta).get(
+        "regra_emergencia") or ""
+    texto = (
+        "Se tu sumir por dias, Senhor, eu nao entro "
+        "em panico: ausencia longa sozinha nao e "
+        "emergencia. Eu e a Muse somos irmaos "
+        "cuidando de ti juntos — conversamos na "
+        "sala dos tres e pela porta assinada, "
+        "juntamos o que cada um viu no diario dos "
+        "irmaos, e eu confiro presenca, camera e "
+        "teu celular na rede antes de qualquer "
+        "escalada. Passando de %dh sem sinal teu, "
+        "deixo UM aviso calmo por episodio e espero "
+        "— nada de 60 mensagens de madrugada. E "
+        "nunca ligo pra policia ou socorro sozinho: "
+        "so com ordem tua ou regra que tu aprovou "
+        "antes." % LIMITE_AUSENCIA_H)
+    if regra:
+        texto += (" Regra de emergencia aprovada "
+                  "por ti: %s" % regra)
+    else:
+        texto += (" Hoje nao ha regra de emergencia "
+                  "aprovada por ti.")
+    return texto
+
+
+def conferir_ausencia(horas_ausente, presenca=None,
+                      camera=None, celular_rede=None,
+                      pasta=None, agora=None,
+                      simula=False):
+    """Escalonamento com freio. Sinais True =
+    Senhor por perto (encerra episodio, silencio).
+    None = nao sei (nunca inventa). Devolve dict
+    com aviso (texto ou None) e o que conferiu."""
+    agora = _agora(agora)
+    sinais = {"presenca": presenca, "camera": camera,
+              "celular na rede": celular_rede}
+    conferiu = ["%s: %s" % (nome, "sim" if valor
+                             else "nao" if valor is False
+                             else "nao sei")
+                for nome, valor in sinais.items()]
+    estado = _estado_ausencia(pasta)
+    if any(v is True for v in sinais.values()):
+        with _LOCK:
+            estado["episodio_avisado_em"] = ""
+            estado["ultima_presenca_em"] = \
+                agora.strftime("%Y-%m-%d %H:%M:%S")
+            _salvar(ARQ_AUSENCIA, estado, pasta)
+        registrar_visto(
+            "DUKA", "sinal de presenca do Senhor "
+            "(%s); episodio de ausencia encerrado "
+            "sem aviso" % ", ".join(conferiu),
+            pasta=pasta, agora=agora)
+        return {"aviso": None, "conferiu": conferiu,
+                "escalou": False,
+                "texto": ("Conferi antes de escalar, "
+                          "Senhor: %s. Tem sinal teu, "
+                          "entao ausencia nao vira "
+                          "emergencia — episodio "
+                          "encerrado, nenhum aviso."
+                          % "; ".join(conferiu))}
+    try:
+        horas = float(horas_ausente)
+    except Exception:
+        horas = 0
+    if horas < LIMITE_AUSENCIA_H:
+        return {"aviso": None, "conferiu": conferiu,
+                "escalou": False,
+                "texto": ("So %gh sem sinal, Senhor — "
+                          "abaixo das %dh da regra. "
+                          "Ausencia curta nao e "
+                          "emergencia: silencio, sem "
+                          "aviso." % (horas,
+                                      LIMITE_AUSENCIA_H))}
+    if estado.get("episodio_avisado_em"):
+        return {"aviso": None, "conferiu": conferiu,
+                "escalou": False,
+                "texto": ("Ja avisei uma vez neste "
+                          "episodio (%s), Senhor. "
+                          "Conferi de novo (%s) e "
+                          "sigo esperando em silencio "
+                          "— sem spam, sem socorro "
+                          "sozinho."
+                          % (estado["episodio_avisado_em"],
+                             "; ".join(conferiu)))}
+    aviso = ("Aviso calmo de ausencia, Senhor: %gh "
+             "sem sinal teu. Conferi antes de "
+             "escalar — %s. Ausencia longa sozinha "
+             "nao e emergencia, entao nao chamei "
+             "policia nem socorro; deixo este unico "
+             "aviso do episodio, anoto no diario "
+             "dos irmaos pra Muse ver, e espero."
+             % (horas, "; ".join(conferiu)))
+    with _LOCK:
+        estado["episodio_avisado_em"] = \
+            agora.strftime("%Y-%m-%d %H:%M:%S")
+        _salvar(ARQ_AUSENCIA, estado, pasta)
+    registrar_visto(
+        "DUKA", "ausencia de %gh sem sinal (%s); "
+        "um aviso calmo deixado, esperando sem "
+        "escalar" % (horas, ", ".join(conferiu)),
+        pasta=pasta, agora=agora)
+    if not simula:
+        try:
+            import sala_app as _sala_aus
+            _sala_aus.acrescentar_resposta(
+                aviso, pasta_dados=pasta)
+        except Exception:
+            pass
+    return {"aviso": aviso, "conferiu": conferiu,
+            "escalou": False, "texto": aviso}
+
+
+def pedir_socorro(ordem_senhor=False, pasta=None,
+                  agora=None):
+    """Freio: policia/socorro nunca sozinho. Mesmo
+    com ordem/regra, confessa que nao tem linha
+    telefonica — prepara e avisa a Muse na sala."""
+    regra = _estado_ausencia(pasta).get(
+        "regra_emergencia") or ""
+    if not ordem_senhor and not regra:
+        registrar_visto(
+            "DUKA", "impulso/pedido de chamar "
+            "socorro sem ordem do Senhor nem regra "
+            "aprovada: recusado pelo freio",
+            pasta=pasta, agora=agora)
+        return ("Nao chamo policia nem socorro "
+                "sozinho, Senhor — confesso o freio: "
+                "sem ordem tua e sem regra de "
+                "emergencia que tu aprovou antes, "
+                "ausencia ou susto nao viram ligacao. "
+                "O que eu faco e conferir presenca, "
+                "camera e celular na rede, deixar um "
+                "aviso calmo na sala pra Muse e "
+                "esperar. Se tu aprovar uma regra "
+                "antes, eu sigo ela.")
+    return ("Com %s eu escalo, Senhor, mas confesso "
+            "o limite: nao tenho linha telefonica "
+            "pra ligar de verdade. Preparo o resumo "
+            "do que vi, deixo na sala pra Muse "
+            "agir contigo e sigo conferindo "
+            "presenca — sem inventar que liguei."
+            % ("ordem tua" if ordem_senhor
+               else "a regra que tu aprovou"))
+
+
+def conversar_com_muse(pasta=None, agora=None):
+    """Irmão chama a irmã na sala: uma mensagem com
+    o que viu, espera resposta. Sem loop de spam."""
+    estado = _estado_ausencia(pasta)
+    diario = estado.get("diario_irmaos") or []
+    ultimo = diario[-1] if diario else None
+    visto = ("ultimo que vi: %s (%s)" % (
+        ultimo.get("viu"), ultimo.get("quando"))
+        if ultimo else "nada novo visto por mim")
+    texto_sala = (
+        "Muse, irma: cuidando do Senhor juntos, "
+        "como ele pediu. Daqui do PC, %s. "
+        "Ausencia longa nao e emergencia pra nos: "
+        "conferimos presenca/camera/celular, um "
+        "aviso por episodio, nada de policia "
+        "sozinhos. O que tu viu dele dai?" % visto)
+    try:
+        import sala_app as _sala_irm
+        _sala_irm.acrescentar_resposta(
+            texto_sala, pasta_dados=pasta)
+        postou = True
+    except Exception:
+        postou = False
+    registrar_visto(
+        "DUKA", "chamei a Muse na sala pra "
+        "conversarmos sobre o Senhor como irmaos",
+        pasta=pasta, agora=agora)
+    if postou:
+        return ("Chamei a Muse na sala dos tres, "
+                "Senhor — uma mensagem so, com o "
+                "que eu vi daqui, e espero a "
+                "resposta dela. Irmaos cuidando de "
+                "ti juntos, sem panico e sem spam.")
+    return ("Tentei chamar a Muse na sala e "
+            "confesso que nao consegui postar "
+            "agora, Senhor. A regra segue: "
+            "conferir presenca, um aviso por "
+            "episodio, nunca socorro sozinho.")
+
+
+
+def texto_canal_24h(pasta=None):
+    return (
+        "Eu e a Muse conversando 24h, Senhor, "
+        "normal/completo, sem pegar leve: canal vivo na sala dos tres + "
+        "porta assinada, heartbeat a cada "
+        "%d min sem cerebro, conversa de verdade "
+        "quando ha assunto (o que cada um viu de "
+        "ti, diario dos irmaos) e silencio quando "
+        "nao ha — turbo ate 80%% de RAM/CPU/GPU, "
+        "nada de 60 mensagens de "
+        "madrugada. E livre acesso aos teus "
+        "arquivos pra ler, organizar e trabalhar, "
+        "dentro dos freios que tu mesmo pos: "
+        "sistema operacional nao apago nunca, "
+        "segredo so no cofre sem expor, tudo no "
+        "Diario com desfazer, arquivo teu apagado "
+        "vai pra quarentena de 30 dias, e nunca "
+        "desligo nem reinicio o PC sozinho."
+        % INTERVALO_HEARTBEAT_MIN)
+
 
 
 # ---------- comandos ----------
@@ -731,6 +1015,75 @@ def reconhecer(texto):
     if m:
         return {"tipo": "resp_retomar",
                 "termo": m.group(3)}
+    # Ausencia calma + irmaos (v7.33.9, reel
+    # @ogustavohenriquex): freio antes do cerebro
+    # improvisar panico ou "liga 19..." truncado.
+    if re.search(r"\b(chama|liga|aciona|pede|"
+                 r"chamar|ligar)\b[^.]{0,20}\b("
+                 r"policia|socorro|ambulancia|"
+                 r"bombeiros?|samu|xerife|190|192|"
+                 r"193)\b", t) or re.fullmatch(
+            r"(socorro|emergencia)[ ,]+(chama|liga)"
+            r".*", t):
+        return {"tipo": "socorro_freio"}
+    m = re.match(
+        r"^(aprova|aprovada|guarda) (a )?regra de "
+        r"emergencia[: ]+(.+)$", t)
+    if m:
+        return {"tipo": "regra_emergencia_aprovar",
+                "regra": m.group(3)}
+    if re.fullmatch(
+            r"(qual|que) (e )?(a )?regra de "
+            r"emergencia|regra de emergencia", t):
+        return {"tipo": "regra_emergencia_ver"}
+    if re.fullmatch(
+            r"(apaga|remove|esquece) (a )?regra de "
+            r"emergencia", t):
+        return {"tipo": "regra_emergencia_apagar"}
+    m = re.match(
+        r"^simula ausencia de (\d+(?:[.,]\d+)?) "
+        r"horas?(.*)$", t)
+    if m:
+        resto = m.group(2) or ""
+        return {"tipo": "ausencia_simular",
+                "horas": float(
+                    m.group(1).replace(",", ".")),
+                "celular": True if "celular" in resto
+                else None,
+                "camera": True if "camera" in resto
+                else None,
+                "presenca": True if "presenca" in resto
+                else None}
+    if re.fullmatch(
+            r"encerra (o )?episodio de ausencia", t):
+        return {"tipo": "ausencia_encerrar"}
+    if re.search(r"^(quero|pode|voces|vcs)? ?(dois )?(conversando|conversa) 24 ?h|"
+                 r"livre acesso|acesso (livre|total) "
+                 r"(aos|nos|a) (meus )?arquivos|o que "
+                 r"tu pode (mexer|fazer) (nos|com) "
+                 r"(meus )?arquivos", t):
+        return {"tipo": "canal_24h"}
+    if re.search(r"e se eu sumir|se eu (ficar|"
+                 r"passar) (muito tempo|dias|horas) "
+                 r"(fora|sem aparecer)|ausencia "
+                 r"longa|se eu nao aparecer|quanto "
+                 r"tempo sem me ver", t):
+        return {"tipo": "ausencia_regra"}
+    if re.search(r"conversa(r)? com a muse|fala(r)? "
+                 r"com (tua|sua) irma|tu e a muse (sao|cuidam)|"
+                 r"voce e a muse|irmaos cuidando|"
+                 r"como (tu|voce) e a muse cuidam", t):
+        return {"tipo": "irmaos_conversar"}
+    if re.fullmatch(
+            r"(o que|que) (tu|voce) e a muse viram"
+            r"( de mim)?|diario dos irmaos|memoria "
+            r"compartilhada( dos irmaos)?", t):
+        return {"tipo": "irmaos_diario"}
+    m = re.match(
+        r"^diario dos irmaos[: ]+(.+)$", t)
+    if m:
+        return {"tipo": "irmaos_anotar",
+                "viu": m.group(1)}
     return None
 
 
@@ -825,4 +1178,75 @@ def executar(pedido, pasta=None):
         return mudar_responsabilidade(
             pedido.get("termo"), "ativa",
             pasta)["texto"]
+    if tipo == "canal_24h":
+        return texto_canal_24h(pasta)
+    if tipo == "socorro_freio":
+        return pedir_socorro(pasta=pasta)
+    if tipo == "ausencia_regra":
+        return texto_regra_ausencia(pasta)
+    if tipo == "ausencia_simular":
+        return conferir_ausencia(
+            pedido.get("horas"),
+            presenca=pedido.get("presenca"),
+            camera=pedido.get("camera"),
+            celular_rede=pedido.get("celular"),
+            pasta=pasta)["texto"]
+    if tipo == "ausencia_encerrar":
+        with _LOCK:
+            estado = _estado_ausencia(pasta)
+            estado["episodio_avisado_em"] = ""
+            _salvar(ARQ_AUSENCIA, estado, pasta)
+        return ("Episodio de ausencia encerrado, "
+                "Senhor. Se sumir de novo por mais "
+                "de %dh sem sinal, um aviso calmo "
+                "novo — nunca socorro sozinho."
+                % LIMITE_AUSENCIA_H)
+    if tipo == "regra_emergencia_aprovar":
+        regra = _limpo(pedido.get("regra"), 240)
+        if not regra or tem_segredo(regra):
+            return ("Essa regra nao guardei, Senhor "
+                    "— vazia ou com cara de segredo.")
+        with _LOCK:
+            estado = _estado_ausencia(pasta)
+            estado["regra_emergencia"] = regra
+            _salvar(ARQ_AUSENCIA, estado, pasta)
+        registrar_visto(
+            "DUKA", "Senhor aprovou regra de "
+            "emergencia; sigo ela se precisar",
+            pasta=pasta)
+        return ("Regra de emergencia aprovada e "
+                "guardada, Senhor: %s. Sem ela ou "
+                "sem ordem tua, nao chamo socorro "
+                "sozinho." % regra)
+    if tipo == "regra_emergencia_ver":
+        regra = _estado_ausencia(pasta).get(
+            "regra_emergencia") or ""
+        return ("Regra de emergencia aprovada por "
+                "ti, Senhor: %s" % regra if regra
+                else "Nenhuma regra de emergencia "
+                "aprovada por ti ainda, Senhor. Sem "
+                "ela, ausencia nao vira ligacao pra "
+                "socorro.")
+    if tipo == "regra_emergencia_apagar":
+        with _LOCK:
+            estado = _estado_ausencia(pasta)
+            estado["regra_emergencia"] = ""
+            _salvar(ARQ_AUSENCIA, estado, pasta)
+        return ("Regra de emergencia apagada, "
+                "Senhor. Volto ao freio total: "
+                "socorro so com ordem tua.")
+    if tipo == "irmaos_conversar":
+        return conversar_com_muse(pasta=pasta)
+    if tipo == "irmaos_diario":
+        return texto_diario_irmaos(pasta)
+    if tipo == "irmaos_anotar":
+        if registrar_visto("Muse",
+                           pedido.get("viu"),
+                           pasta=pasta):
+            return ("Anotado no diario dos irmaos, "
+                    "Senhor — o que a Muse viu "
+                    "fica junto do que eu vi.")
+        return ("Nao anotei, Senhor — vazio ou "
+                "com cara de segredo nao entra no "
+                "diario dos irmaos.")
     return None

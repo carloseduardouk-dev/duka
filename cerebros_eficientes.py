@@ -77,6 +77,11 @@ def reconhecer(texto):
     100%', 'rede neural eficiente'. Negacao e
     conversa comum nao disparam."""
     t = _norm(texto)
+    # v7.36.20: objetivo da equipe nao e roubado
+    # pela saude ("equipe: confere a saude...").
+    if t.startswith(("equipe ", "resolve com a equipe",
+                     "usa a equipe", "chama a equipe")):
+        return False
     if not t or re.search(
             r"\b(nao|nunca|sem)\b.{0,24}\b(cerebros?|"
             r"rede neural|saude)\b", t):
@@ -98,9 +103,16 @@ def modelo_corrigido(provedor, modelo):
     """Id aposentado conhecido -> troca do catalogo.
     Outro modelo: devolve igual (escolha dele)."""
     modelo = str(modelo or "").strip()
-    return MODELOS_APOSENTADOS.get(
-        str(provedor or "").lower(), {}).get(
-            modelo, modelo)
+    prov = str(provedor or "").lower()
+    # v7.36.20: gemma guardado no Gemini caia/vazio
+    # (gemma-4-26b-a4b-it, 0,6s caiu 23/12) — conversa
+    # vai pro flash-lite vivo; escolha dele de modelo
+    # gemini-* continua intocada.
+    # v7.36.24: gemma fica — flash/flash-lite deram
+    # 404 na chave dele; quem conserta e o
+    # chamar_gemini listando os modelos reais.
+    return MODELOS_APOSENTADOS.get(prov, {}).get(
+        modelo, modelo)
 
 
 # --------------------------------------------- saude --

@@ -1,6 +1,6 @@
 # rede_vigia.py — Ultron v6.9.9 (base v6.8.4, vigia Wi-Fi)
 # v6.9.9 (prints do Carlos): ele se reconhece na rede. O PC
-# dele estava em 192.168.2.116 (cabo, enp2s0) e o Ultron dizia
+# dele estava em 192.168.0.0 (cabo, enp2s0) e o Ultron dizia
 # "nao vi nenhum aparelho com IP final 116" — a varredura
 # (ip neigh/nmap) nunca enxerga o proprio PC, que nao e
 # vizinho de si mesmo. Agora ips_proprios() le TODAS as
@@ -172,7 +172,7 @@ def descobrir_subrede(executor=None):
 # v6.9.9: o Ultron sabe os IPs da casa onde mora. Leitura
 # local e leve (ip addr/link, com reserva pelo socket), cache
 # curto pra nao chamar processo a toa em todo prompt.
-# ULTRON_IPS_PROPRIOS="192.168.2.116@enp2s0,192.168.2.50@wlan0"
+# ULTRON_IPS_PROPRIOS="192.168.0.0@enp2s0,192.168.0.0@wlan0"
 # forca a lista (teste com rede falsa; no uso normal nao existe).
 _cache_proprios = {"quando": 0.0, "lista": []}
 _CACHE_PROPRIOS_S = 30.0

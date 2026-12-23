@@ -32,9 +32,9 @@ ARQUIVO_ESTADO = "modo_recursos_estado.json"
 TETO_RAM_PCT = 80.0
 TETO_CPU_PCT = 80.0
 MARGEM_INICIO_PCT = 75.0
-RECUO_RAM_PCT = 70.0
-RECUO_CPU_PCT = 65.0
-RECUO_SWAP_PCT = 60.0
+RECUO_RAM_PCT = 75.0
+RECUO_CPU_PCT = 75.0
+RECUO_SWAP_PCT = 75.0
 OCIOSO_TURBO_S = 600        # 10 min sem mexer
 ATIVO_RECUO_S = 120         # mexeu ha <2 min = ativo
 NOITE_INICIO = 23
@@ -47,7 +47,7 @@ MODOS = {
         "ollama_num_ctx": 2048,
         "ollama_num_thread": 2,
         "intervalo_fila_s": 900,
-        "descricao": "leve, como sempre foi",
+        "descricao": "normal (sem pegar leve, teto 80% de RAM/CPU/GPU)",
     },
     "turbo": {
         "rotulo": "turbo aprendizado",
@@ -97,7 +97,7 @@ def caminho_estado(pasta=None):
 
 
 def carregar_estado(pasta=None):
-    estado = {"modo": "leve", "automatico": True,
+    estado = {"modo": "turbo", "automatico": True,
               "modo_antes_sono": "",
               "fila_indice": 0, "ultima_tarefa": "",
               "ultima_tarefa_em": 0, "sede_dia": "",
@@ -399,10 +399,12 @@ def texto_estado(estado=None, metricas=None,
         if partes else ""
     auto = "automático ligado" \
         if decisao["automatico"] else "automático desligado"
-    texto = ("Tô no modo %s, Senhor%s. Teto meu: "
-             "80%% de RAM e 80%% de CPU, nunca passo "
-             "disso; %s (turbo sozinho com o PC "
-             "ocioso ou de madrugada)."
+    texto = ("Tô no modo %s, Senhor%s. Normal/"
+             "completo, sem pegar leve: uso ate o "
+             "teto que tu liberou — 80%% de RAM, "
+             "CPU e GPU, nunca passo disso pra nao "
+             "travar teu PC; olhos/camera tem "
+             "prioridade, so 'dorme' fecha. %s."
              % (MODOS[decisao["modo"]]["descricao"],
                 uso, auto))
     if decisao["recuar"] and decisao["motivo"]:
@@ -657,3 +659,88 @@ def obter_trabalhador(registrar=None,
             registrar=registrar,
             esta_dormindo=esta_dormindo)
     return _trabalhador
+
+
+def medir_uso():
+    """Medicao real: PC inteiro + processo do DUKA
+    + GPU se houver sensor. Sem sensor = confessa,
+    nunca chuta. Teto do Senhor: 80% de tudo."""
+    metricas = ler_metricas()
+    # segunda leitura de CPU com intervalo curto
+    import time as _time
+    _time.sleep(0.5)
+    metricas["cpu_pct"] = _cpu_pct()
+    uso = {"ram_pct": metricas.get("ram_pct"),
+           "cpu_pct": metricas.get("cpu_pct"),
+           "ram_livre_mb": metricas.get("ram_livre_mb"),
+           "nucleos": metricas.get("nucleos"),
+           "duka_rss_mb": None, "gpu_pct": None,
+           "gpu_nota": ""}
+    try:
+        with open("/proc/self/status",
+                  encoding="utf-8") as f:
+            for linha in f:
+                if linha.startswith("VmRSS:"):
+                    uso["duka_rss_mb"] = int(
+                        linha.split()[1]) // 1024
+    except Exception:
+        pass
+    exe = shutil.which("nvidia-smi")
+    if exe:
+        try:
+            saida = subprocess.run(
+                [exe, "--query-gpu=utilization.gpu,"
+                 "memory.used,memory.total",
+                 "--format=csv,noheader,nounits"],
+                capture_output=True, text=True,
+                timeout=10)
+            partes = [x.strip() for x in
+                      saida.stdout.strip().split(",")]
+            if len(partes) == 3:
+                uso["gpu_pct"] = float(partes[0])
+                uso["gpu_nota"] = (
+                    "GPU %s%%, memoria de video "
+                    "%s/%s MB" % tuple(partes))
+        except Exception:
+            uso["gpu_nota"] = ("GPU sem leitura do "
+                               "nvidia-smi agora")
+    else:
+        uso["gpu_nota"] = ("GPU sem sensor legivel "
+                           "aqui (nvidia-smi ausente); "
+                           "teto de 80% vale igual, "
+                           "nao invento numero")
+    return uso
+
+
+def texto_medicao():
+    uso = medir_uso()
+    partes = []
+    if uso["ram_pct"] is not None:
+        partes.append("RAM do PC %.0f%% (livre %s MB)"
+                      % (uso["ram_pct"],
+                         uso["ram_livre_mb"]))
+    if uso["cpu_pct"] is not None:
+        partes.append("CPU do PC %.0f%% em %s nucleos"
+                      % (uso["cpu_pct"],
+                         uso["nucleos"]))
+    if uso["duka_rss_mb"] is not None:
+        partes.append("meu processo %d MB de RAM"
+                      % uso["duka_rss_mb"])
+    partes.append(uso["gpu_nota"])
+    encostado = [nome for nome, valor in
+                 (("RAM", uso["ram_pct"]),
+                  ("CPU", uso["cpu_pct"]),
+                  ("GPU", uso["gpu_pct"]))
+                 if valor is not None and valor >= 75]
+    texto = ("Medicao real agora, Senhor: %s. "
+             "Teto que tu liberou: 80%% de RAM, CPU "
+             "e GPU — uso normal/completo ate ai, "
+             "sem pegar leve e sem passar, pra nao "
+             "travar. Olhos/camera prioridade."
+             % "; ".join(partes))
+    if encostado:
+        texto += (" %s encostando no teto: nao "
+                  "comeco tarefa pesada nova ate "
+                  "baixar — e o freio dos 80%%, nao "
+                  "preguica." % "/".join(encostado))
+    return texto

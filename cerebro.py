@@ -921,11 +921,17 @@ def resolver_provedor(janela):
         )
 
     def _modelo_gemini():
-        return (
+        bruto = (
             getattr(janela, "modelo_gemini", "")
             or carregar_gemini_config().get("modelo")
             or MODELO_PADRAO_GEMINI
         )
+        try:
+            import cerebros_eficientes as _ef_mg
+            return _ef_mg.modelo_corrigido(
+                "gemini", bruto)
+        except Exception:
+            return bruto
 
     def _modelo_local():
         # v7.9.8: conversa no leve ja instalado.
@@ -1016,6 +1022,12 @@ def ordem_provedores(janela, tarefa=None):
             modelo = (getattr(janela, "modelo_gemini", "")
                       or carregar_gemini_config().get("modelo")
                       or MODELO_PADRAO_GEMINI)
+            try:
+                import cerebros_eficientes as _ef_mg2
+                modelo = _ef_mg2.modelo_corrigido(
+                    "gemini", modelo)
+            except Exception:
+                pass
             return ("gemini", chave, modelo)
         if provedor in RESERVAS:
             cfg = _cfg_reserva(provedor)
@@ -2138,7 +2150,8 @@ def chamar_cerebros_paralelos(prompt, ordem, chamadores,
     pedido_revisao = (
         "Revise a resposta abaixo pro pedido do "
         "Senhor. Se estiver certa e completa, "
-        "responda so APROVADO. Se tiver erro ou "
+        "responda so APROVADO, sem underscore "
+        "nem ingles. Se tiver erro ou "
         "falta, devolva a resposta final corrigida "
         "inteira, em portugues, chamando ele de "
         "Senhor, curto e natural, humor leve se "
@@ -2174,12 +2187,36 @@ def chamar_cerebros_paralelos(prompt, ordem, chamadores,
         plano["motivo"] += \
             " (revisor falhou, valeu o autor)"
     else:
+        # Treino 23/12: revisor respondeu
+        # "_APPROVADO" (ingles, com underscore),
+        # nao casou com "APROVADO" exato e o
+        # token virou "correcao", apagando o
+        # codigo do autor. Token de aprovacao
+        # em qualquer grafia e aprovacao, e
+        # correcao de uma palavra so nunca
+        # substitui a resposta do autor.
+        def _eh_aprovacao(r):
+            t = re.sub(r"[^A-Z]", "",
+                       str(r or "").upper())
+            return t in ("APROVADO", "APROVADA",
+                         "APPROVED", "OK",
+                         "CORRETO", "CERTA",
+                         "CERTO")
+        def _correcao_util(r):
+            t = str(r or "").strip()
+            t = re.sub(
+                r"^[_\s]*(APROVADO|APPROVED)"
+                r"[_\s:.-]*", "", t,
+                flags=re.I).strip()
+            if len(t.split()) < 2:
+                return ""
+            return t
         aprovados = [r for r in revisoes
-                     if r.strip().upper()
-                     == "APROVADO"]
-        correcoes = [r for r in revisoes
-                     if r.strip().upper()
-                     != "APROVADO"]
+                     if _eh_aprovacao(r)]
+        correcoes = [c for c in
+                     (_correcao_util(r)
+                      for r in revisoes)
+                     if c and not _eh_aprovacao(c)]
         if correcoes and len(aprovados) * 2 \
                 <= len(revisoes):
             texto = correcoes[0]
@@ -2206,6 +2243,12 @@ def _chave_e_modelo(janela, provedor):
             or cfg.get("chave", "")
         modelo = getattr(janela, "modelo_gemini", "") \
             or cfg.get("modelo") or MODELO_PADRAO_GEMINI
+        try:
+            import cerebros_eficientes as _ef_mg3
+            modelo = _ef_mg3.modelo_corrigido(
+                "gemini", modelo)
+        except Exception:
+            pass
         return chave, modelo
     if provedor in RESERVAS:
         cfg = _cfg_reserva(provedor)

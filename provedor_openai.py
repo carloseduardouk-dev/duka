@@ -386,7 +386,8 @@ def chamar(provedor, prompt, chave, modelo=None, timeout=25,
     if provedor == "grok":
         corpo["max_tokens"] = MAX_TOKENS_GROK
     cabecalhos = {"Content-Type": "application/json",
-                  "Authorization": "Bearer " + chave}
+                  "Authorization": "Bearer " + (chave or "").strip(),
+                  "User-Agent": "DUKA/7.36.19"}
     if provedor == "openrouter":
         cabecalhos["X-Title"] = "Ultron"
     transporte = transporte or _transporte_real

@@ -215,7 +215,42 @@ def chamar_gemini(prompt, chave, modelo="gemini-2.5-flash", timeout=30, url_base
                         % _detalhe)
         except Exception:
             pass
-        if e.code == 404:
+        if e.code == 404 and not url_base:
+            # v7.36.24: modelo guardado nao existe
+            # pra esta chave — lista os modelos
+            # REAIS da conta, testa candidatos
+            # (flash primeiro, gemma depois) e
+            # guarda o que responder. Chave nunca
+            # sai; no maximo 3 tentativas.
+            try:
+                _ok_l, _ids, _m_l = \
+                    listar_modelos_gemini(chave)
+            except Exception:
+                _ok_l, _ids = False, []
+            if _ok_l and _ids:
+                _cand = sorted(
+                    [i for i in _ids if i != modelo],
+                    key=lambda i: (
+                        0 if "flash" in i else
+                        1 if i.startswith("gemini") else
+                        2 if i.startswith("gemma") else 3,
+                        len(i)))
+                for _novo in _cand[:3]:
+                    _resp = chamar_gemini(
+                        prompt, chave, _novo,
+                        timeout=timeout,
+                        url_base=(
+                            "https://generativelanguage"
+                            ".googleapis.com/v1beta/"
+                            "models/%s:generateContent"
+                            % _novo))
+                    if not _resp.startswith("Erro "):
+                        try:
+                            salvar_gemini_config(
+                                chave, _novo)
+                        except Exception:
+                            pass
+                        return _resp
             return ("Erro Gemini: modelo invalido%s. "
                     "O modelo escolhido nao existe "
                     "pra essa chave." % _detalhe)

@@ -303,8 +303,11 @@ def escolher_leve_instalado(instalados=None,
             estado = carregar_estado()
         except Exception:
             estado = {}
+    # v7.36.20: escolha explicita dele foi 1.5b, nao
+    # o pesado 4b — pesado configurado com leve
+    # instalado cede pro leve (4b vazio em 5,9s 23/12).
     if (estado or {}).get("escolha_explicita") and \
-            configurado and \
+            configurado in ORDEM_LEVES[:-1] and \
             modelo_instalado(configurado, instalados):
         return (configurado,
                 "escolha explicita do Senhor (%s)"
@@ -775,27 +778,26 @@ def avaliar_lentidao(medicao, modelo_atual=None,
                     % (("%.1f tokens/s" % tokens_s)
                        if tokens_s else
                        ("%.0f s no teste" % segundos)))}
-    estado = carregar_estado(pasta_dados)
-    estado["modelo_escolhido"] = MODELO_LEVE
-    estado["reduzido_por_lentidao"] = True
-    _salvar_estado(estado, pasta_dados)
+    # Ordem do Senhor 22/12: sem pegar leve e sem
+    # trocar o modelo que ele escolheu sozinho.
+    # Confessa a lentidao com numero e espera ordem.
     aviso = (
-        "O %s ficou pesado pro PC na medição real (%s), "
-        "Carlos — reduzi sozinho pro leve %s pra não "
-        "engasgar sua Conversa. Se um dia quiser tentar "
-        "o maior de novo, é só pedir."
+        "O %s mediu %s aqui, Senhor — lento, "
+        "confesso com numero. Nao reduzi sozinho "
+        "nem troquei teu modelo: normal/completo, "
+        "turbo ate 80%% de RAM/CPU/GPU. Se quiser "
+        "outro modelo, tu manda."
         % (modelo,
            ("%.1f tokens/s" % tokens_s) if tokens_s
-           else ("%.0f s no teste curto" % segundos),
-           MODELO_LEVE))
+           else ("%.0f s no teste curto" % segundos)))
     _registrar_diario(
-        "cerebro_local_reduzido",
-        "Reduzi o cérebro local pro modelo leve",
+        "cerebro_local_lento_confessado",
+        "Cerebro local lento confessado, sem reduzir",
         motivo="medição real lenta do %s" % modelo,
-        resultado="modelo escolhido agora é o %s"
-                  % MODELO_LEVE,
+        resultado="modelo mantido por ordem do Senhor",
         registrador=registrador)
-    return {"reduziu": True, "lento": True, "aviso": aviso}
+    return {"reduziu": False, "lento": True,
+            "aviso": aviso}
 
 
 def medir_velocidade(modelo=None, gerador=None,

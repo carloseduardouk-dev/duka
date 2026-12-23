@@ -77,13 +77,13 @@ import xml.etree.ElementTree as _ET
 
 VERSAO = "v7.11.9"
 # Pista do Senhor (foto 2026-12-16): Roku ligado no
-# Wi-Fi 5G em 192.168.2.110 (era um dos sem nome no
+# Wi-Fi 5G em 192.168.0.0 (era um dos sem nome no
 # inventario). PISTA, nao verdade eterna: IP pode
 # mudar (DHCP). So uso se SSDP/mDNS nao achar E esse
 # IP responder como Roku na sonda de leitura; sem
 # confirmar, nao proponho nem assumo. MAC/serial
 # nunca lidos/guardados aqui.
-PISTA_IP_ROKU = "192.168.2.110"
+PISTA_IP_ROKU = "192.168.0.0"
 
 _ROKU = r"(?:roku|rocu|rokku)"
 _SALA = r"(?:tv da sala|televisao da sala|" + _ROKU + \

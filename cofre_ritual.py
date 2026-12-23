@@ -1,4 +1,25 @@
-# cofre_ritual.py — DUKA v7.24.2
+# cofre_ritual.py — DUKA v7.36.14 (base v7.36.13)
+# v7.36.14 regra dele pra senha pessoal: uma maiuscula,
+# uma minuscula e numeros; simbolo opcional; sem
+# tamanho minimo obrigatorio. Medidor segue isso.
+# v7.36.13: medidor justo (maiuscula+minuscula+numero+
+# simbolo = forte, sem tamanho obrigatorio; aviso so se
+# realmente fraca) e ordem certa (janelinha primeiro,
+# confirmacao so depois de criada de verdade).
+# v7.36.12 ordem dele: senha pessoal a que ele quiser,
+# sem tamanho/complexidade; fraca so avisa, nao bloqueia.
+# v7.36.11: facial certeza alta substitui tudo (regra dele)
+# v7.36.10: desbloqueio facial uso interno (desbloqueio_facial.py)
+# v7.36.9: olhinho mostrar/ocultar na senha pessoal
+# (pedido dele: ver pra saber se errou) + confirmacao
+# justa com erro apontado sem expor valor.
+# v7.36.8: comando local deterministico pra senha
+# do PC no cofre e senha pessoal (nao cai no cerebro
+# nem vira senha de conta). Janelinha mascarada local;
+# ele so digita a senha, mais nada.
+# v7.36.6: confirmacao visivel, normalizacao justa
+# (espaco/caixa/acento nao reprovam), divergencia
+# por posicao sem valor, interrupcao logada.
 # Regra final 12:31: segredo SO sai falando as
 # 12 frases aleatorias do papel + permissao dele
 # (+ senha pessoal). Sem as 12, nada sai, nem pro
@@ -7,12 +28,12 @@
 # e nao pode usar? A criptografia e pra isso ele
 # usa pra descriptografar e ver a senha so eu
 # pondo uma senha pessoal pra eu ver a senha mas
-# com permissao dele e senha mega forte".
+# com permissao dele e senha pessoal".
 # - DUKA descriptografa pra USO PROPRIO interno
 #   (camera da sala, olhos, HA) sem expor valor.
 # - Senhor so VE um segredo pelo ritual: pede,
 #   DUKA confirma permissao NA TELA do PC, senha
-#   pessoal mega forte em campo mascarado, mostra
+#   pessoal em campo mascarado, mostra
 #   UMA vez temporario, some sozinho, Diario sem
 #   valor. Senha pessoal nunca no chat/Telegram/
 #   sala/app: so campo mascarado local.
@@ -31,6 +52,7 @@ import unicodedata
 PASTA_ULTRON = os.path.dirname(os.path.abspath(__file__))
 ARQUIVO_PESSOAL = "cofre_senha_pessoal.json"
 ARQUIVO_RECUPERACAO = "cofre_recuperacao.json"
+ARQUIVO_CRIACAO = "cofre_criacao_pendente.json"
 PENDENTE_S = 300
 MOSTRA_S = 30
 _ITER = 300000
@@ -90,23 +112,24 @@ def _sem_acento(texto):
         if not unicodedata.combining(c))
 
 
-def senha_mega_forte(senha):
-    """Mega forte: 16+, 3 classes, sem repeticao
-    boba. Devolve (ok, motivo)."""
+def senha_forte(senha):
+    """Regra dele (22/12): uma maiuscula, uma
+    minuscula e numeros = forte. Caractere especial
+    e opcional, sem tamanho minimo obrigatorio.
+    Devolve (forte, motivo)."""
     s = str(senha or "")
-    if len(s) < 16:
-        return False, "pelo menos 16 caracteres"
-    classes = sum([
-        any(c.islower() for c in s),
-        any(c.isupper() for c in s),
-        any(c.isdigit() for c in s),
-        any(not c.isalnum() for c in s)])
-    if classes < 3:
-        return False, ("mistura letra maiuscula, "
-                       "minuscula, numero e simbolo")
-    if len(set(s)) < 8:
-        return False, "variada de verdade, sem repetir"
-    return True, ""
+    tem_maiuscula = any(c.isupper() for c in s)
+    tem_minuscula = any(c.islower() for c in s)
+    tem_numero = any(c.isdigit() for c in s)
+    if tem_maiuscula and tem_minuscula and tem_numero:
+        return True, ""
+    return False, ("poe uma maiuscula, uma minuscula "
+                   "e numeros; simbolo e opcional")
+
+
+# Nome antigo mantido so pra quem ja chamava.
+def senha_mega_forte(senha):
+    return senha_forte(senha)
 
 
 def _caminho(pasta=None):
@@ -114,15 +137,39 @@ def _caminho(pasta=None):
                         ARQUIVO_PESSOAL)
 
 
+def comparar_senha_pessoal(a, b):
+    """(ok, texto). Justa: espaco nas pontas nao reprova;
+    caixa/simbolo importam (e senha). Erro aponta a
+    posicao, nunca expoe caractere nenhum."""
+    a = str(a or "").strip()
+    b = str(b or "").strip()
+    if a == b and a:
+        return True, ""
+    if not a or not b:
+        return False, "Campo vazio, Senhor. Nada criado."
+    for i, (x, y) in enumerate(zip(a, b), 1):
+        if x != y:
+            return False, ("Nao conferiu, Senhor: diverge "
+                           "no caractere %d. Nada criado; "
+                           "tenta de novo vendo pelo "
+                           "olhinho." % i)
+    return False, ("Nao conferiu, Senhor: uma tem %d "
+                   "caracteres e a outra %d. Nada "
+                   "criado; tenta de novo vendo pelo "
+                   "olhinho." % (len(a), len(b)))
+
+
+
 def tem_senha_pessoal(pasta=None):
     return os.path.exists(_caminho(pasta))
 
 
 def definir_senha_pessoal(senha, pasta=None):
-    ok, motivo = senha_mega_forte(senha)
-    if not ok:
-        return False, ("Senha pessoal tem que ser "
-                       "mega forte, Senhor: " + motivo)
+    # v7.36.12: ele poe a que quiser. Vazia nao;
+    # fraca so avisa no texto, nunca bloqueia.
+    if not str(senha or "").strip():
+        return False, "Campo vazio, Senhor. Nada criado."
+    _forte, _motivo = senha_forte(senha)
     salt = secrets.token_bytes(16)
     chave = hashlib.pbkdf2_hmac(
         "sha256", str(senha).encode("utf-8"), salt,
@@ -140,9 +187,15 @@ def definir_senha_pessoal(senha, pasta=None):
         os.write(fd, json.dumps(registro).encode())
     finally:
         os.close(fd)
+    limpar_criacao(pasta)
+    if _forte:
+        return True, ("Senha pessoal do cofre criada, "
+                      "Senhor — forte: maiuscula, "
+                      "minuscula e numeros.")
     return True, ("Senha pessoal do cofre criada, "
-                  "Senhor. So com ela e minha "
-                  "permissao tu ve um segredo.")
+                  "Senhor. Aviso sem bloquear: ela "
+                  "ficou fraca — %s. Tua facial e a "
+                  "senha mais forte mesmo." % _motivo)
 
 
 def verificar_senha_pessoal(senha, pasta=None):
@@ -173,6 +226,108 @@ def _caminho_recuperacao(pasta=None):
 
 def _normalizar_frase(frase):
     return " ".join(_sem_acento(frase).split())
+
+
+def marcar_criacao(tipo, pasta=None):
+    """Marcador SEM valor: se atualizar/reiniciar
+    no meio, o boot sabe e avisa a Muse."""
+    caminho = os.path.join(pasta or PASTA_ULTRON,
+                           ARQUIVO_CRIACAO)
+    try:
+        fd = os.open(caminho, os.O_WRONLY |
+                     os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+            os.write(fd, json.dumps(
+                {"tipo": str(tipo or "frase"),
+                 "quando": int(time.time())}).encode())
+        finally:
+            os.close(fd)
+        return True
+    except Exception:
+        return False
+
+
+def limpar_criacao(pasta=None):
+    try:
+        os.remove(os.path.join(pasta or PASTA_ULTRON,
+                               ARQUIVO_CRIACAO))
+    except Exception:
+        pass
+
+
+def criacao_pendente(pasta=None):
+    try:
+        with open(os.path.join(pasta or PASTA_ULTRON,
+                               ARQUIVO_CRIACAO),
+                  encoding="utf-8") as f:
+            return str((json.load(f) or {})
+                       .get("tipo") or "")
+    except Exception:
+        return ""
+
+
+def verificar_criacao_interrompida(pasta=None,
+                                   versao=""):
+    """Boot: marcador sobrando = interrompeu no
+    meio. Registra erro pra Muse (sem valor),
+    apaga pendente nao-ativa, devolve aviso."""
+    tipo = criacao_pendente(pasta)
+    if not tipo:
+        return ""
+    limpar_criacao(pasta)
+    if tipo == "frase" and not tem_frase_recuperacao(pasta):
+        try:
+            os.remove(_caminho_recuperacao(pasta))
+        except Exception:
+            pass
+    rotulo = ("frase de recuperacao" if tipo == "frase"
+              else "senha pessoal do cofre")
+    msg = ("Interrompi a criacao da %s no meio "
+           "(atualizacao/reinicio), MUSE — nada "
+           "foi salvo, gerar de novo na tela do PC."
+           % rotulo)
+    try:
+        import avisos_muse as _am
+        _am.enfileirar("erro", msg, versao, 1, pasta)
+    except Exception:
+        pass
+    return ("Interrompi a criacao da %s no meio, "
+            "Senhor — nada foi salvo. Gera de novo "
+            "quando quiser; avisei a Muse." % rotulo)
+
+
+def divergencia_frase(digitada, esperada):
+    """Posicao divergente SEM expor palavra.
+    Espaco extra/final, caixa e acento nao
+    reprovam (normalizacao justa)."""
+    d = _normalizar_frase(digitada).split()
+    e = _normalizar_frase(esperada).split()
+    if d == e:
+        return ""
+    if len(d) != len(e):
+        return ("contei %d palavra(s), Senhor — "
+                "sao %d. Confere os espacos e "
+                "tenta de novo." % (len(d), len(e)))
+    for i, (a, b) in enumerate(zip(d, e), 1):
+        if a != b:
+            return ("a palavra %d nao conferiu, "
+                    "Senhor. Olha o papel e tenta "
+                    "de novo — nada apagado." % i)
+    return "nao conferiu, Senhor."
+
+
+def cancelar_frase_pendente(pasta=None):
+    limpar_criacao(pasta)
+    if facial_ok:
+        # Regra dele 22/12: facial certeza alta e a
+        # senha mais forte, substitui frase+senha.
+        pass
+    elif not tem_frase_recuperacao(pasta):
+        try:
+            os.remove(_caminho_recuperacao(pasta))
+        except Exception:
+            pass
 
 
 def _hash_frase(frase, salt):
@@ -218,6 +373,7 @@ def gerar_frase_recuperacao(pasta=None):
         os.write(fd, json.dumps(registro).encode())
     finally:
         os.close(fd)
+    marcar_criacao("frase", pasta)
     return frase, ("Anota no papel fora do PC, "
                    "Senhor, e confirma digitando "
                    "de volta aqui na tela.")
@@ -240,13 +396,13 @@ def confirmar_anotou(frase_digitada, pasta=None):
     """Ele digitou de volta na tela local: ativa.
     Errado = apaga a pendente, gera outra depois."""
     if not verificar_frase(frase_digitada, pasta):
-        try:
-            os.remove(_caminho_recuperacao(pasta))
-        except Exception:
-            pass
+        # v7.36.6: erro nao apaga a pendente — ele
+        # pode ter escorregado num espaco; tenta
+        # de novo vendo o que digita.
         return False, ("Nao conferiu, Senhor. "
-                       "Apaguei a pendente; geramos "
-                       "outra quando quiser.")
+                       "Nada apagado: tenta de novo "
+                       "vendo o campo, ou cancela "
+                       "pra gerar outra.")
     caminho = _caminho_recuperacao(pasta)
     with open(caminho, encoding="utf-8") as f:
         registro = json.load(f)
@@ -258,6 +414,7 @@ def confirmar_anotou(frase_digitada, pasta=None):
         os.write(fd, json.dumps(registro).encode())
     finally:
         os.close(fd)
+    limpar_criacao(pasta)
     try:
         import diario_compartilhado as _dc
         _dc.registrar(
@@ -315,13 +472,13 @@ def pedir(nome, pasta=None):
         quando=time.time(), permissao=False)
     if not tem_senha_pessoal(pasta):
         return ("Primeiro cria tua senha pessoal "
-                "mega forte na tela do PC, Senhor "
+                "na tela do PC, Senhor "
                 "— abro o campo mascarado aqui. "
                 "Depois: minha permissao + ela, e "
                 "mostro uma vez so.")
     return ("Ritual do cofre, Senhor: confirmo "
             "minha permissao na tela do PC, tu "
-            "poe a senha pessoal mega forte no "
+            "poe a senha pessoal no "
             "campo mascarado, e mostro uma vez "
             "so, temporario. Nunca no chat.")
 
@@ -335,7 +492,7 @@ def confirmar_permissao():
 
 
 def revelar(senha_pessoal, pasta=None,
-            frase_recuperacao=None):
+            frase_recuperacao=None, facial_ok=False):
     """(valor|None, texto). Exige pedido vivo +
     permissao do DUKA + senha pessoal certa.
     Uma vez: consome o pedido. Diario sem valor."""
@@ -346,18 +503,22 @@ def revelar(senha_pessoal, pasta=None,
     if not _pendente["permissao"]:
         return None, ("Sem minha permissao na tela "
                       "eu nao mostro, Senhor.")
-    if not tem_frase_recuperacao(pasta):
+    if facial_ok:
+        # Regra dele 22/12: facial certeza alta e a
+        # senha mais forte, substitui frase+senha.
+        pass
+    elif not tem_frase_recuperacao(pasta):
         _pendente.update(nome="", permissao=False)
         return None, ("Sem as 12 frases nada sai "
                       "do cofre, Senhor — nem pra "
                       "ti. Cria a frase na tela do "
                       "PC em casa e anota no papel.")
-    if not verificar_frase(frase_recuperacao or "",
-                           pasta):
+    elif not verificar_frase(frase_recuperacao or "",
+                             pasta):
         _pendente.update(nome="", permissao=False)
         return None, ("Faltam as 12 palavras do "
                       "papel, Senhor. Nada mostrado.")
-    if not verificar_senha_pessoal(senha_pessoal, pasta):
+    elif not verificar_senha_pessoal(senha_pessoal, pasta):
         _pendente.update(nome="", permissao=False)
         return None, ("Senha pessoal nao confere, "
                       "Senhor. Nada mostrado.")
@@ -392,6 +553,28 @@ def reconhecer(texto):
     if m:
         return {"tipo": "cofre_ritual",
                 "nome": m.group(1).strip()}
+    # v7.36.8: senha do PC / senha pessoal sao
+    # comando local conhecido, nunca cerebro.
+    if re.search(r"\bsenha\b", t) and re.search(
+            r"\b(pc|computador|sistema)\b", t) and (
+            "cofre" in t or re.search(
+                r"\b(guarda|guardar|salva|salvar|"
+                r"poe|por|coloca|colocar)\b", t)):
+        if re.search(r"\b(nao|nunca|nem)\b", t):
+            return {"tipo": "cofre_negado"}
+        return {"tipo": "cofre_senha_pc"}
+    if re.search(r"\bsenha pessoal\b", t) and (
+            "cofre" in t or re.search(
+                r"\b(cria|criar|define|definir|"
+                r"guarda|guardar)\b", t)):
+        if re.search(r"\b(nao|nunca|nem)\b", t):
+            return {"tipo": "cofre_negado"}
+        return {"tipo": "cofre_senha_pessoal"}
+    if re.search(r"\bfacial\b|desbloqueia.*rosto|"
+                 r"destrava.*rosto", t):
+        if re.search(r"\b(nao|nunca|nem)\b", t):
+            return {"tipo": "cofre_negado"}
+        return {"tipo": "cofre_facial"}
     if re.search(r"frase de recuperacao|"
                  r"12 palavras", t):
         return {"tipo": "cofre_frase"}
@@ -419,11 +602,25 @@ def executar(pedido, pasta=None):
                 "do PC em casa, Senhor, uma vez. "
                 "Tu anota no papel fora do PC e "
                 "confirma digitando de volta.")
+    if tipo == "cofre_negado":
+        return ("Beleza, Senhor. Nao mexo no cofre "
+                "agora.")
+    if tipo in ("cofre_senha_pc",
+                "cofre_senha_pessoal"):
+        # Sem texto preliminar: a janelinha abre
+        # primeiro e a confirmacao vem depois, so
+        # quando guardar/criar de verdade. Texto
+        # daqui chegava depois da confirmacao.
+        return ""
     if tipo == "cofre_guardar":
         return ("Cola o segredo aqui na Conversa "
                 "do PC, Senhor, que eu guardo "
                 "cifrado no meu cofre e mascara "
                 "na hora. Nunca pelo Telegram/sala.")
+    if tipo == "cofre_facial":
+        # Sem texto preliminar (v7.36.25): chegava
+        # DEPOIS do resultado na tela dele.
+        return ""
     if tipo == "cofre_ritual":
         return pedir(pedido.get("nome"), pasta)
     return ""

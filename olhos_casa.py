@@ -155,7 +155,7 @@ NOME_CAMERA = "Olhos do Ultron"
 USUARIO_OLHOS = "ultron"
 # v7.24.8: casa (HA) na LAN — unico IP que entra
 # sem token nos olhos; configuravel sem segredo.
-IP_CASA_PADRAO = "192.168.2.114"
+IP_CASA_PADRAO = "192.168.0.0"
 # v7.14.6: a casa valida foto/video buscando no
 # PC; 3 s (padrao do cliente) desistia no meio e
 # virava HTTP 0. Flow espera bem mais.
@@ -363,8 +363,8 @@ def ip_lan(host_ha=""):
     """IP deste PC na LAN (rota rumo ao HA; sem
     HA, rota padrao). Sem rede: 127.0.0.1 — a
     transmissao nao sai do PC."""
-    for destino in (host_ha, "192.168.1.1",
-                    "10.0.0.1"):
+    for destino in (host_ha, "192.168.0.0",
+                    "192.168.0.0"):
         if not destino:
             continue
         try:

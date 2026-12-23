@@ -127,7 +127,7 @@ import time
 import unicodedata
 
 PASTA_CADASTRO = "rosto_cadastro"
-TOTAL_AMOSTRAS = 20
+TOTAL_AMOSTRAS = 40  # v7.36.26: cadastro novo captura 40 (angulos/luz)
 TAMANHO_AMOSTRA = 200          # amostras 200x200 em cinza
 # v7.4.1: limiar apertado pra TODO nome (era 75 frouxo
 # e outra pessoa virou "Carlos" na foto dele).
@@ -1636,6 +1636,20 @@ def variacoes_amostra(cv2, recorte):
                 variacoes.append(redimensionado[
                     inicio:inicio + altura,
                     inicio:inicio + largura])
+        # v7.36.26: gamma claro/escuro + desfoque leve
+        # (camera da casa x webcam, luz mudando).
+        try:
+            import numpy as _np2
+            for gamma in (0.75, 1.35):
+                lut = _np2.array(
+                    [min(255, int((i / 255.0) ** gamma * 255))
+                     for i in range(256)],
+                    dtype=_np2.uint8)
+                variacoes.append(cv2.LUT(recorte, lut))
+            variacoes.append(cv2.GaussianBlur(
+                recorte, (3, 3), 0))
+        except Exception:
+            pass
         # Nitidez leve.
         kernel = numpy.array([[0, -1, 0], [-1, 5, -1],
                               [0, -1, 0]], dtype=numpy.float32)
@@ -2166,6 +2180,19 @@ def reconhecer_todos(cv2, reconhecedor, quadro,
             # Leitura fraca/sem nome nesta caixa zera a
             # contagem: flicker nao acumula certeza.
             confirmador.observar("", caixa, agora)
+        if nome and confirmado and avancar:
+            # v7.36.26: aumenta as fotos sozinho SO de
+            # leitura confirmada com certeza alta e
+            # qualidade boa, 1x/6h por pessoa, teto
+            # vale. Desconhecido/fraco nunca aprende.
+            try:
+                aprender_amostra_confirmada(
+                    cv2, recorte, nome,
+                    detalhe["confianca"],
+                    qualidade.get("boa"),
+                    brilho=brilho_nome, agora=agora)
+            except Exception:
+                pass
         pessoas.append({
             "nome": nome if confirmado else "",
             "reconhecido": bool(nome and confirmado),
@@ -2180,6 +2207,101 @@ def reconhecer_todos(cv2, reconhecedor, quadro,
             "brilho": brilho,
         })
     return pessoas
+
+
+# ---- v7.36.26: aumentar fotos com qualidade ----
+_APRENDIZADO_ARQUIVO = "aprendizado.json"
+APRENDER_INTERVALO_S = 6 * 3600.0
+APRENDER_MARGEM = 12.0  # distancia bem abaixo do limiar
+
+
+def aprender_amostra_confirmada(cv2, recorte, nome,
+                                confianca,
+                                qualidade_boa,
+                                brilho=None, base=None,
+                                agora=None):
+    """Guarda 1 amostra real (+espelho) SO se: nome
+    confirmado por quem chama, qualidade boa de
+    verdade, distancia <= limiar-12 (certeza alta,
+    nunca perto da fronteira), 6h desde a ultima
+    dessa pessoa, abaixo do teto. Retreina em
+    thread. {aprendida, motivo, total}."""
+    agora = time.time() if agora is None else float(agora)
+    nome = limpar_nome(nome)
+    if not nome or recorte is None:
+        return {"aprendida": False, "motivo": "sem_nome"}
+    if qualidade_boa is not True:
+        return {"aprendida": False, "motivo": "qualidade"}
+    try:
+        conf = float(confianca)
+    except Exception:
+        return {"aprendida": False, "motivo": "sem_distancia"}
+    if conf > limiar_para(nome, brilho=brilho) \
+            - APRENDER_MARGEM:
+        return {"aprendida": False, "motivo": "perto_do_limiar"}
+    pasta = pasta_cadastro(base)
+    caminho = os.path.join(pasta, _APRENDIZADO_ARQUIVO)
+    estado = {}
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            estado = json.load(f) or {}
+    except Exception:
+        estado = {}
+    chave = _nome_chave(nome)
+    if chave in estado and agora \
+            - float(estado.get(chave) or 0) \
+            < APRENDER_INTERVALO_S:
+        return {"aprendida": False, "motivo": "intervalo"}
+    total_antes = len(amostras_salvas(base=base, nome=nome))
+    if total_antes >= MAX_AMOSTRAS_POR_PESSOA:
+        return {"aprendida": False, "motivo": "teto",
+                "total": total_antes}
+    amostras = [recorte]
+    try:
+        amostras.append(cv2.flip(recorte, 1))
+    except Exception:
+        pass
+    def _gravar():
+        try:
+            adicionar_amostras(cv2, amostras,
+                               base=base, nome=nome)
+        except Exception:
+            pass
+    try:
+        import threading
+        threading.Thread(target=_gravar, daemon=True,
+                         name="duka-aprender-rosto").start()
+    except Exception:
+        _gravar()
+    estado[chave] = agora
+    try:
+        os.makedirs(pasta, exist_ok=True)
+        with open(caminho, "w", encoding="utf-8") as f:
+            json.dump(estado, f)
+    except Exception:
+        pass
+    return {"aprendida": True, "motivo": "ok",
+            "total": total_antes + len(amostras)}
+
+
+def texto_amostras(base=None):
+    """Contagem honesta por pessoa (comando local)."""
+    pessoas = listar_pessoas(base)
+    if not pessoas:
+        return ("Nenhum rosto cadastrado ainda, Senhor.")
+    partes = []
+    for p in pessoas:
+        partes.append("%s: %d amostras" % (
+            p["nome"],
+            len(amostras_salvas(base=base, nome=p["nome"]))))
+    return ("Fotos guardadas pra reconhecimento, "
+            "Senhor — " + "; ".join(partes) +
+            ". Cadastro novo captura %d; leitura "
+            "confirmada com certeza alta soma amostra "
+            "nova no maximo 1x a cada 6h por pessoa, "
+            "teto %d. Desconhecido nunca vira "
+            "amostra." % (TOTAL_AMOSTRAS,
+                          MAX_AMOSTRAS_POR_PESSOA))
 
 
 _NOMES_FEMININOS = {"yasmin", "leila", "lorena",

@@ -5909,7 +5909,7 @@ def reconhecer(texto):
     if re.search(r"\b(avisa|avisar|aviso)\b.*\b(telegram)\b"
                  r".*\b(entrar|sair|chegar|entrada|saida)\b",
                  t) or re.search(
-            r"\b(liga|ligar|ativa|ativar)\b.*\b(aviso|"
+            r"\b(liga|ligar|religa|religar|ativa|ativar)\b.*\b(aviso|"
             r"avisos)\b.*\b(entrada|saida|olhos|camera|"
             r"webcam)\b", t):
         return {"tipo": "olhos_avisos", "ligado": True}
@@ -6101,6 +6101,13 @@ def executar_comando(pedido, pasta=None, olhos=None,
                 % ("ligados" if cfg.get("ligado")
                    else "desligados")), None
     cfg["ligado"] = bool(pedido.get("ligado"))
+    if cfg["ligado"]:
+        # v7.36.28: "liga os avisos de entrada"
+        # religa TUDO que desligou por engano
+        # (geral + entrar/sair do quarto +
+        # presenca), nao so o interruptor geral.
+        cfg["avisar_entrar_sair_quarto"] = True
+        cfg["avisar_carlos_presente"] = True
     if not salvar_config(cfg, pasta):
         return ("Tentei salvar, Senhor, mas não consegui "
                 "— não finjo que mudei."), None

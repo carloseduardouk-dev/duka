@@ -1,4 +1,9 @@
-# groq.py — Ultron v7.9.2
+# groq.py — DUKA v7.36.19
+# v7.36.19: User-Agent proprio em toda chamada.
+# Sem ele o Cloudflare da Groq devolve 403/1010
+# e o teste lia como "chave recusada" — chave
+# boa recusada 2x em 23/12. 401 de verdade =
+# chave invalida; 403/1010 = bloqueio de robo.
 # v7.9.2: headers de limite/usage reais vao pro
 # failover_leve (limite/custo honestos, sem
 # inventar); chave nunca no retorno/estado.
@@ -15,6 +20,7 @@ ARQUIVO_CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "groq_
 
 URL_API = "https://api.groq.com/openai/v1/chat/completions"
 URL_MODELOS = "https://api.groq.com/openai/v1/models"
+UA_DUKA = "DUKA/7.36.19"
 
 # Modelos gratis oferecidos na aba Cerebro.
 MODELOS_GROQ = [
@@ -49,7 +55,8 @@ def listar_modelos_groq_detalhe(chave, timeout=8):
         req = urllib.request.Request(
             URL_MODELOS,
             headers={"Authorization":
-                     f"Bearer {chave.strip()}"},
+                     f"Bearer {chave.strip()}",
+                     "User-Agent": UA_DUKA},
             method="GET")
         with urllib.request.urlopen(
                 req, timeout=timeout) as resp:
@@ -86,7 +93,8 @@ def listar_modelos_groq(chave, timeout=8):
     try:
         req = urllib.request.Request(
             URL_MODELOS,
-            headers={"Authorization": f"Bearer {chave.strip()}"},
+            headers={"Authorization": f"Bearer {chave.strip()}",
+                     "User-Agent": UA_DUKA},
             method="GET",
         )
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -188,7 +196,7 @@ def chamar_groq(prompt, chave, modelo="openai/gpt-oss-120b", timeout=30):
         req = urllib.request.Request(
             URL_API,
             data=json.dumps(corpo).encode("utf-8"),
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {chave}"},
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + (chave or "").strip(), "User-Agent": UA_DUKA},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=timeout) as resp:

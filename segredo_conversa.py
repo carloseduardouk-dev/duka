@@ -893,8 +893,13 @@ def _transporte_http_real(metodo, url, cabecalhos,
                           timeout):
     import urllib.error
     import urllib.request
+    cab = dict(cabecalhos or {})
+    # v7.36.19: sem User-Agent o Cloudflare da
+    # Groq devolve 403/1010 e chave boa parecia
+    # recusada. UA proprio sempre.
+    cab.setdefault("User-Agent", "DUKA/7.36.19")
     req = urllib.request.Request(
-        url, headers=cabecalhos or {}, method=metodo)
+        url, headers=cab, method=metodo)
     try:
         with urllib.request.urlopen(
                 req, timeout=timeout) as resp:
@@ -1191,8 +1196,18 @@ def _frase_erro_cofre(rotulo, antiga, testou_ok=False):
     return frase + " Cola de novo quando puder."
 
 
-def _frase_recusada(rotulo, antiga):
-    frase = "Chave recusada pelo %s, Senhor." % rotulo
+def _frase_recusada(rotulo, antiga, status=0):
+    # v7.36.19: motivo junto, sem expor valor:
+    # 401 = chave nao aceita; 403 = sem
+    # permissao/bloqueio (nao e a chave em si).
+    motivo = {401: " (HTTP 401: chave não aceita)",
+              403: " (HTTP 403: sem permissão ou "
+                   "bloqueio, pode não ser a chave)",
+              400: " (HTTP 400: chave não aceita)",
+              404: " (HTTP 404: chave não aceita)"
+              }.get(int(status or 0), "")
+    frase = ("Chave recusada pelo %s, Senhor.%s"
+             % (rotulo, motivo))
     if antiga:
         frase += " Mantive a antiga."
     return (frase + " Manda outra chave do %s que "
@@ -1294,7 +1309,9 @@ def guardar_e_testar(deteccao, pasta=None,
             resultado["status"], bool(antiga))
         return _resultado(
             False, destino, False, "recusada",
-            prefixo + _frase_recusada(rotulo, antiga),
+            prefixo + _frase_recusada(
+                rotulo, antiga,
+                resultado.get("status")),
             bool(antiga), outro, False)
     if estado == "inconclusivo":
         _relatar_falha_teste(
@@ -1449,7 +1466,8 @@ def testar_guardada(servico, pasta=None,
             resultado["status"], True)
         return _resultado(
             False, servico, False, "recusada",
-            _frase_recusada(rotulo, True),
+            _frase_recusada(rotulo, True,
+                            resultado.get("status")),
             True, False, False)
     if estado == "sem_teste":
         return _resultado(

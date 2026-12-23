@@ -201,7 +201,7 @@ CONFIG_EXEMPLO = r'''// config.exemplo.h — Ultron v7.2.2
 // configuracoes de rede do Mint) e a porta da tela
 // Casa > Sensores (padrao 8770). IP fixo/reservado no
 // roteador ajuda o sensor a sempre achar o PC.
-#define ULTRON_IP    "192.168.0.100"
+#define ULTRON_IP    "192.168.0.0"
 #define ULTRON_PORTA 8770
 
 // Token da tela Casa > Sensores (botao Mostrar). Se voce

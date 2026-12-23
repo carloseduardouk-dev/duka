@@ -1,7 +1,7 @@
 # tv.py — Ultron v7.10.5 (base v7.10.4)
 # v7.10.5 (foto real do Senhor, 16/12 madrugada):
 # depuracao Wi-Fi ATIVA na Philips do quarto,
-# 192.168.2.113:44245, ja com dispositivo pareado.
+# 192.168.0.0:44245, ja com dispositivo pareado.
 # 44245 e a porta candidata conhecida: primeira a
 # tentar, antes de qualquer sondagem; a velha
 # 45241 esta aposentada (nao e principal, nao
@@ -586,10 +586,10 @@ def tocar_roku_ecp(tv, busca="", http=None,
 # cabo). Nao fingir confirmado sem teste real.
 ARQ_ESTADO_TV = "tv_estado.json"
 # v7.10.5 (foto do Senhor): Philips do quarto com
-# depuracao Wi-Fi ativa em 192.168.2.113:44245 e
+# depuracao Wi-Fi ativa em 192.168.0.0:44245 e
 # dispositivo ja pareado. 44245 tenta PRIMEIRO
 # (antes de mDNS/sondagem); 45241 aposentada.
-IP_TV_QUARTO_CONHECIDO = "192.168.2.113"
+IP_TV_QUARTO_CONHECIDO = "192.168.0.0"
 PORTA_ADB_CONHECIDA_QUARTO = 44245
 PORTAS_ADB_APOSENTADAS = frozenset((45241,))
 # Portas efemeras tipicas da depuracao sem fio do

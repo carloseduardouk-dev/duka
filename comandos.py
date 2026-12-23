@@ -325,7 +325,7 @@
 # o que criou, por que e o desfazer.
 # v6.9.9 (prints do Carlos): "ip final 116 este computador
 # anota como computador principal" e "esta computador esta
-# com ip 192.168.2.116" nao podem cair na resposta "nao vi":
+# com ip 192.168.0.0" nao podem cair na resposta "nao vi":
 # nomear aparelho (inclusive o proprio PC) e afirmar o IP da
 # casa sao comandos locais aqui, antes de regras/respostas,
 # e gravam na rede + na memoria. "Aprende algo novo agora"
@@ -1014,6 +1014,15 @@ def _comando_lixeira(t):
 # manter_tela=True pra Conversa nao roubar a tela de volta.
 # ------------------------------------------------------------------
 def _comando_rosto(original, t):
+    # v7.36.26: contagem de amostras, local.
+    if re.search(r"quantas (fotos|amostras)|amostras do "
+                 r"(meu )?rosto|fotos do reconhecimento", t):
+        try:
+            import rosto as _r
+            return True, _r.texto_amostras(), None
+        except Exception:
+            return True, ("Nao consegui contar as "
+                          "amostras agora, Senhor."), None
     if not re.search(
             r"reconhec|cadastr\w* (o |a |meu |minha )?(rosto|face)"
             r"|rosto d[aeo] |protecao com rosto", t) and not re.search(
@@ -2450,7 +2459,7 @@ def _comando_nomear_aparelho(original, t):
             return None
     elif fala_da_casa and (m_ip or m_final) and re.search(
             r"\b(esta|ta|ficou|com|no|na)\b.*\bip\b", t):
-        # "esta computador esta com ip 192.168.2.116"
+        # "esta computador esta com ip 192.168.0.0"
         try:
             import rede_vigia
             registro = rede_vigia.RegistroRede()
@@ -3201,7 +3210,10 @@ def _processar_comando_impl(texto, agora=None,
         if _cr_pedido:
             _cr_texto = _cr_topo.executar(_cr_pedido)
             if _cr_pedido["tipo"] in (
-                    "cofre_ritual", "cofre_frase"):
+                    "cofre_ritual", "cofre_frase",
+                    "cofre_senha_pc",
+                    "cofre_senha_pessoal",
+                    "cofre_facial"):
                 return True, _cr_texto, {
                     "tipo": _cr_pedido["tipo"],
                     "pedido": _cr_pedido}
@@ -3328,6 +3340,10 @@ def _processar_comando_impl(texto, agora=None,
                     "item e nota honesta, sem "
                     "inflar. Já volto com o "
                     "placar."), {"tipo": "evals_rodar"}
+            if _obs_pedido["tipo"] == "log_sala":
+                return True, \
+                    _obs_topo.texto_log_sala(), {
+                    "tipo": "log_sala"}
             return True, _obs_topo.texto_relatorio(), {
                 "tipo": "relatorio_tempo"}
         # Local-first honesto (v7.29.1, reel
@@ -3392,6 +3408,19 @@ def _processar_comando_impl(texto, agora=None,
             return True, _dt_topo.executar(
                 _dt_pedido), {
                 "tipo": "dream_team"}
+        # Pastas do video + Linux completo
+        # (v7.34.0, ordens 22/12): indice rapido,
+        # inventario so leitura, medicao real 80%.
+        try:
+            import pastas_linux as _pl_topo
+            _pl_pedido = _pl_topo.reconhecer(original)
+        except Exception:
+            _pl_topo = None
+            _pl_pedido = None
+        if _pl_pedido:
+            return True, _pl_topo.executar(
+                _pl_pedido), {
+                "tipo": "pastas_linux"}
         # Pesquisa visual (v7.27.1, reel 20/12):
         # grafo tema->setor->documento, log e
         # relatorio ao clicar; 2 leitores por vez,
@@ -4359,6 +4388,25 @@ def _processar_comando_impl(texto, agora=None,
                 "Tropecei no agente pessoal, "
                 "Senhor. Não mexi em nada."), None
         return True, _ag_texto, _ag_acao
+
+    # Monitor do PC (v7.36.28, ordem dele): "desliga
+    # o monitor"/"apaga a tela" so a tela via DPMS,
+    # computador e olhos vivos, mouse/tecla religa.
+    try:
+        import monitor_pc as _mon_topo
+        _pedido_mon = _mon_topo.reconhecer(original)
+    except Exception:
+        _mon_topo = None
+        _pedido_mon = None
+    if _pedido_mon:
+        if _mon_topo is None:
+            return True, (
+                "Não consegui mexer no monitor "
+                "agora, Senhor. Não mexi em nada."), None
+        _ok_mon, _texto_mon = _mon_topo.executar(
+            _pedido_mon)
+        return True, _texto_mon, {
+            "tipo": _pedido_mon["tipo"], "ok": _ok_mon}
 
     # Tela escura (v7.4.9, frases exatas dele:
     # "arruma a tela", "tela ta escura"): diagnostico

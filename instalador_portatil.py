@@ -287,9 +287,16 @@ def _versao(pasta):
             cabecalho = f.read(600)
     except Exception:
         cabecalho = ""
-    m = re.search(r"Ultron\s+(v\d+\.\d+(?:\.\d+)?)",
-                  cabecalho)
-    return m.group(1) if m else "v7.11.9"
+    # v7.34.5: cabecalho virou "DUKA v..." e o
+    # regex antigo (so Ultron) caia no reserva
+    # v7.11.9 — era isso que assinava o commit
+    # diario velho no GitHub. Sem versao legivel,
+    # devolve vazio: quem sobe confessa e para,
+    # nunca inventa versao velha.
+    m = re.search(
+        r"(?:DUKA|Ultron)\s+(v\d+\.\d+(?:\.\d+)?)",
+        cabecalho)
+    return m.group(1) if m else ""
 
 
 def _conferir_sem_segredo(pasta, relativos):
@@ -339,7 +346,7 @@ def gerar_pacote(sistema, pasta=None, destino=None):
             "não achei meu código completo aqui; "
             "não gerei pacote nenhum.")
     _conferir_sem_segredo(pasta, relativos)
-    versao = _versao(pasta)
+    versao = _versao(pasta) or "sem-versao"
     nome_zip = "ultron-instalador-%s-%s.zip" % (
         sistema, versao)
     try:

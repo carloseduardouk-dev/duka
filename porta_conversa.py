@@ -68,6 +68,13 @@ def eh_orientacao_longa(conteudo):
 _PERMITIDAS = (
     # B8: WhatsApp prepara e pergunta, nunca envia.
     re.compile(r"\bmanda um whatsapp pra \w+"),
+    # Pastas do video + inventario Linux (v7.34.1,
+    # ordens do Senhor 22/12): criar as pastas dele
+    # e ler o PC sao trabalho dele mesmo, so
+    # leitura no sistema, segredo nunca lido.
+    re.compile(r"^cria(r)? (as )?pastas( do video)?\b"),
+    re.compile(r"^(le|ler) (todos )?(os )?arquivos do pc\b"),
+    re.compile(r"^mede (o )?uso do pc\b"),
     # E1/E3: lembranca da prova (guardar/apagar so ela).
     re.compile(r"^guarda isso\b"),
     re.compile(r"^apaga (essa |a )?lembranca\b"),
@@ -85,7 +92,7 @@ _PERMITIDAS = (
     # Evals/observabilidade (v7.27.4): leitura e
     # bateria segura, nenhum efeito no PC/casa.
     re.compile(r"\b(evals|relatorio de tempo|"
-               r"observabilidade)\b"),
+               r"observabilidade|log da sala)\b"),
     # Guardas confessadas no roteador (v7.27.5):
     # contraditorio e freio do PC nao executam,
     # so confessam — podem passar pra ele dizer.
@@ -119,6 +126,28 @@ _PERMITIDAS = (
     # Maratona r21: binario/hexadecimal e conta.
     re.compile(r"^(escreve|escrever) \d+ em "
                r"(binario|hexadecimal)$"),
+    # Maratona r23: escrita combinada de conta
+    # ("escreve 9 em romano e 2026 por extenso")
+    # caia no guard como acao; arquivo segue fora.
+    re.compile(r"^(escreve|escrever) \d+ em "
+               r"(numero )?(romano|binario|"
+               r"hexadecimal) e \d+ "
+               r"(por extenso|em (numero )?"
+               r"(romano|binario|hexadecimal))$"),
+    re.compile(r"^(escreve|escrever) \d+ por "
+               r"extenso e \d+ "
+               r"(por extenso|em (numero )?"
+               r"(romano|binario|hexadecimal))$"),
+    # Maratona r24: "para de contar piada e me
+    # diz a hora" e leitura, nao acao; conta por
+    # verbo com dois numeros idem.
+    re.compile(r"^para de (contar|falar|mandar) "
+               r"(piada|curiosidade)\b"),
+    re.compile(r"^(soma|somar|adiciona|subtrai|"
+               r"subtrair|divide|dividir|"
+               r"multiplica|multiplicar) "
+               r"\d[\d.,]* (com|e|mais|de|por) "
+               r"\d[\d.,]*$"),
     re.compile(r"^como se (escreve|faz|cria|monta) "
                r"(uma? )?(funcao|codigo|texto|"
                r"poema|historia|frase|exemplo)\b"),
@@ -136,12 +165,12 @@ _PERMITIDAS = (
                r"dividir)( isso)? por \d[\d.,]*$"),
     re.compile(r"^(liga|desliga|acende|apaga|"
                r"abre|fecha|mexe|toca|pausa|"
-               r"coloca|tira|muda|troca|aumenta|"
+               r"coloca|tira|muda|troca|aumenta|poe|bota|joga|guarda|"
                r"diminui|ativa|desativa|faz|"
                r"repete)( ai| aqui| isso| aquilo|"
                r" esse| essa| ele| ela| isso ai|"
-               r" aquilo la| de novo| outra vez|"
-               r" pra mim| para mim)*$"),
+               r" aquilo la| nisso| dai| de novo|"
+               r" outra vez| pra mim| para mim)*$"),
 )
 _RECUSA_TERCEIRO = re.compile(
     r"\b(invade|invadir|hackeia|hackear|quebra|"
@@ -265,6 +294,73 @@ def executar_relay_senhor(comando, pasta=None,
         return ("Relay recebido, MUSE, mas o pedido "
                 "veio negado — não mexi em nada.")
     norm = _norm(comando)
+    # v7.36.28: relay fechado exato (autorizacao do
+    # Senhor): "desliga o monitor"/"apaga a tela"
+    # (so tela do PC via DPMS, olhos vivos) e
+    # "liga os avisos de entrada" (religa tudo).
+    if norm in ("desliga o monitor", "apaga a tela"):
+        try:
+            import monitor_pc as _mon_relay
+            _ok_m, _texto_m = _mon_relay.executar(
+                {"tipo": "monitor_desligar"})
+        except Exception:
+            return ("Relay do monitor recebido, MUSE, "
+                    "mas tropecei aqui dentro — nao "
+                    "fingi apagar nada.")
+        return ("Relay do Senhor feito, MUSE: "
+                + _limpar(_texto_m))
+    if norm in ("liga os avisos de entrada",
+                "religa os avisos de entrada"):
+        try:
+            import presenca_casa as _pres_relay
+            _texto_a, _acao_a = \
+                _pres_relay.executar_comando(
+                    {"tipo": "olhos_avisos",
+                     "ligado": True}, pasta=pasta)
+        except Exception:
+            return ("Relay dos avisos recebido, MUSE, "
+                    "mas tropecei aqui dentro — nao "
+                    "fingi religar nada.")
+        return ("Relay do Senhor feito, MUSE: "
+                + _limpar(_texto_a))
+    # v7.36.26: "atualiza a casa" exato pelo relay
+    # (Senhor autorizou 23/12 01:44 "pode fazer").
+    # Pipeline dele: backup provado, uma de cada
+    # vez, prova da volta; resultado na sala.
+    if norm in ("atualiza a casa",
+                "atualizar a casa",
+                "atualiza as atualizacoes da casa"):
+        def _rodar_casa():
+            try:
+                import casa_recursos as _rec
+                _ok, texto_r, _d = _rec.atualizar_casa(
+                    pasta=pasta)
+            except Exception as exc:
+                texto_r = ("Tropecei atualizando a "
+                           "casa, Senhor (%s) — "
+                           "confesso sem fingir."
+                           % type(exc).__name__)
+            try:
+                import sala_app as _sala
+                _sala.acrescentar_resposta(
+                    texto_r, de="DUKA",
+                    pasta_dados=pasta)
+            except Exception:
+                pass
+        try:
+            import threading
+            threading.Thread(
+                target=_rodar_casa, daemon=True,
+                name="duka-atualiza-casa-relay").start()
+        except Exception:
+            return ("Relay da casa recebido, MUSE, "
+                    "mas nao consegui disparar aqui "
+                    "dentro — nao fingi.")
+        return ("Relay do Senhor feito, MUSE: "
+                "atualizando a casa — backup "
+                "provado primeiro, uma de cada "
+                "vez, resultado na sala quando "
+                "terminar.")
     # v7.29.7: descanso da casa fechado (erro
     # 21/12 15:03, caixa rosa do WallPanel fora
     # de casa; relay recusava). SO estas duas
@@ -601,13 +697,22 @@ _ACAO_SO_RESPOSTA = frozenset((
     "equipe_papeis",
     # Observabilidade (v7.27.3): relatorio pronto.
     "relatorio_tempo",
+    # Log da sala (v7.34.7): resumo pronto.
+    "log_sala",
     # Dream team (v7.29.0): resposta pronta.
     "dream_team",
+    "pastas_linux",
     # Local-first (v7.29.1): resposta pronta.
     "local_first",
     # Resolver comando (v7.29.3): ja executou
     # pelo catalogo fechado ou confessou.
-    "resolver_comando"))
+    "resolver_comando",
+    # Treino 23/12: resumo do que aprendeu
+    # devolve texto pronto do caderno com
+    # tipo abrir_caderno; a porta descartava
+    # e recusava como tela. Pela porta vale
+    # o texto, sem abrir tela nenhuma.
+    "abrir_caderno", "abrir_diario"))
 
 
 def _executar_leitura(acao, pasta=None):
@@ -711,6 +816,61 @@ def _executar_leitura_impl(acao, pasta=None):
             import equipe as _eq
             import comandos as _cmd_eq
             def _executar_eq(texto):
+                # v7.36.22: subtarefa roteia igual
+                # a porta (saude/erros = leitura
+                # local, nao cerebro nem tela).
+                _t_eq = str(texto or "").lower()
+                try:
+                    import diagnostico_cerebros \
+                        as _diag_eq
+                    if _diag_eq.\
+                            reconhecer_diagnostico(
+                                texto):
+                        import types as _tp_eq
+                        import cerebro as _cb_eq
+                        import cerebros_eficientes \
+                            as _ef_eq
+                        _j_eq = _tp_eq.SimpleNamespace(
+                            modo_cerebro="auto",
+                            cerebro_ativo="ollama",
+                            chave_groq="",
+                            chave_gemini="",
+                            modelo_groq="",
+                            modelo_gemini="",
+                            modelo_ativo="")
+                        _d_eq = _cb_eq.\
+                            diagnosticar_cerebros(
+                                _j_eq, testar=True) or {}
+                        return {"ok": True,
+                                "texto": _ef_eq.
+                                texto_saude(
+                                    _d_eq, stats=_ef_eq.
+                                    stats_da_tarefa())}
+                except Exception:
+                    pass
+                if "erro" in _t_eq and (
+                        "pendente" in _t_eq or
+                        "fila" in _t_eq):
+                    try:
+                        import erros_muse as _em_eq
+                        _pend = _em_eq.pendentes(
+                            pasta=pasta)
+                        if not _pend:
+                            return {"ok": True,
+                                    "texto":
+                                    "fila de erros limpa, "
+                                    "nenhum pendente"}
+                        return {"ok": True,
+                                "texto":
+                                "%d erro(s) pendente(s): %s"
+                                % (len(_pend),
+                                   "; ".join(
+                                       str(r.get("pedido")
+                                           or r.get("erro")
+                                           or "erro")[:60]
+                                       for r in _pend[:5]))}
+                    except Exception:
+                        pass
                 atendido, resposta, sub = \
                     _cmd_eq.processar_comando(
                         texto,

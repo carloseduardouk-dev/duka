@@ -12,6 +12,7 @@ import json
 import os
 import re
 import threading
+import time
 import unicodedata
 from datetime import datetime
 
@@ -39,7 +40,18 @@ PAPEIS = (
      "aprovação onde o Senhor já definiu"),
     ("memória", "guarda plano, resultado e lição "
      "no Diário permanente"),
+    ("vigia", "CFO/RH da equipe (v7.36.20, reel "
+     "dos agentes): cronometra cada papel, corta "
+     "segunda chance de quem estourou o tempo e "
+     "nomeia o lento no relatório"),
 )
+
+# Teto por tarefa: passou disso, vigia corta a
+# reformulacao (RH demite improdutivo) e o
+# relatorio nomeia papel+tempo. Executor sincrono
+# nao da pra interromper no meio — o corte e na
+# segunda chance e nas proximas tarefas.
+TETO_TAREFA_S = 20.0
 
 # Travas de aprovacao que o Senhor ja definiu:
 # gastar, mandar pra outra pessoa, apagar de vez,
@@ -86,6 +98,10 @@ def texto_papeis():
 
 def reconhecer(texto):
     bruto = str(texto or "").strip()
+    # v7.36.20: assinatura da porta nao quebra o
+    # reconhecimento ("MUSE: equipe: ...").
+    bruto = re.sub(r"^(MUSE|DUKA|DUDA)\s*:\s*",
+                   "", bruto, flags=re.I)
     t = _norm(bruto)
     if not t:
         return None
@@ -250,6 +266,12 @@ def _ok(resultado):
     if isinstance(resultado, dict):
         if resultado.get("ok") is False:
             return False
+        if resultado.get("ok") is True:
+            # v7.36.23: ok explicito vence — texto
+            # com a palavra "erro" (lista de erros)
+            # nao reprova tarefa cumprida.
+            return bool(str(resultado.get("texto")
+                            or "").strip())
         texto = str(resultado.get("texto") or "")
     else:
         texto = str(resultado or "")
@@ -350,19 +372,29 @@ def executar(objetivo, executor,
 
     resultados = []
     tudo_ok = True
+    tempos = []
+    inicio_equipe = time.time()
+    usa("vigia")
     for tarefa in tarefas:
         papel = _papel_da(tarefa)
         usa(papel)
+        _t0 = time.time()
         if _obs_eq is not None:
             with _obs_eq.etapa("ferramenta", papel):
                 resultado = executor(tarefa)
         else:
             resultado = executor(tarefa)
-        # Melhoria: falhou, tenta reformular 1x.
-        if not _ok(resultado):
+        _dt = time.time() - _t0
+        tempos.append((papel, _dt))
+        # Melhoria: falhou, tenta reformular 1x —
+        # vigia corta quem estourou o teto.
+        if not _ok(resultado) and _dt <= TETO_TAREFA_S:
             usa("crítico")
+            _t0 = time.time()
             resultado = executor(
                 "resolve sozinho: " + tarefa)
+            tempos.append((papel + " (2ª chance)",
+                           time.time() - _t0))
         # Validador: nunca quem produziu.
         usa("validador")
         ok = _ok(resultado)
@@ -385,6 +417,15 @@ def executar(objetivo, executor,
                 "equipe parcial")
     _registrar(objetivo, desfecho, papeis_usados,
                pasta_dados)
+    _lentos = ["%s %.1fs" % (p, d) for p, d in tempos
+               if d > TETO_TAREFA_S]
+    linhas.append(
+        "Vigia (CFO/RH): %d tarefa(s) em %.1fs%s."
+        % (len(tempos), time.time() - inicio_equipe,
+           ("; estourou o teto de %.0fs: %s — sem "
+            "segunda chance" % (TETO_TAREFA_S,
+                                ", ".join(_lentos)))
+           if _lentos else "; ninguém estourou o teto"))
     linhas.append(
         "Revisão do validador: %s. Guardado no "
         "Diário, desfazer onde o caminho oferece. "

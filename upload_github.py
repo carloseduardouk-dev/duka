@@ -1,4 +1,19 @@
-# upload_github.py — Ultron v7.9.2 (base v7.9.1)
+# upload_github.py — DUKA v7.34.5 (base v7.34.4)
+# v7.34.5 (ordem do Senhor 22/12: repo virou
+# duka e publico): 1) estado antigo
+# carloseduardouk-dev/ultron migra sozinho pra
+# .../duka (nao depende de redirect); 2) commit
+# assina a versao REAL (o reserva v7.11.9 do
+# _versao morreu) e versao menor/igual a ultima
+# subida nao sobe — nunca reverter o repo;
+# 3) varredura reforcada antes de QUALQUER
+# upload: chave/token/senha + CPF + telefone +
+# IP interno da casa/tailnet; IP interno sai
+# trocado por 192.168.0.0 no que sobe (codigo
+# local intacto), o resto achado para tudo e
+# confessa na sala; 4) repo publico aprovado
+# pelo Senhor sobe no diario so com varredura
+# limpa; publico sem aprovacao segue parando.
 # v7.8.9: User-Agent acompanha; lista branca
 # (arquivos_do_pacote) ja inclui os modulos
 # novos otimizacao_windows*.py (.py raiz).
@@ -48,14 +63,14 @@
 # configurado, o botao GitHub da Inicio ABRE o
 # repositorio no navegador padrao (URL montada
 # so do dono/repo guardados e validados, sem
-# token, sem rede do Ultron alem de abrir o
+# token, sem rede do DUKA alem de abrir o
 # navegador; abrir nao envia nada — enviar
 # segue pelo comando "upload github" + sim).
 # Sem repo configurado, o botao guia a
 # configuracao um por vez, como antes.
 # Pedido do Senhor: o cartao "Avisos" da Inicio
 # vira "Upload GitHub" — enviar o codigo-fonte
-# do Ultron pro GitHub dele, pra nao perder o
+# do DUKA pro GitHub dele, pra nao perder o
 # projeto e baixar em outro PC.
 # Desenho seguro e honesto:
 # - So envia com o "sim" explicito dele na hora,
@@ -102,7 +117,7 @@ ARQUIVO_ESTADO = "github_upload_estado.json"
 BRANCH_PADRAO = "main"
 TIMEOUT_S = 30
 # Horario discreto do upload diario: a partir
-# das 9h locais, quando o Ultron estiver
+# das 9h locais, quando o DUKA estiver
 # acordado (se abrir as 20h e ainda nao subiu
 # hoje, sobe entao; dormindo, nao acorda).
 HORA_DIARIO = 9
@@ -120,6 +135,61 @@ _RE_SEGREDO_EXTRA = re.compile(
     r"glpat-[A-Za-z0-9_-]{16,}|"
     r"eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\."
     r"[A-Za-z0-9_-]{10,})")
+# v7.34.5: dado pessoal nao sobe pra repo
+# publico — CPF formatado e telefone BR.
+_RE_DADO_PESSOAL = re.compile(
+    r"(\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|"
+    r"\(\d{2}\)\s?9\d{4}-\d{4}|"
+    r"\b\d{2}\s9\d{4}-\d{4}\b)")
+# IP interno da casa (LAN) e da tailnet: nao
+# bloqueia sozinho — sai trocado no upload.
+_RE_IP_INTERNO = re.compile(
+    r"\b192\.168\.(?!0\.0\b)\d{1,3}\.\d{1,3}\b|"
+    r"\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b|\b172\.(?:1[6-9]|2\d|3[01])\."
+    r"\d{1,3}\.\d{1,3}\b|\b100\.(?:6[4-9]|"
+    r"[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\."
+    r"\d{1,3}\b")
+# Repo renomeado por ordem do Senhor (22/12):
+# migra o estado guardado, sem depender do
+# redirect do GitHub.
+_REPO_RENOMEADO = {
+    "carloseduardouk-dev/ultron":
+        "carloseduardouk-dev/duka"}
+# Publico aprovado pelo Senhor nessa ordem:
+# diario pode subir pra ele, so com varredura
+# limpa. Qualquer outro publico segue parando.
+_REPO_PUBLICO_APROVADO = {
+    "carloseduardouk-dev/duka"}
+
+
+def _repo_atual(repo):
+    return _REPO_RENOMEADO.get(
+        str(repo or "").strip().lower(),
+        str(repo or "").strip())
+
+
+def _sanitizar_para_upload(conteudo):
+    """Bytes que sobem: IP interno da casa/
+    tailnet vira 192.168.0.0. So no upload —
+    o codigo local do Senhor nao muda."""
+    try:
+        texto = conteudo.decode("utf-8")
+    except Exception:
+        return conteudo
+    limpo = _RE_IP_INTERNO.sub("192.168.0.0", texto)
+    return limpo.encode("utf-8") \
+        if limpo != texto else conteudo
+
+
+def _confessar_sala(texto, pasta=None):
+    """Confissao na sala dos tres (best effort,
+    sem segredo: so nome de arquivo/motivo)."""
+    try:
+        import sala_app as _sala_gh
+        _sala_gh.acrescentar_resposta(
+            texto, pasta_dados=pasta)
+    except Exception:
+        pass
 
 
 def _norm(texto):
@@ -146,6 +216,7 @@ def carregar_estado(pasta=None):
               # do ultimo sucesso (qualquer caminho)
               # e da ultima tentativa automatica.
               "diario_ligado": True,
+              "publico_aprovado": False,
               "ultimo_sucesso_data": "",
               "ultima_tentativa_diaria_data": ""}
     try:
@@ -155,9 +226,12 @@ def carregar_estado(pasta=None):
     except Exception:
         dados = None
     if isinstance(dados, dict):
-        repo = str(dados.get("repo") or "")
+        repo = _repo_atual(dados.get("repo") or "")
         if _RE_REPO.match(repo):
             estado["repo"] = repo
+        if estado["repo"].lower() in \
+                _REPO_PUBLICO_APROVADO:
+            estado["publico_aprovado"] = True
         branch = str(dados.get("branch") or "")
         if re.fullmatch(r"[A-Za-z0-9._/-]{1,80}",
                         branch):
@@ -195,6 +269,7 @@ def definir_repo(repo, branch=None, pasta=None):
     repo = re.sub(
         r"^https://github\.com/", "", repo)
     repo = re.sub(r"\.git$", "", repo)
+    repo = _repo_atual(repo)
     if not _RE_REPO.match(repo):
         return False, (
             "Repositório ilegível, Senhor. Me diz "
@@ -210,8 +285,7 @@ def definir_repo(repo, branch=None, pasta=None):
                        "repositório, Senhor.")
     return True, (
         "Repositório guardado, Senhor: %s "
-        "(branch %s). Recomendo deixar ele "
-        "privado no GitHub. Pra enviar: clica no "
+        "(branch %s). Pra enviar: clica no "
         "botão Upload GitHub na Início, ou diz "
         "'upload github' que eu mostro tudo e "
         "peço seu sim antes. O upload diário "
@@ -316,7 +390,7 @@ def abrir_repo(pasta=None, abridor=None):
     "abre o github" (v7.8.4; antes era o botao
     Upload): com repo configurado, abre ele no
     navegador padrao. Abrir nao envia nada e nao
-    faz rede pelo Ultron. Sem repo:
+    faz rede pelo DUKA. Sem repo:
     configurado=False e quem chama guia a
     configuracao um por vez. Abridor injetavel
     pros testes com fake."""
@@ -402,7 +476,13 @@ def varrer_segredos(pasta=None, relativos=None):
                 conteudo = f.read()
         except Exception:
             return rel
-        if _RE_SEGREDO_EXTRA.search(conteudo):
+        # v7.34.5: varre o que REALMENTE sobe
+        # (IP interno ja trocado); segredo, CPF
+        # ou telefone no conteudo final = para.
+        conteudo = _RE_IP_INTERNO.sub(
+            "192.168.0.0", conteudo)
+        if _RE_SEGREDO_EXTRA.search(conteudo) \
+                or _RE_DADO_PESSOAL.search(conteudo):
             return rel
     return ""
 
@@ -416,10 +496,10 @@ def preparar(pasta=None):
     if not estado["repo"]:
         return ("Upload GitHub ainda não "
                 "configurado, Senhor. Primeiro "
-                "cria um repositório privado no "
-                "GitHub (ex.: ultron) e me diz "
+                "cria um repositório no "
+                "GitHub (ex.: duka) e me diz "
                 "'configura github seuusuario/"
-                "ultron'. Depois eu peço o token "
+                "duka'. Depois eu peço o token "
                 "— um por vez, sem pressa."), None
     relativos, total = arquivos_e_tamanho(pasta)
     if "entalho.py" not in relativos \
@@ -452,9 +532,11 @@ def preparar(pasta=None):
             "chave, memória, foto e dado pessoal "
             "ficam fora, e já varri padrão de "
             "segredo.\n"
-            "• Se o repositório for público, eu "
-            "paro e peço confirmação reforçada "
-            "antes de enviar.\n"
+            "• Varredura reforçada antes de "
+            "subir: segredo, CPF, telefone e IP "
+            "interno da casa não sobem (IP sai "
+            "trocado). Achou algo: paro e "
+            "confesso na sala.\n"
             "Diz 'sim' que eu envio; sem sim, "
             "zero rede. (O clique no botão da "
             "Início também envia; o diário "
@@ -607,16 +689,57 @@ def enviar(pasta=None, confirmado=False,
     relativos, _total = arquivos_e_tamanho(pasta)
     suspeito = varrer_segredos(pasta, relativos)
     if suspeito:
+        _confessar_sala(
+            "Upload GitHub parado, Senhor: "
+            "varredura achou algo com cara de "
+            "segredo/dado pessoal em %s. Não "
+            "subi nada pro repo público."
+            % suspeito, pasta)
         return {"ok": False,
                 "texto": ("Parei antes de enviar, "
                           "Senhor: algo com cara "
                           "de segredo em %s. Não "
                           "subi nada." % suspeito)}
+    # v7.34.5: versao real ou nada; menor/igual
+    # a ultima subida nao sobe (nunca reverter).
+    try:
+        import instalador_portatil as _inst_v
+        versao_atual = _inst_v._versao(
+            pasta or PASTA_ULTRON)
+    except Exception:
+        versao_atual = ""
+    def _tupla(v):
+        m = re.fullmatch(
+            r"v(\d+)\.(\d+)(?:\.(\d+))?",
+            str(v or ""))
+        return tuple(int(x or 0)
+                     for x in m.groups()) if m \
+            else None
+    if not _tupla(versao_atual):
+        _confessar_sala(
+            "Upload GitHub parado, Senhor: não "
+            "li minha versão real no cabeçalho. "
+            "Não subo assinando versão velha.",
+            pasta)
+        return {"ok": False,
+                "texto": ("Parei antes de enviar, "
+                          "Senhor: não li minha "
+                          "versão real. Não subo "
+                          "assinando versão velha.")}
+    ultima = _tupla((estado.get("ultimo_upload")
+                     or {}).get("versao"))
+    if ultima and _tupla(versao_atual) <= ultima:
+        return {"ok": False,
+                "texto": ("Não subo, Senhor: minha "
+                          "versão %s não é maior "
+                          "que a última que já "
+                          "subiu. Repo não anda "
+                          "pra trás." % versao_atual)}
     chamar = transporte or _transporte_real
     cabecalhos = {
         "Authorization": "Bearer " + token,
         "Accept": "application/vnd.github+json",
-        "User-Agent": "Ultron/7.10.5",
+        "User-Agent": "DUKA/" + versao_atual,
     }
     base_api = "https://api.github.com/repos/%s" \
         % repo
@@ -632,15 +755,15 @@ def enviar(pasta=None, confirmado=False,
                 "texto": ("Não enviei, Senhor: %s."
                           % _causa(status, dados))}
     if not dados.get("private") \
-            and not confirmado_publico:
+            and not confirmado_publico \
+            and not estado.get("publico_aprovado"):
         return {"ok": False,
                 "precisa_publico": True,
                 "texto": (
                     "Parei antes de enviar, "
                     "Senhor: o repositório %s é "
                     "PÚBLICO — qualquer um veria "
-                    "meu código. Recomendo deixar "
-                    "privado no GitHub. Se quer "
+                    "meu código. Se quer "
                     "enviar assim mesmo, diz 'sim' "
                     "de novo que eu envio sabendo "
                     "disso." % repo)}
@@ -744,6 +867,8 @@ def enviar(pasta=None, confirmado=False,
                         "texto": ("Parei no meio, "
                                   "Senhor: não li %s."
                                   "%s" % (rel, nota))}
+            conteudo = _sanitizar_para_upload(
+                conteudo)
             status, blob = _chamar(
                 "POST", "/git/blobs",
                 {"content": base64.b64encode(
@@ -780,13 +905,8 @@ def enviar(pasta=None, confirmado=False,
                 or not arvore_resp.get("sha"):
             return _falha("Parei no meio", status,
                           arvore_resp)
-        try:
-            import instalador_portatil as _inst
-            versao = _inst._versao(base)
-        except Exception:
-            versao = ""
-        mensagem = "Ultron %s — upload pelo Ultron" \
-            % (versao or "codigo-fonte")
+        mensagem = "DUKA %s — upload pelo DUKA" \
+            % versao_atual
         corpo_commit = {"message": mensagem,
                         "tree": arvore_resp["sha"]}
         if pai:
@@ -835,6 +955,7 @@ def enviar(pasta=None, confirmado=False,
             "quando": quando,
             "commit": commit["sha"][:12],
             "arquivos": len(relativos),
+            "versao": versao_atual,
             "repo": repo, "branch": branch}
         salvar_estado(estado, pasta)
         nota_vazio = ""
@@ -874,13 +995,13 @@ def _plantar_leia_me(chamar, branch):
     LEIA-ME de verdade e grande e entra, exato,
     na arvore do commit seguinte."""
     conteudo = (
-        "# Ultron\n\n"
-        "Repositório inicializado pelo Ultron; o "
+        "# DUKA\n\n"
+        "Repositório inicializado pelo DUKA; o "
         "código-fonte entra no próximo commit.\n"
     ).encode("utf-8")
     return chamar(
         "PUT", "/contents/LEIA-ME.md",
-        {"message": "Ultron — primeiro arquivo "
+        {"message": "DUKA — primeiro arquivo "
                     "(inicializa repositório vazio)",
          "content": base64.b64encode(
              conteudo).decode("ascii"),
@@ -944,15 +1065,20 @@ def tentar_diario(pasta=None, agora=None,
         transporte=transporte, token=token,
         agora=momento)
     if resultado.get("precisa_publico"):
+        _confessar_sala(
+            "Upload diário parado, Senhor: "
+            "repositório público sem tua "
+            "aprovação registrada. Não subi "
+            "nada.", pasta)
         return {"tentou": True, "ok": False,
                 "precisa_publico": True,
                 "texto": (
                     "Upload diário parado, "
                     "Senhor: o repositório é "
-                    "PÚBLICO e eu não subo "
-                    "automático pra repo público. "
-                    "Não enviei nada. Deixa ele "
-                    "privado, ou diz 'upload "
+                    "PÚBLICO sem tua aprovação "
+                    "registrada e eu não subo "
+                    "automático assim. Não "
+                    "enviei nada. Diz 'upload "
                     "github' e confirma reforçado "
                     "se for de propósito.")}
     if resultado.get("ok"):
@@ -983,7 +1109,7 @@ _RE_UPLOAD = re.compile(
     r"no )?github$|"
     r"^(?:sobe|subir|manda|mandar|envia|enviar|"
     r"salva|salvar) (?:o )?(?:codigo|codigo fonte|"
-    r"ultron|projeto)? ?(?:pro|para o|no) github$|"
+    r"duka|ultron|projeto)? ?(?:pro|para o|no) github$|"
     r"^github upload$|^backup (?:no|pro) github$")
 _RE_ABRIR_REPO = re.compile(
     r"^(?:abre|abrir|abra|mostra|mostrar) "

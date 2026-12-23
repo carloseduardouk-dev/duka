@@ -1,4 +1,13 @@
-# observabilidade.py — DUKA v7.27.3
+# observabilidade.py — DUKA v7.34.7
+# v7.34.7 (patch de observacao da Dola, ordem
+# do Senhor 22/12): log simples local da sala
+# neste mesmo modulo (sem log paralelo): id,
+# origem APK/Muse/PC, estado recebida/entregue/
+# respondida/503, tempo total, selo do cerebro.
+# Sem texto da mensagem, sem chave/token/segredo,
+# sem mudar resposta nem autorizacao. Comando
+# "log da sala" resume ultimas linhas/contagens.
+# Base v7.27.3:
 # Ideia surrupiada com credito do reel @futuromia
 # (21/12): 9 pecas de agente. Guardrails/gateway/
 # coordenador ele ja tinha (freio sistema+segredos,
@@ -72,7 +81,7 @@ def reconhecer(texto):
         return None
     if re.search(r"\b(nao|nunca)\b.{0,30}"
                  r"(eval|relatorio de tempo|"
-                 r"observabilidade)", t):
+                 r"observabilidade|log da sala)", t):
         return {"tipo": "observabilidade_negado"}
     if re.search(r"\b(roda|rodar|faz|fazer|executa|"
                  r"executar)?\s*(os\s+|a\s+)?"
@@ -82,6 +91,12 @@ def reconhecer(texto):
             re.search(r"\bcomo (tu|voce) (ta|esta) "
                       r"de nota\b", t):
         return {"tipo": "evals_rodar"}
+    if re.search(r"\blog da sala\b", t) and \
+            not re.search(
+                r"\b(apaga|apagar|limpa|limpar|"
+                r"deleta|deletar|remove|remover)\b",
+                t):
+        return {"tipo": "log_sala"}
     if re.search(r"\b(onde (tu|voce) demorou|"
                  r"relatorio de tempo|"
                  r"quanto tempo (tu|voce) demorou|"
@@ -387,3 +402,165 @@ def stats_cache(pasta=None):
     return {"acertos": int(stats.get("acertos") or 0),
             "leituras": int(
                 stats.get("leituras") or 0)}
+
+
+# ---------------- log simples da sala ----------------
+# v7.34.7: observacao pura (mapa da Dola). Uma
+# linha por mensagem, mesclada por id conforme o
+# estado anda. NUNCA guarda texto da mensagem nem
+# da resposta — so id/origem/estado/tempo/selo.
+ARQUIVO_SALA = "log_sala.json"
+MAX_SALA = 300
+_ESTADOS_SALA = ("recebida", "entregue",
+                 "respondida", "503")
+_RANK_SALA = {"recebida": 0, "entregue": 1,
+              "503": 2, "respondida": 3}
+_ORIGENS_SALA = {
+    "celular": "APK", "apk": "APK", "app": "APK",
+    "duda": "APK", "correio": "APK",
+    "muse": "Muse", "pc": "PC",
+    "conversa": "PC", "local": "PC",
+    "entalho": "PC", "duka": "PC"}
+
+
+def _origem_sala(origem):
+    chave = _sem_acento(str(origem or "")).strip()
+    return _ORIGENS_SALA.get(chave) or (
+        _limpo(origem, 20) or "?")
+
+
+def extrair_selo(texto):
+    """Selo do cerebro na resposta (linha com o
+    icone do PC/nuvem ou colchete final), ou ''
+    honesto quando a resposta nao carrega selo.
+    So o selo sai daqui, nunca o texto."""
+    linhas = [l.strip() for l in
+              str(texto or "").splitlines()
+              if l.strip()]
+    for linha in reversed(linhas):
+        if "⬢" in linha or "☁" in linha:
+            return _limpo(linha, 80)
+    if linhas:
+        m = re.search(r"\[([^\[\]]{2,60})\]\s*$",
+                      linhas[-1])
+        if m:
+            return _limpo(m.group(1), 80)
+    return ""
+
+
+def registrar_sala(msg_id, origem, estado,
+                   selo="", pasta=None, agora=None):
+    """Mescla o estado da mensagem no log local.
+    Nunca levanta, nunca guarda texto/segredo."""
+    try:
+        msg_id = " ".join(
+            str(msg_id or "").split())[:80]
+        if not msg_id or _SEGREDO.search(msg_id):
+            return False
+        if estado not in _ESTADOS_SALA:
+            estado = "recebida"
+        agora = time.time() if agora is None \
+            else float(agora)
+        selo = _limpo(selo, 80)
+        with _LOCK:
+            dados = _ler(pasta, ARQUIVO_SALA,
+                         padrao={"linhas": []})
+            linhas = [l for l in
+                      (dados.get("linhas") or [])
+                      if isinstance(l, dict)]
+            linha = None
+            for l in reversed(linhas):
+                if str(l.get("id")) == msg_id:
+                    linha = l
+                    break
+            if linha is None:
+                linha = {
+                    "id": msg_id,
+                    "origem": _origem_sala(origem),
+                    "estado": estado,
+                    "quando": datetime.fromtimestamp(
+                        agora).isoformat(
+                        timespec="seconds"),
+                    "inicio": agora,
+                    "total_ms": None, "selo": selo,
+                    "estados": []}
+                linhas.append(linha)
+            else:
+                if origem:
+                    linha["origem"] = _origem_sala(
+                        origem)
+                atual = linha.get("estado") or \
+                    "recebida"
+                if _RANK_SALA.get(estado, 0) >= \
+                        _RANK_SALA.get(atual, 0):
+                    linha["estado"] = estado
+            inicio = float(linha.get("inicio")
+                           or agora)
+            ms = round((agora - inicio) * 1000.0, 1)
+            trilha = linha.setdefault("estados", [])
+            if not trilha or \
+                    trilha[-1].get("estado") != estado:
+                trilha.append({"estado": estado,
+                               "ms": ms})
+            if estado in ("respondida", "503"):
+                linha["total_ms"] = ms
+            if selo:
+                linha["selo"] = selo
+            dados["linhas"] = linhas[-MAX_SALA:]
+            return _gravar(dados, pasta,
+                           ARQUIVO_SALA)
+    except Exception:
+        return False
+
+
+def linhas_sala(pasta=None):
+    dados = _ler(pasta, ARQUIVO_SALA,
+                 padrao={"linhas": []})
+    return [l for l in (dados.get("linhas") or [])
+            if isinstance(l, dict)]
+
+
+def texto_log_sala(pasta=None, quantas=8):
+    """Resumo curto do log da sala: contagens por
+    estado/origem + ultimas linhas (id, origem,
+    estado, tempo total, selo). Sem texto."""
+    linhas = linhas_sala(pasta)
+    if not linhas:
+        return ("Log da sala vazio por enquanto, "
+                "Senhor — a partir de agora registro "
+                "cada mensagem (id, origem "
+                "APK/Muse/PC, estado, tempo e selo), "
+                "sem guardar texto nem segredo. "
+                "[log da sala, observacao local]")
+    por_estado = {}
+    por_origem = {}
+    for l in linhas:
+        por_estado[l.get("estado") or "?"] = \
+            por_estado.get(l.get("estado")
+                           or "?", 0) + 1
+        por_origem[l.get("origem") or "?"] = \
+            por_origem.get(l.get("origem")
+                           or "?", 0) + 1
+    saida = [
+        "Log da sala, Senhor — %d mensagem(ns) "
+        "registrada(s), sem texto guardado."
+        % len(linhas),
+        "Estados: %s. Origens: %s." % (
+            ", ".join("%s %d" % (k, por_estado[k])
+                      for k in _ESTADOS_SALA
+                      if k in por_estado),
+            ", ".join("%s %d" % (k, v) for k, v
+                      in sorted(por_origem.items()))),
+        "Últimas:"]
+    for l in linhas[-quantas:]:
+        total = l.get("total_ms")
+        saida.append(
+            "• %s · %s · %s · %s · selo: %s" % (
+                str(l.get("id") or "?")[:40],
+                l.get("origem") or "?",
+                l.get("estado") or "?",
+                _fmt_ms(total)
+                if total is not None else "em curso",
+                l.get("selo") or "sem selo"))
+    saida.append("[log da sala, observacao local]")
+    return "\n".join(saida)

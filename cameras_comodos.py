@@ -353,6 +353,15 @@ class AnalisadorComodo(object):
                 "nome": r.get("nome") or "",
                 "confirmando": bool(
                     r.get("confirmando")),
+                "reconhecido": bool(
+                    r.get("reconhecido")),
+                "confianca": r.get("confianca"),
+                "qualidade_boa": r.get(
+                    "qualidade_boa"),
+                "brilho": (r.get("brilho_rosto")
+                           if r.get("brilho_rosto")
+                           is not None
+                           else r.get("brilho")),
                 "caixa": r.get("caixa"),
             } for r in rostos]
         except Exception:
