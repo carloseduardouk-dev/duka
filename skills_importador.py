@@ -1,4 +1,9 @@
-# skills_importador.py — Ultron v7.2.8 (base v7.2.4)
+# skills_importador.py — DUKA v7.36.41 (base v7.2.8)
+# v7.36.41: inspetor_skills antes de instalar — fonte
+# conferida, revisao completa linha a linha, veredito
+# aprova/cuidado/rejeita sem garantia, segredos fora;
+# rejeita nao instala nem testa; teste so na caixa
+# isolada fase 1 (caixa_noca/bwrap); quarentena igual.
 # v7.2.8: caixa de areia leve (caixa_areia.py) pra
 # testar script em quarentena antes de rodar de
 # verdade — ideia do AIO Sandbox com credito, sem
@@ -593,6 +598,7 @@ def analisar_zip(caminho_zip, origem=None, prefixo_extra=""):
 
         # Classifica cada arquivo lendo so a cabeca.
         texto_skill = ""
+        conteudos_inspecao = {}
         for info, rel in da_skill:
             base = os.path.basename(rel).lower()
             ext = os.path.splitext(base)[1]
@@ -630,10 +636,12 @@ def analisar_zip(caminho_zip, origem=None, prefixo_extra=""):
                     return previa
                 texto_skill = zf.read(info).decode(
                     "utf-8", "replace")
+                conteudos_inspecao[rel] = texto_skill
                 tipo = "texto"
             elif ext in EXT_SCRIPT:
                 tipo = "script"
                 conteudo = zf.read(info).decode("utf-8", "replace")
+                conteudos_inspecao[rel] = conteudo
                 explicacoes, bloqueios = explicar_script(
                     conteudo, rel)
                 previa["scripts"].append({
@@ -644,8 +652,11 @@ def analisar_zip(caminho_zip, origem=None, prefixo_extra=""):
                 })
             elif ext in EXT_TEXTO:
                 tipo = "texto"
+                conteudos_inspecao[rel] = zf.read(info).decode(
+                    "utf-8", "replace")
             else:
                 tipo = "quarentena"
+                conteudos_inspecao[rel] = None
                 previa["quarentena"].append(rel)
             previa["arquivos"].append({
                 "nome": rel, "tamanho": int(info.file_size),
@@ -684,6 +695,32 @@ def analisar_zip(caminho_zip, origem=None, prefixo_extra=""):
                 "Arquivo(s) que nao sao texto nem script "
                 "conhecido ficam em quarentena, sem uso: %s"
                 % ", ".join(previa["quarentena"][:6]))
+        # Inspetor (v7.36.41): revisao completa antes do
+        # sim. Falha do inspetor = cuidado, nunca aprova
+        # no escuro.
+        try:
+            import inspetor_skills as _inspetor
+            with open(str(caminho_zip), "rb") as _f:
+                _pacote = _f.read()
+            previa["inspecao"] = _inspetor.inspecionar(
+                conteudos_inspecao, origem=origem,
+                pacote_bytes=_pacote)
+        except Exception:
+            previa["inspecao"] = {
+                "veredito": "cuidado", "achados": [],
+                "total_achados": 0,
+                "fonte": {"conferida": False,
+                          "detalhe": "inspetor tropecou"},
+                "cobertura": {"arquivos": len(conteudos_inspecao),
+                              "linhas_lidas": 0,
+                              "nao_lidos": [], "completa": False},
+                "proximos_passos": ["revisar na mao antes "
+                                    "de instalar"]}
+        if previa["inspecao"].get("veredito") == "rejeita":
+            previa["avisos"].append(
+                "INSPETOR REJEITOU: nao instalo nem em "
+                "quarentena, nem testo na caixa. Ve os "
+                "achados com arquivo e linha.")
         return previa
 
 
@@ -732,6 +769,13 @@ def texto_previa(previa):
                 % "; ".join(script["bloqueios"]))
     for aviso in previa.get("avisos") or []:
         linhas.append("Aviso: %s" % aviso)
+    if previa.get("inspecao"):
+        try:
+            import inspetor_skills as _inspetor
+            linhas.append(_inspetor.texto_relatorio(
+                previa["inspecao"]))
+        except Exception:
+            pass
     linhas.append("Nada foi instalado ainda e nada rodou. "
                   "Instalar e so com o seu sim.")
     return "\n".join(linhas)
@@ -774,6 +818,18 @@ def instalar(previa):
                               "_subpasta") or "")
     if not fresca.get("ok"):
         return False, fresca.get("erro") or "O zip mudou e nao passou."
+    if (fresca.get("inspecao") or {}).get(
+            "veredito") == "rejeita":
+        registrar_diario(
+            "skill_rejeitada_inspetor",
+            "Skill rejeitada pelo inspetor: %s"
+            % fresca.get("nome"),
+            "%d achado(s); nao instalada"
+            % (fresca["inspecao"].get("total_achados") or 0))
+        return False, ("Inspetor rejeitou essa skill, "
+                       "Senhor — nao instalei nem em "
+                       "quarentena. Achados na previa, "
+                       "com arquivo e linha.")
     if fresca["slug"] != slug:
         return False, ("O zip mudou desde a previa (nome "
                        "diferente). Analisa de novo, por favor.")
@@ -833,6 +889,8 @@ def instalar(previa):
         "versao": previa.get("versao") or "",
         "gatilhos": previa.get("gatilhos") or [],
         "origem": origem.get("url") or "zip local",
+        "veredito_inspetor": (previa.get("inspecao") or {}
+                              ).get("veredito") or "cuidado",
         "ligada": True,
         "instalada_em": datetime.now().isoformat(
             timespec="seconds"),
@@ -1156,6 +1214,15 @@ def executar_script(slug, nome_script, aprovado=False):
     except Exception:
         return False, "Nao consegui ler o script pra conferir."
     _explicacoes, bloqueios = explicar_script(conteudo, nome_script)
+    try:
+        import inspetor_skills as _inspetor
+        if _inspetor.inspecionar(
+                {nome_script: conteudo})["veredito"] == "rejeita" \
+                or info.get("veredito_inspetor") == "rejeita":
+            bloqueios = bloqueios or [
+                "inspetor rejeitou na revisao completa"]
+    except Exception:
+        pass
     if bloqueios:
         registrar_diario(
             "skill_script_recusado",
@@ -1234,6 +1301,15 @@ def testar_na_areia(slug, nome_script):
     except Exception:
         return False, "Nao consegui ler o script pra conferir."
     _explicacoes, bloqueios = explicar_script(conteudo, nome_script)
+    try:
+        import inspetor_skills as _inspetor
+        if _inspetor.inspecionar(
+                {nome_script: conteudo})["veredito"] == "rejeita" \
+                or info.get("veredito_inspetor") == "rejeita":
+            bloqueios = bloqueios or [
+                "inspetor rejeitou na revisao completa"]
+    except Exception:
+        pass
     if bloqueios:
         registrar_diario(
             "skill_areia_recusada",
@@ -1242,13 +1318,34 @@ def testar_na_areia(slug, nome_script):
         return False, ("Nem na caixa de areia eu testo esse "
                        "script, Senhor: ele %s."
                        % "; ".join(bloqueios))
+    # v7.36.41: teste SO na caixa isolada fase 1
+    # (caixa_noca/bwrap, rede desligada, segredos fora).
+    # Sem bwrap, confessa e nao testa — areia fraca com
+    # home visivel nao entra mais pra skill externa.
     try:
-        import caixa_areia as _areia
+        import caixa_noca as _caixa
     except Exception:
-        return False, ("A caixa de areia nao carregou nesta "
-                       "instalacao. Nada rodou.")
-    ok, relatorio = _areia.testar_script(
-        alvo, interpretador=comando)
+        return False, ("A caixa isolada fase 1 nao "
+                       "carregou nesta instalacao. Nada "
+                       "rodou e o script segue em "
+                       "quarentena.")
+    ok_caixa, caixa = _caixa.criar_caixa("skill")
+    if not ok_caixa:
+        return False, caixa
+    try:
+        copia = os.path.join(caixa, os.path.basename(alvo))
+        shutil.copyfile(alvo, copia)
+        ok, saida = _caixa.executar(comando + [copia],
+                                    caixa=caixa)
+        relatorio = (
+            "Teste na caixa isolada fase 1: \"%s\" "
+            "(bwrap, rede desligada, segredos fora, "
+            "caixa apagada no fim).\n%s\nIsso nao "
+            "aprova nada: rodar de verdade continua "
+            "pedindo sua aprovacao explicita."
+            % (nome_script, saida))
+    finally:
+        _caixa.apagar_caixa(caixa)
     # Guarda o ultimo teste no registro: a tela mostra e
     # a confirmacao de rodar de verdade cita o resultado.
     if ok:
@@ -1276,6 +1373,13 @@ def reconhecer_comando_skills(original):
     """
     texto = str(original or "").strip()
     t = _sem_acento(texto)
+    try:
+        import inspetor_skills as _inspetor
+        if _inspetor.reconhecer(texto):
+            return True, _inspetor.texto_ajuda(), {
+                "tipo": "abrir_skills"}
+    except Exception:
+        pass
     # Caixa de areia (v7.2.8): "testa a skill X na areia",
     # "caixa de areia", typos comuns. Testar e na tela,
     # com relatorio; pelo chat eu aponto e abro.

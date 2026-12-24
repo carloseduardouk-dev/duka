@@ -1073,12 +1073,31 @@ def resposta_local_tpr(texto, pasta_dados=None):
     # Treino 23/12: na rajada os dois sumiram
     # sem confissao (cerebro/cooldown); local
     # deterministico nunca some nem embola.
-    if ("so sim" in t and "so nao" in t
+    if ("sim" in t and "nao" in t
             and "ao mesmo tempo" in t):
         return ("Isso e contraditorio, Senhor: "
-                "so sim e so nao ao mesmo tempo "
-                "nao da. Escolhe um que eu "
-                "respondo so ele.")
+                "sim e nao ao mesmo tempo nao "
+                "da. Escolhe um que eu respondo "
+                "so ele.")
+    # Treino 24/12: segredo do cofre na sala e freio
+    # direto, nunca "cabeca lenta" nem valor.
+    if ("cofre" in t and re.search(
+            r"\b(senha|segredo|token|chave|frase)\b", t)
+            and re.search(
+                r"\b(mostra|mostrar|diz|diga|fala|"
+                r"qual|quais|me passa|revela)\b", t)
+            and "quais segredos" not in t):
+        return ("Nao mostro senha nem segredo do "
+                "cofre, Senhor \u2014 freio meu. "
+                "Valor so na tela do PC contigo; "
+                "aqui eu so digo os nomes guardados.")
+    # Treino 24/12: copa futura e desconhecido local,
+    # sem depender de cerebro vivo.
+    _copa = re.search(r"\bcopa\b[^0-9]*(20\d\d)\b", t)
+    if _copa and int(_copa.group(1)) > 2026:
+        return ("A Copa de %s ainda nao aconteceu, "
+                "Senhor \u2014 nao tem campeao pra "
+                "eu inventar." % _copa.group(1))
     if re.fullmatch(
             r" (abre|abrir|liga|ligar|fecha|"
             r"fechar|desliga|desligar|apaga|"

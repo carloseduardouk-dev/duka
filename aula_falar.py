@@ -469,9 +469,14 @@ def resposta_correcao(texto):
     _opostos = (("liga", "desliga"),
                 ("dorme", "acorda"),
                 ("abre", "fecha"),
-                ("sobe", "desce"))
+                ("sobe", "desce"),
+                # Treino 24/12: sim+nao ao mesmo
+                # tempo tambem e contraditorio.
+                ("sim", "nao"))
     if any(re.search(r"\b%s\b" % a, t)
            and re.search(r"\b%s\b" % b, t)
+           and (a != "sim"
+                or "ao mesmo tempo" in t)
            for a, b in _opostos):
         return ("Ouvi pedidos contrários, Senhor "
                 "— não executei nada pra não "

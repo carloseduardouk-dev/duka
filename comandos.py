@@ -3282,8 +3282,12 @@ def _processar_comando_impl(texto, agora=None,
             _pares = (("liga", "desliga"),
                       ("abre", "fecha"),
                       ("acende", "apaga"),
-                      ("sobe", "desce"))
-            if any(a in _t_guard and b in _t_guard
+                      ("sobe", "desce"),
+                      ("sim", "nao"))
+            if any(re.search(r"\b%s\b" % a,
+                             _t_guard)
+                   and re.search(r"\b%s\b" % b,
+                                 _t_guard)
                    for a, b in _pares) and \
                     "ao mesmo tempo" in _t_guard:
                 return True, (
@@ -4389,6 +4393,58 @@ def _processar_comando_impl(texto, agora=None,
                 "Senhor. Não mexi em nada."), None
         return True, _ag_texto, _ag_acao
 
+    # Automacao de presenca (v7.36.39, ordem dele
+    # 23/12 23:49): saiu de casa (evento do APK por
+    # GPS, sem coordenada) desliga TV do quarto +
+    # monitor; chegou religa o monitor. Nasce ligada,
+    # comando desliga. Cedo: antes do monitor/TV.
+    try:
+        import automacao_presenca as _auto_pres
+        _pedido_auto = _auto_pres.reconhecer(original)
+    except Exception:
+        _auto_pres = None
+        _pedido_auto = None
+    if _pedido_auto:
+        if _auto_pres is None:
+            return True, (
+                "Tropecei na automacao de saida, "
+                "Senhor. Nao mexi em nada."), None
+        try:
+            _ok_auto, _texto_auto = \
+                _auto_pres.executar(_pedido_auto)
+        except Exception:
+            return True, (
+                "Tropecei na automacao de saida, "
+                "Senhor. Nao mexi em nada."), None
+        return True, _texto_auto, {
+            "tipo": _pedido_auto["tipo"],
+            "ok": _ok_auto}
+
+    # Caixa isolada NOCA fase 1 (v7.36.40): tarefa
+    # arriscada so dentro da caixa, segredo fora,
+    # diario, irreversivel com aprovacao exata.
+    try:
+        import caixa_noca as _caixa_noca
+        _pedido_caixa = _caixa_noca.reconhecer(original)
+    except Exception:
+        _caixa_noca = None
+        _pedido_caixa = None
+    if _pedido_caixa:
+        if _caixa_noca is None:
+            return True, (
+                "Tropecei na caixa isolada, "
+                "Senhor. Nao mexi em nada."), None
+        try:
+            _ok_caixa, _texto_caixa = \
+                _caixa_noca.executar_pedido(_pedido_caixa)
+        except Exception:
+            return True, (
+                "Tropecei na caixa isolada, "
+                "Senhor. Nao mexi em nada."), None
+        return True, _texto_caixa, {
+            "tipo": _pedido_caixa["tipo"],
+            "ok": _ok_caixa}
+
     # Monitor do PC (v7.36.28, ordem dele): "desliga
     # o monitor"/"apaga a tela" so a tela via DPMS,
     # computador e olhos vivos, mouse/tecla religa.
@@ -4407,6 +4463,31 @@ def _processar_comando_impl(texto, agora=None,
             _pedido_mon)
         return True, _texto_mon, {
             "tipo": _pedido_mon["tipo"], "ok": _ok_mon}
+
+    # WhatsApp no PC (v7.36.30, ordem dele 23/12):
+    # "instala o whatsapp no pc" fechado — WhatsApp
+    # Web oficial como web app (atalho area de
+    # trabalho + menu, janela propria do navegador
+    # dele, tela do QR). Sem gnome-software, sem
+    # cliente nao oficial, sem ler conversa, sem
+    # sudo. Cedo: antes do bloco whatsapp generico.
+    try:
+        import whatsapp_pc as _wa_pc_topo
+        _pedido_wa_pc = _wa_pc_topo.reconhecer(original)
+    except Exception:
+        _wa_pc_topo = None
+        _pedido_wa_pc = None
+    if _pedido_wa_pc:
+        if _wa_pc_topo is None:
+            return True, (
+                "Não consegui instalar o WhatsApp "
+                "no PC agora, Senhor. Não mexi em "
+                "nada."), None
+        _ok_wa_pc, _texto_wa_pc = \
+            _wa_pc_topo.executar(_pedido_wa_pc)
+        return True, _texto_wa_pc, {
+            "tipo": _pedido_wa_pc["tipo"],
+            "ok": _ok_wa_pc}
 
     # Tela escura (v7.4.9, frases exatas dele:
     # "arruma a tela", "tela ta escura"): diagnostico
@@ -6264,6 +6345,21 @@ def _processar_comando_impl(texto, agora=None,
                              "acao": _comando_tela["acao"]})
             except Exception:
                 pass
+
+    # Freios Freefall (v7.36.43): parada de
+    # emergencia e clique so com sim, antes de tudo.
+    try:
+        import freios_freefall as _ff
+        if _ff.eh_parada_emergencia(original):
+            return True, _ff.parada_emergencia(), None
+        _cl = _ff.reconhecer_clique(original)
+        if _cl:
+            return True, _ff.preparar_clique(*_cl), None
+        _rc = _ff.executar_clique_confirmado(original)
+        if _rc:
+            return True, _rc, None
+    except Exception:
+        pass
 
     # Modo Vivo (v6.7): "para de mexer" / "volta a mexer" /
     # "o que voce fez hoje?" / rede Wi-Fi. Antes de tudo pra

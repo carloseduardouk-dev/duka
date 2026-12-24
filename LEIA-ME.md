@@ -1,6 +1,56 @@
-# DUKA v7.36.28
+# DUKA v7.36.46
 
-- **Monitor + avisos (23/12, ordem dele)**: "desliga o monitor"/"apaga a tela" apaga SO a tela do PC via DPMS/xset, computador e olhos vivos, mouse/tecla religa ("liga o monitor" acende). Relay fechado da Muse so pra esses exatos + "liga os avisos de entrada", que religa tudo que desligou por engano (geral + entrar/sair do quarto + presenca). Resto igual a v7.36.27. Computador nunca reinicia.
+- **Treino 24/12 4h, continuacao**: resultado do diagnostico dos cerebros pedido pela sala volta pra sala com resposta_a (antes so o "um instante" chegava e o resultado ficava na Conversa do PC). Resto igual a v7.36.45. Computador nunca reinicia.
+
+# DUKA v7.36.45 (anterior)
+
+- **Treino 24/12 4h (Muse escreveu; pela porta ele nao se edita)**: "diagnostico dos cerebros" na sala nao vira mais diagnostico do PC (diagnostico_pc exclui cerebros, rota propria responde); contraditorio sim+nao ao mesmo tempo confessa sem executar (sala/aula/comandos); senha/segredo do cofre na sala e freio direto, nunca valor nem "cabeca lenta"; copa de ano futuro e desconhecido local sem depender de cerebro. Resto igual a v7.36.44. Computador nunca reinicia.
+
+# DUKA v7.36.44 (anterior)
+
+- **Revalidacao na saude + Gemini vazio (24/12)**: fila de erros revalida tambem na saude da porta com prova real (token no cofre + olhos abertos com quadro fresco) e reconta; gemma guardado respondendo vazio tenta flash-lite uma vez e guarda o que responder. Resto igual a v7.36.43. Computador nunca reinicia.
+
+# DUKA v7.36.43 (anterior)
+
+- **Freios Freefall + autonomia (24/12)**: parada de emergencia de verdade ("para tudo agora" pausa autonomia e cancela pendencia, olhos seguem abertos), clique so com sim ("clica em X Y" prepara, "sim clica" em 60s executa via xdotool, confessa falha), risco classificado (enviar/apagar/pagar = confirmar; senha = nunca digita), MCP local so-leitura stdio (freios_freefall.py mcp; ferramentas duca_risco/duca_versao, sem rede/segredo/execucao). Fila de erros revalida no boot: causa resolvida com prova (token no cofre/olhos vivos/codigo novo) sai marcada, sem prova nao limpa. Gemini autocura prefere flash-lite e candidato com timeout curto. Status da TV deterministico na porta ("como ta a tv da sala" le a casa, nao cai no cerebro). Resto igual a v7.36.42. Computador nunca reinicia.
+
+# DUKA v7.36.42 (anterior)
+
+- **Inspetor de skills/codigo externo (23/12)**: antes de instalar, fonte conferida (GitHub dono=autor+dado da API; zip local confessa nao conferida), revisao completa todo arquivo/toda linha legivel com cobertura declarada, achados com arquivo+linha+trecho mascarado, veredito aprova/cuidado/rejeita SEM garantia (scanner sozinho nao basta). Rejeita (sudo, curl|sh, rm -rf, credencial/cofre, shell reversa, eval+decode, injecao de prompt, segredo colado — valor nunca aparece) nao instala nem em quarentena nem testa. Cuidado so com sim dele, script na quarentena que ja existe, teste SO na caixa isolada fase 1 (bwrap, rede desligada, segredos fora; sem bwrap confessa e nao testa). Aprova nao instala sozinho. Comando: "inspeciona essa skill". Resto igual a v7.36.40. Computador nunca reinicia.
+
+# DUKA v7.36.40 (anterior)
+
+- **Caixa isolada NOCA fase 1 (23/12)**: travas surrupiadas do NVIDIA NOCA (Apache 2.0, com credito) sem instalar NOCA/Docker/VM no PC de 8 GB — bwrap sistema so leitura, so a caixa gravavel, rede desligada, segredos fora, teto 1,5 GB/60 s, diario antes/depois, irreversivel so com aprovacao da chamada exata, apagar caixa sem tocar no PC. Comandos: cria/apaga/status da caixa isolada. Limite: areia leve nao e VM; clicar/digitar em tela virtual so se Xvfb existir (confere e confessa). unshare sozinho nao basta (nao esconde a home) e nao e usado.
+
+- **Automacao de saida por GPS (23/12 23:49, ordem dele)**: APK avisa "presenca: saiu de casa"/"chegou em casa" pela sala, SEM coordenada. Saiu: desliga TV do quarto (Philips pelo HA, efeito conferido; nao respondeu = confessa) + monitor do PC (DPMS, olhos vivos). Chegou: religa o monitor (padrao sim; "chegada nao liga o monitor" muda), TV na chegada nao liga. Nasce LIGADA; "desliga a automacao de saida" desliga, "liga..." religa, status pelo comando. Uma vez por episodio, anti-repique 120s contra pulo de GPS, Diario registra cada disparo. Computador nunca reinicia.
+
+# DUKA v7.36.38 (anterior)
+
+- **Reconhecimento + Macio vivo opcional (23/12)**: cadastro antigo de 20 amostras sem variacoes novas era a causa provavel do "sem nome" frontal — migra uma vez gerando variacoes derivadas das proprias amostras ate 40/pessoa e retreina, limiar intacto (desconhecido segue sem nome). Tela Protecao com texto verdade (facial desbloqueia, 40 amostras, Senhor/Duda na lista). Estilo "Macio vivo" (avatar leve da Dola: respira, inclina ouvindo, vermelho no erro) entra como OPCAO na personalizacao de icones/carinha pra ele escolher — nao vira padrao, lateral intocada. Resto igual a v7.36.36. Computador nunca reinicia.
+
+# DUKA v7.36.36 (anterior)
+
+- **Lote leve da Dola + icone (23/12)**: status humano no Inicio (estou aqui / ouvindo / pensando / respondi / deu erro em vermelho), cor do clima so no brilho do cartao do mapa (quente laranja, frio azul, chuva azul escuro), saudacao por horario ja existia e continua. Icone macio acenando da lateral INTOCADO (ordem dele); holograma fora do resto — atalho duka.desktop da area de trabalho/menu/autostart agora tambem aponta pro icone macio antigo. Roadmap anotado: mapa recolhivel grande, aba Observacao visual, memoria visivel, avatar 2.5D — sem renomear, sem mexer cofre/log, sem 3D pesado. Resto igual a v7.36.35 (mapa escuro, sem campo Pergunte). Computador nunca reinicia.
+
+# DUKA v7.36.35 (anterior)
+
+- **Inicio limpo + mapa escuro + icone antigo (23/12, print dele)**: campo "Pergunte ao DUKA..." do rodape do Inicio removido (conversa segue na aba Conversa/voz). Mapa de ruas agora escuro (CARTO dark, dados OpenStreetMap) combinando com o tema, botoes Mapa/Satelite/GOES/Radar/Vento maiores e legiveis sem corte, marcador da casa verde com centro branco, cache novo escuro (o claro velho nao disfarca). Icone holograma fora: volta o macio antigo acenando (o da area de trabalho) dentro do DUKA — lateral, janela e desktop pelo icone-ultron.png novo; mudanca retira o velho. Resto igual a v7.36.34. Computador nunca reinicia.
+
+# DUKA v7.36.34 (anterior)
+
+- **WhatsApp no PC, atalho flatpak inteiro (23/12)**: prova viva da v7.36.31 — janela abriu no QR, mas o navegador padrao dele e flatpak e o atalho guardava so "flatpak" sem o "run <app>", clique quebraria. Exec do navegador padrao agora vai inteiro pro atalho (flatpak run <app> + janela propria). Relay de novo reescreve o atalho certo e reabre. Resto igual a v7.36.31. Computador nunca reinicia.
+
+# DUKA v7.36.31 (anterior)
+
+- **WhatsApp no PC, janela abre de verdade (23/12)**: prova viva da v7.36.30 — atalho criado na area de trabalho e no menu, mas a janela nao abriu (confessado). Abertura agora completa o ambiente da tela (DISPLAY/XAUTHORITY/DBUS da sessao, que o autostart pode nao ter), tenta janela propria, depois sem --class/--name, depois xdg-open, com erro em abertura.log local sem segredo. Resto igual a v7.36.30. Computador nunca reinicia.
+
+# DUKA v7.36.30 (anterior)
+
+- **WhatsApp no PC (23/12, ordem dele "Instala o WhatsApp no pc pra mim")**: gnome-software nao existe no Mint dele, entao o caminho certo e o WhatsApp Web OFICIAL como web app — comando local fechado "instala o whatsapp no pc" (+ variacoes fechadas) cria atalho na area de trabalho e no menu, icone do WhatsApp, abrindo web.whatsapp.com em janela propria do navegador que ele ja usa, ja na tela do QR pra escanear (Aparelhos conectados). Sem cliente nao oficial, sem biblioteca, sem ler conversa, sem sudo (tudo na pasta dele). Relay exato da Muse com autorizacao do Senhor executa o mesmo; fora das frases fechadas, recusa. Resto igual a v7.36.29. Computador nunca reinicia.
+
+# DUKA v7.36.29 (anterior)
+
+- **Monitor + avisos (23/12, ordem dele)**: "desliga o monitor"/"apaga a tela" apaga SO a tela do PC via DPMS/xset, computador e olhos vivos, mouse/tecla religa ("liga o monitor" acende). Relay fechado da Muse so pra esses exatos + "liga os avisos de entrada", que religa tudo que desligou por engano (geral + entrar/sair do quarto + presenca). Resto igual a v7.36.28. Computador nunca reinicia.
 
 # DUKA v7.36.27 (anterior)
 

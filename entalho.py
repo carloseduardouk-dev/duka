@@ -1,5 +1,23 @@
-# entalho.py — DUKA v7.36.28
-# v7.36.28: monitor DPMS + relay exato + avisos religam tudo
+# entalho.py — DUKA v7.36.39
+# v7.36.37: reconhecimento migra variacoes do
+# cadastro antigo ate 40/pessoa sem afrouxar
+# limiar; Protecao texto verdade; estilo "Macio
+# vivo" como OPCAO na personalizacao (Dola), nao
+# padrao; lateral intocada
+# v7.36.36: lote leve Dola (status humano estou
+# aqui/respondi/erro vermelho, cor do clima no
+# cartao, saudacao por horario ja existia) +
+# icone macio tambem no duka.desktop (holograma
+# fora; lateral intocada a pedido dele)
+# v7.36.35: Inicio sem campo "Pergunte ao DUKA",
+# mapa escuro legivel, icone macio antigo no lugar
+# do holograma (lateral + janela/desktop)
+# v7.36.34: filtro @@ flatpak no WhatsApp PC
+# v7.36.33: "atualiza o whatsapp no pc" (confere
+# navegador, reabre fresco, explica trava rigorosa)
+# v7.36.32: "instala o whatsapp no pc" (web app
+# oficial, atalho + janela no QR; relay exato idem)
+# v7.36.29: relay exato liga o monitor/acende a tela
 # v7.36.14: regra da senha pessoal dele (maiuscula+
 # minuscula+numeros, simbolo opcional, sem minimo).
 # v7.36.13: cofre ordem certa (janelinha primeiro,
@@ -4244,6 +4262,20 @@ class EntalhoAssistente(QWidget):
         try:
             import avisos_muse as _am
             import erros_muse as _em
+            try:
+                import senha_cofre as _sc_rv
+                _tok = bool(_sc_rv.estado_cofre().get(
+                    "token_casa_cofre_duka"))
+                _olhos = bool(getattr(
+                    self, "_olhos_abertos", False)
+                    or getattr(self, "olhos_abertos",
+                               False))
+                _em.revalidar_resolvidos({
+                    "token_ok": _tok,
+                    "olhos_ok": _olhos,
+                    "codigo_atualizado": True})
+            except Exception:
+                pass
             _am.avisar_atualizacao(str(versao),erros=len(_em.pendentes())+len(getattr(self,"_erros_abertura",[]) or []))
         except Exception:
             pass
@@ -9125,13 +9157,9 @@ class EntalhoAssistente(QWidget):
         linha_rapidos.addWidget(b_tempo)
         area_direita.addLayout(linha_rapidos)
 
-        # --- Campo rapido do Inicio: escreve aqui e vai para a Conversa ---
-        self.input_inicio = QLineEdit()
-        self.input_inicio.setPlaceholderText(f"Pergunte ao {NOME_ASSISTENTE}...")
-        self.input_inicio.setStyleSheet(f"background-color: #18191d; color: #f4f4f5; border: 1px solid #27272a; border-radius: 10px; padding: 10px 14px; font-size: {self.tamanho_atual}px;")
-        self.input_inicio.returnPressed.connect(self._enviar_do_inicio)
-        self.input_inicio.textChanged.connect(self._ao_digitar)
-        area_direita.addWidget(self.input_inicio)
+        # v7.36.35: campo "Pergunte ao DUKA" do rodape
+        # do Inicio removido a pedido dele; conversa
+        # continua na aba Conversa/voz.
 
         layout_hub_conteudo.addWidget(sidebar_inicio)
         layout_hub_conteudo.addLayout(area_direita)
@@ -11397,10 +11425,26 @@ class EntalhoAssistente(QWidget):
         # o avatar de fogo continua no Inicio (HUD)
         # e na pilula. estilo_fixo trava este aqui:
         # mudar tema/carinha global nao troca ele.
-        avatar_grande = RoboAvatar(
-            64, aparencia=self.aparencia,
-            estilo_fixo="Robozinho")
-        self.avatares.append(avatar_grande)
+        # v7.36.35: icone macio antigo (o animado da
+        # area de trabalho) dentro do DUKA, holograma
+        # fora. Imagem do icone-ultron.png novo.
+        avatar_grande = QLabel()
+        avatar_grande.setObjectName("icone-macio-lateral")
+        avatar_grande.setFixedSize(64, 64)
+        avatar_grande.setAlignment(Qt.AlignCenter)
+        try:
+            from PyQt5.QtGui import QPixmap as _QPixmap
+            _pm = _QPixmap(os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                "icone-ultron.png"))
+            if not _pm.isNull():
+                avatar_grande.setPixmap(_pm.scaled(
+                    64, 64, Qt.KeepAspectRatio,
+                    Qt.SmoothTransformation))
+        except Exception:
+            pass
+        avatar_grande.setStyleSheet(
+            "background: transparent; border: none;")
         info_robo = QVBoxLayout()
         info_robo.setSpacing(0)
         lbl_nome = QLabel(self.nome_assistente)
@@ -15841,6 +15885,12 @@ class EntalhoAssistente(QWidget):
         # timeout), resultado pelo sinal.
         self._destino_diag_telegram = destino
         self._destino_diag_muse = _muse
+        # Treino 24/12: pedido da sala guarda o id;
+        # o resultado assincrono volta pra sala
+        # (antes so o "um instante" chegava).
+        self._destino_diag_sala = (
+            ctx.get("sala_id")
+            if origem == "sala" else None)
         self.enviar_resposta_sistema(
             ("Corrigindo os tokens e modelos aqui, "
              "Senhor — testo um por um e confesso "
@@ -15967,6 +16017,9 @@ class EntalhoAssistente(QWidget):
         destino = getattr(
             self, "_destino_diag_telegram", None)
         self._destino_diag_telegram = None
+        sala_id = getattr(
+            self, "_destino_diag_sala", None)
+        self._destino_diag_sala = None
         if frase and getattr(
                 self, "_destino_diag_muse", False):
             try:
@@ -15978,6 +16031,18 @@ class EntalhoAssistente(QWidget):
         if frase:
             self.enviar_resposta_sistema(
                 frase, falar=False)
+            if sala_id:
+                def _publicar_diag_sala(
+                        _frase=frase, _id=sala_id):
+                    try:
+                        import sala_app as _sala_diag
+                        _sala_diag.publicar_resposta(
+                            _frase, resposta_a=_id)
+                    except Exception:
+                        pass
+                threading.Thread(
+                    target=_publicar_diag_sala,
+                    daemon=True).start()
             if destino is not None:
                 self._enviar_telegram_chave(
                     destino, frase)
@@ -25581,7 +25646,7 @@ class EntalhoAssistente(QWidget):
         # cortado e o resquicio no canto esquerdo.
         self.input_cmd.clearFocus()
         try:
-            self.input_inicio.clearFocus()
+            pass  # input_inicio removido v7.36.35
         except Exception:
             pass
 

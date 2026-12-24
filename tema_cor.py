@@ -1003,40 +1003,42 @@ def atualizar_icones_sistema(cor, pasta=None, home=None,
         return "", []
     alterados = []
     for pasta_desktop in _pastas_desktop(home):
-        caminho = os.path.join(pasta_desktop,
-                               "ultron.desktop")
-        try:
-            if not os.path.isfile(caminho):
-                continue
-            with open(caminho, encoding="utf-8",
-                      errors="replace") as f:
-                linhas = f.read().splitlines()
-        except Exception:
-            continue
-        novas = []
-        mudou = False
-        viu_icone = False
-        for linha in linhas:
-            if linha.strip().startswith("Icon="):
-                viu_icone = True
-                nova = "Icon=%s" % icone
-                if linha.strip() != nova:
-                    mudou = True
-                novas.append(nova)
-            else:
-                novas.append(linha)
-        if not viu_icone:
-            novas.append("Icon=%s" % icone)
-            mudou = True
-        if not mudou:
-            continue
-        try:
-            temporario = caminho + ".tmp"
-            with open(temporario, "w",
-                      encoding="utf-8") as f:
-                f.write("\n".join(novas) + "\n")
-            os.replace(temporario, caminho)
-            alterados.append(caminho)
-        except Exception:
-            pass
+     for _nome_desktop in ("duka.desktop",
+                            "ultron.desktop"):
+         caminho = os.path.join(pasta_desktop,
+                                _nome_desktop)
+         try:
+             if not os.path.isfile(caminho):
+                 continue
+             with open(caminho, encoding="utf-8",
+                       errors="replace") as f:
+                 linhas = f.read().splitlines()
+         except Exception:
+             continue
+         novas = []
+         mudou = False
+         viu_icone = False
+         for linha in linhas:
+             if linha.strip().startswith("Icon="):
+                 viu_icone = True
+                 nova = "Icon=%s" % icone
+                 if linha.strip() != nova:
+                     mudou = True
+                 novas.append(nova)
+             else:
+                 novas.append(linha)
+         if not viu_icone:
+             novas.append("Icon=%s" % icone)
+             mudou = True
+         if not mudou:
+             continue
+         try:
+             temporario = caminho + ".tmp"
+             with open(temporario, "w",
+                       encoding="utf-8") as f:
+                 f.write("\n".join(novas) + "\n")
+             os.replace(temporario, caminho)
+             alterados.append(caminho)
+         except Exception:
+             pass
     return icone, alterados

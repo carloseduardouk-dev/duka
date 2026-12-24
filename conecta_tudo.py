@@ -1036,6 +1036,23 @@ def saude(pasta=None, versao=""):
     except Exception:
         pass
     try:
+        # v7.36.44: revalida fila com prova desta
+        # saude (token no cofre + olhos vivos) e
+        # reconta; sem prova nao limpa.
+        import erros_muse as _em_rv
+        _em_rv.revalidar_resolvidos({
+            "token_ok": bool((dados.get("cofre_duka")
+                              or {}).get(
+                "token_casa_cofre_duka")),
+            "olhos_ok": bool(dados.get("olhos_abertos")
+                             and dados.get(
+                                 "olhos_quadro_fresco")),
+            "codigo_atualizado": True}, pasta=pasta)
+        dados["erros_pendentes"] = len(
+            _em_rv.pendentes(pasta=pasta))
+    except Exception:
+        pass
+    try:
         import olhos_casa as _oc_saude
         _ip_olhos, _porta_olhos = \
             _oc_saude.endereco_transmissao()

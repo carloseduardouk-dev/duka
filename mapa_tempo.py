@@ -122,7 +122,7 @@ ALTURA_FAIXA = 180
 
 # (rotulo, modelo de URL dos tiles). O Esri usa {z}/{y}/{x}.
 MODOS_MAPA = {
-    "mapa": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    "mapa": "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",  # escuro (v7.36.35)
     "satelite": ("https://server.arcgisonline.com/ArcGIS/rest/services/"
                  "World_Imagery/MapServer/tile/{z}/{y}/{x}"),
 }
@@ -313,7 +313,7 @@ def texto_fonte_mapa(modo, camada, zoom,
                  % (base, onde, idade,
                     limitar_zoom(zoom)))
     else:
-        texto = ("Mapa OpenStreetMap · imagem %s%s "
+        texto = ("Mapa escuro CARTO · dados OpenStreetMap · imagem %s%s "
                  "· zoom %d" % (onde, idade,
                                 limitar_zoom(zoom)))
     if camada == "goes":
@@ -338,7 +338,7 @@ def texto_fonte_mapa(modo, camada, zoom,
                 "satélite Esri%s (foto de arquivo, "
                 "não ao vivo)" % rot_curto)
         else:
-            base_curta = "mapa OpenStreetMap"
+            base_curta = "mapa escuro CARTO/OSM"
         rodape = ("sobre %s · imagem %s%s · zoom %d"
                   % (base_curta, onde, idade,
                      limitar_zoom(zoom)))
@@ -738,6 +738,10 @@ def _arq_cache_mapa(modo, zoom, pasta=None):
         return os.path.join(
             pasta, "mapa_cache_satelite_%d_ruas.png"
             % limitar_zoom(zoom))
+    if modo == "mapa":
+        return os.path.join(
+            pasta, "mapa_cache_mapa_%d_escuro.png"
+            % limitar_zoom(zoom))
     return os.path.join(
         pasta, "mapa_cache_%s_%d.png"
         % (modo, limitar_zoom(zoom)))
@@ -955,16 +959,16 @@ class CartaoMapaTempo(QFrame):
         estilo_btn_mapa = (
             "background-color: rgba(18, 19, 22, 220); color: #f4f4f5;"
             " border: 1px solid #52525b; border-radius: 6px;"
-            " font-size: 12px; font-weight: bold;"
-            " padding: 2px 4px;")
+            " font-size: 11px; font-weight: bold;"
+            " padding: 2px 0px;")
         # Seletor de camada (v6.7.4): Mapa | Satelite | Radar |
         # Vento, botoes pequenos de 28 px no topo do mapa.
         self.btns_camada = {}
         x_btn = 6
         for nome, rotulo, largura in (
-                ("mapa", "Mapa", 48), ("satelite", "Satélite", 66),
-                ("goes", "GOES", 50), ("radar", "Radar", 52),
-                ("vento", "Vento", 52)):
+                ("mapa", "Mapa", 54), ("satelite", "Satélite", 72),
+                ("goes", "GOES", 54), ("radar", "Radar", 58),
+                ("vento", "Vento", 58)):
             btn = QPushButton(rotulo, area_mapa)
             btn.setObjectName("mapa-camada-" + nome)
             btn.setCursor(Qt.PointingHandCursor)
@@ -1305,14 +1309,14 @@ class CartaoMapaTempo(QFrame):
                     btn.setStyleSheet(
                         "background-color: rgba(54, 83, 20, 235);"
                         " color: #ecfccb; border: 1px solid #65a30d;"
-                        " border-radius: 6px; font-size: 12px;"
-                        " font-weight: bold;")
+                        " border-radius: 6px; font-size: 11px;"
+                        " font-weight: bold; padding: 2px 0px;")
                 else:
                     btn.setStyleSheet(
                         "background-color: rgba(18, 19, 22, 220);"
                         " color: #f4f4f5; border: 1px solid #52525b;"
-                        " border-radius: 6px; font-size: 12px;"
-                        " font-weight: bold;")
+                        " border-radius: 6px; font-size: 11px;"
+                        " font-weight: bold; padding: 2px 0px;")
             self.btn_zoom_mais.setEnabled(self._zoom < ZOOM_MAX)
             self.btn_zoom_menos.setEnabled(self._zoom > ZOOM_MIN)
             em_radar = self._camada == "radar"
@@ -1606,6 +1610,24 @@ class CartaoMapaTempo(QFrame):
         temp = clima.get("temperatura")
         temp_txt = "--°C" if temp is None else "%d°C" % round(temp)
         self.lbl_temp.setText(temp_txt)
+        # v7.36.36 cor do clima (Dola): so o brilho da
+        # borda do cartao — quente laranja, frio azul,
+        # chuva azul escuro. Nada mais muda.
+        try:
+            _cod = int(clima.get("codigo") or 0)
+            if _cod >= 51:
+                _brilho = "#1d4ed8"
+            elif temp is not None and float(temp) >= 30:
+                _brilho = "#f97316"
+            elif temp is not None and float(temp) <= 18:
+                _brilho = "#38bdf8"
+            else:
+                _brilho = "#27272a"
+            self.setStyleSheet(
+                "background-color: #18191d; border: 1px solid %s;"
+                " border-radius: 10px;" % _brilho)
+        except Exception:
+            pass
         self.lbl_condicao.setText(clima.get("condicao") or "")
         partes = []
         if clima.get("umidade") is not None:
@@ -1703,7 +1725,7 @@ class CartaoMapaTempo(QFrame):
             marcadores = []
             sx, sy = _tela(mx, my)
             marcadores.append({"x": sx, "y": sy, "titulo": CIDADE + " - RJ",
-                               "cor": "#ef4444"})
+                               "cor": "#22c55e", "casa": True})
             for nota in self._notas:
                 try:
                     tx, ty = _posicao_tile(
@@ -1725,9 +1747,17 @@ class CartaoMapaTempo(QFrame):
             p2.setRenderHint(QPainter.Antialiasing)
             for m in marcadores:
                 try:
-                    p2.setPen(QPen(QColor("#ffffff"), 2))
-                    p2.setBrush(QColor(m["cor"]))
-                    p2.drawEllipse(int(m["x"]) - 7, int(m["y"]) - 7, 14, 14)
+                    if m.get("casa"):
+                        p2.setPen(QPen(QColor("#052e16"), 2))
+                        p2.setBrush(QColor("#22c55e"))
+                        p2.drawEllipse(int(m["x"]) - 9, int(m["y"]) - 9, 18, 18)
+                        p2.setPen(Qt.NoPen)
+                        p2.setBrush(QColor("#ffffff"))
+                        p2.drawEllipse(int(m["x"]) - 3, int(m["y"]) - 3, 6, 6)
+                    else:
+                        p2.setPen(QPen(QColor("#ffffff"), 2))
+                        p2.setBrush(QColor(m["cor"]))
+                        p2.drawEllipse(int(m["x"]) - 7, int(m["y"]) - 7, 14, 14)
                 except Exception:
                     continue
             p2.end()

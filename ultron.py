@@ -54,7 +54,7 @@ APARENCIA_PADRAO = {
 # ordem do Senhor ("cade o ultron bonito do video?").
 # Robozinho/Classico/Nucleo continuam como opcao no
 # Personalizar; Nucleo segue previa com aprovacao.
-ESTILOS_AVATAR = ["Fogo", "Robozinho", "Classico", "Núcleo"]
+ESTILOS_AVATAR = ["Fogo", "Robozinho", "Classico", "Núcleo", "Macio vivo"]
 
 EXPRESSOES = [
     "Repouso", "Ouvindo", "Pensando", "Falando", "Feliz", "Rindo",
@@ -123,6 +123,9 @@ _ALIASES_ESTILO = {
     "nucleo vivo": "Núcleo",
     "núcleo vivo": "Núcleo",
     "orbe": "Núcleo",
+    "macio vivo": "Macio vivo",
+    "macio": "Macio vivo",
+    "avatar vivo": "Macio vivo",
 }
 
 
@@ -284,6 +287,9 @@ class RoboAvatar(QWidget):
     def _eh_fogo(self):
         return self.aparencia.get("estilo") == "Fogo"
 
+    def _eh_macio(self):
+        return self.aparencia.get("estilo") == "Macio vivo"
+
     def set_nivel_voz(self, nivel):
         """Nivel da voz 0..1 pra esfera pulsar junto
         (opcional: sem nivel, o pulso segue a expressao).
@@ -299,7 +305,7 @@ class RoboAvatar(QWidget):
         try:
             # v7.18.0: falando/rindo anima em qualquer
             # estilo (boca mexe), nao so Robozinho.
-            _animando = self._eh_robozinho() or \
+            _animando = self._eh_macio() or self._eh_robozinho() or \
                 self._eh_nucleo() or self._eh_fogo() or \
                 self.expressao in ("Falando", "Rindo",
                                    "Conseguindo!",
@@ -531,6 +537,9 @@ class RoboAvatar(QWidget):
                 nivel_voz=float(getattr(
                     self, "_nivel_voz", 0.0) or 0.0))
             return
+        if self._eh_macio():
+            self._desenhar_macio(p, int(t))
+            return
         if self._eh_robozinho():
             self._desenhar_robozinho(p, int(t))
             return
@@ -647,6 +656,43 @@ class RoboAvatar(QWidget):
             p.drawLine(int(t * 0.42), boca_y, int(t * 0.58), boca_y)
         else:  # Repouso
             p.drawLine(boca_x0, boca_y, boca_x1, boca_y)
+
+    def _desenhar_macio(self, p, t):
+        """Avatar vivo leve (ideia Dola, opcao na
+        personalizacao — nao e padrao): icone macio
+        respirando (escala pulsa devagar), inclina
+        ouvindo, vermelho no erro (Bravo). Leve: um
+        pixmap cacheado, sem 3D."""
+        import math as _math
+        import os as _os
+        pm = getattr(self, "_pm_macio", None)
+        if pm is None:
+            try:
+                from PyQt5.QtGui import QPixmap as _QP
+                pm = _QP(_os.path.join(
+                    _os.path.dirname(_os.path.abspath(__file__)),
+                    "icone-ultron.png"))
+            except Exception:
+                pm = None
+            self._pm_macio = pm
+        if pm is None or pm.isNull():
+            self._desenhar_robozinho(p, t)
+            return
+        fase = float(getattr(self, "_fase", 0) or 0)
+        escala = 0.94 + 0.04 * _math.sin(fase / 3.0)
+        if self.expressao in ("Falando", "Rindo"):
+            escala += 0.02 * abs(_math.sin(fase))
+        lado = max(8, int(t * escala))
+        x = int((t - lado) // 2)
+        y = int((t - lado) // 2)
+        if self.expressao == "Ouvindo":
+            x += int(t * 0.04)
+        p.drawPixmap(x, y, lado, lado, pm)
+        if self.expressao == "Bravo":
+            p.setPen(QPen(QColor("#ef4444"), max(2, int(t*0.05))))
+            p.setBrush(Qt.NoBrush)
+            p.drawEllipse(2, 2, t-4, t-4)
+
 
     def _desenhar_robozinho(self, p, t):
         """Carinha Robozinho animada (v7.1.6), desenho

@@ -26,23 +26,25 @@ from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QColor, QFont, QPainter, QPen
 from PyQt5.QtWidgets import QWidget
 
-ESTADOS = ("ocioso", "ouvindo", "pensando", "falando")
+ESTADOS = ("ocioso", "ouvindo", "pensando", "falando", "erro")
 _ROTULOS = {
-    "ocioso": "pronto",
+    "ocioso": "estou aqui",
     "ouvindo": "ouvindo",
     "pensando": "pensando",
-    "falando": "falando",
+    "falando": "respondi",
+    "erro": "deu erro",
 }
 _CORES = {
     "ocioso": "#a3e635",
     "ouvindo": "#38bdf8",
     "pensando": "#facc15",
     "falando": "#34d399",
+    "erro": "#ef4444",
 }
 # Velocidade do giro por estado (graus por tick de
 # 120 ms); ocioso nao anima (timer parado).
 _GIRO = {"ocioso": 2, "ouvindo": 4, "pensando": 14,
-         "falando": 8}
+         "falando": 8, "erro": 2}
 
 
 class HudPresenca(QWidget):
@@ -136,8 +138,11 @@ class HudPresenca(QWidget):
             extensao = int(150 + 40 * math.sin(
                 self._pulso / 20.0 * 2 * math.pi))
         else:
+            # v7.36.36 respiracao leve (Dola): arco
+            # ocioso pulsa devagar, nunca trava.
             inicio = 90
-            extensao = 240
+            extensao = int(230 + 18 * math.sin(
+                self._pulso / 20.0 * 2 * math.pi))
         caneta = QPen(cor)
         caneta.setWidth(3)
         caneta.setCapStyle(Qt.RoundCap)
@@ -158,7 +163,8 @@ class HudPresenca(QWidget):
             _expr = {"ocioso": "Repouso",
                      "ouvindo": "Ouvindo",
                      "pensando": "Pensando",
-                     "falando": "Falando"}.get(
+                     "falando": "Falando",
+                     "erro": "Bravo"}.get(
                          self.estado, "Repouso")
             _lado_fogo = int(lado - 10)
             _ox = int(centro_x - _lado_fogo // 2)

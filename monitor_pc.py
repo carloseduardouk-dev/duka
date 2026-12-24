@@ -1,4 +1,4 @@
-# monitor_pc.py — DUKA v7.36.28
+# monitor_pc.py — DUKA v7.36.29
 # Ordem do Senhor: "desliga o monitor" / "apaga a
 # tela" — SO a tela do PC (DPMS via xset), o
 # computador e os olhos seguem vivos; mexer o mouse

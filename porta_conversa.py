@@ -294,19 +294,51 @@ def executar_relay_senhor(comando, pasta=None,
         return ("Relay recebido, MUSE, mas o pedido "
                 "veio negado — não mexi em nada.")
     norm = _norm(comando)
-    # v7.36.28: relay fechado exato (autorizacao do
-    # Senhor): "desliga o monitor"/"apaga a tela"
-    # (so tela do PC via DPMS, olhos vivos) e
+    # v7.36.30: "instala o whatsapp no pc" exato
+    # pelo relay (Senhor pediu 23/12 "Instala o
+    # WhatsApp no pc pra mim"; gnome-software nao
+    # existe no Mint dele). So o web app oficial:
+    # atalho + janela do navegador dele no QR, sem
+    # cliente nao oficial, sem ler conversa, sem
+    # sudo. Fora das frases fechadas, recusa.
+    try:
+        import whatsapp_pc as _wa_pc_relay
+        _pedido_wa_pc = _wa_pc_relay.reconhecer(
+            comando)
+    except Exception:
+        _wa_pc_relay = None
+        _pedido_wa_pc = None
+    if _pedido_wa_pc:
+        if _wa_pc_relay is None:
+            return ("Relay do WhatsApp recebido, "
+                    "MUSE, mas tropecei aqui dentro "
+                    "— nao fingi instalar nada.")
+        try:
+            _ok_wa, _texto_wa = \
+                _wa_pc_relay.executar(_pedido_wa_pc)
+        except Exception:
+            return ("Relay do WhatsApp recebido, "
+                    "MUSE, mas tropecei aqui dentro "
+                    "— nao fingi instalar nada.")
+        return ("Relay do Senhor feito, MUSE: "
+                + _limpar(_texto_wa))
+    # v7.36.28/v7.36.29: relay fechado exato
+    # (autorizacao do Senhor): desligar/ligar so a
+    # tela do PC via DPMS, olhos vivos; e
     # "liga os avisos de entrada" (religa tudo).
-    if norm in ("desliga o monitor", "apaga a tela"):
+    if norm in ("desliga o monitor", "apaga a tela",
+                "liga o monitor", "acende a tela"):
+        _tipo_m = ("monitor_ligar" if norm in
+                   ("liga o monitor", "acende a tela")
+                   else "monitor_desligar")
         try:
             import monitor_pc as _mon_relay
             _ok_m, _texto_m = _mon_relay.executar(
-                {"tipo": "monitor_desligar"})
+                {"tipo": _tipo_m})
         except Exception:
             return ("Relay do monitor recebido, MUSE, "
                     "mas tropecei aqui dentro — nao "
-                    "fingi apagar nada.")
+                    "fingi mexer na tela.")
         return ("Relay do Senhor feito, MUSE: "
                 + _limpar(_texto_m))
     if norm in ("liga os avisos de entrada",
@@ -712,7 +744,11 @@ _ACAO_SO_RESPOSTA = frozenset((
     # tipo abrir_caderno; a porta descartava
     # e recusava como tela. Pela porta vale
     # o texto, sem abrir tela nenhuma.
-    "abrir_caderno", "abrir_diario"))
+    "abrir_caderno", "abrir_diario",
+    # Autonomia 24/12: status automacao e texto
+    # do inspetor sao leitura pronta; pela porta
+    # vale o texto, sem abrir tela nenhuma.
+    "automacao_status", "abrir_skills"))
 
 
 def _executar_leitura(acao, pasta=None):
@@ -841,11 +877,42 @@ def _executar_leitura_impl(acao, pasta=None):
                         _d_eq = _cb_eq.\
                             diagnosticar_cerebros(
                                 _j_eq, testar=True) or {}
+                        _txt_eq = _ef_eq.texto_saude(
+                            _d_eq, stats=_ef_eq.
+                            stats_da_tarefa())
+                        # Autonomia 24/12: objetivo
+                        # com saude E erros devolve
+                        # os dois, nao so o primeiro.
+                        if "erro" in _t_eq and (
+                                "pendente" in _t_eq
+                                or "fila" in _t_eq):
+                            try:
+                                import erros_muse \
+                                    as _em2
+                                _p2 = _em2.pendentes(
+                                    pasta=pasta)
+                                _txt_eq += (
+                                    "\nErros: fila "
+                                    "limpa." if not _p2
+                                    else "\nErros: %d "
+                                    "pendente(s): %s" % (
+                                        len(_p2),
+                                        "; ".join(
+                                            str(r.get(
+                                                "pedido")
+                                                or r.get(
+                                                    "erro")
+                                                or "erro"
+                                                )[:60]
+                                            for r in
+                                            _p2[:5])))
+                            except Exception:
+                                _txt_eq += (
+                                    "\nErros: nao "
+                                    "consegui ler a "
+                                    "fila agora.")
                         return {"ok": True,
-                                "texto": _ef_eq.
-                                texto_saude(
-                                    _d_eq, stats=_ef_eq.
-                                    stats_da_tarefa())}
+                                "texto": _txt_eq}
                 except Exception:
                     pass
                 if "erro" in _t_eq and (
@@ -1293,7 +1360,22 @@ def _responder_impl(conteudo, pasta=None, versao="",
     # como tela/PC. Roda sincrono aqui; atualizar
     # a casa (pipeline) NAO entra, segue recusado.
     _norm_casa = _norm(texto_rota)
-    if _norm_casa in ("explora a casa",
+    if _norm_casa in ("como ta a tv da sala",
+                      "como esta a tv da sala",
+                      "como ta a tv do quarto",
+                      "como esta a tv do quarto",
+                      "como ta a tv"):
+        try:
+            import casa_ha as _casa_tv
+            return 200, _limpar(
+                _casa_tv.texto_estado(pasta=pasta))
+        except Exception:
+            return 200, ("Tropecei lendo a TV na "
+                         "casa agora, MUSE — "
+                         "confesso sem inventar.")
+    if _norm_casa in ("como ta a casa",
+                      "como esta a casa",
+                      "explora a casa",
                       "explorar a casa",
                       "explore a casa",
                       "ve as atualizacoes da casa",
@@ -1301,6 +1383,11 @@ def _responder_impl(conteudo, pasta=None, versao="",
                       "atualizacoes da casa"):
         try:
             import casa_recursos as _rec_porta
+            if _norm_casa.startswith("como"):
+                import casa_ha as _casa_st
+                return 200, _limpar(
+                    _casa_st.texto_estado(
+                        pasta=pasta))
             if _norm_casa.startswith("explor"):
                 _ok_c, _txt_c, _d_c = \
                     _rec_porta.explorar_casa(

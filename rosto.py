@@ -1830,11 +1830,68 @@ def treinar_lbph(cv2, base=None):
         return False, str(exc)
 
 
+def migrar_variacoes_cadastro_antigo(cv2, base=None):
+    """v7.36.37: cadastro antigo (20 amostras, sem as
+    variacoes novas) ganha variacoes derivadas das
+    proprias amostras ate 40/pessoa, uma vez (marcador),
+    e retreina. Limiar NAO afrouxa: desconhecido segue
+    sem nome. Devolve {nome: total} ou {}."""
+    pasta = pasta_cadastro(base)
+    marcador = os.path.join(pasta, "variacoes_v73637.txt")
+    if os.path.isfile(marcador):
+        return {}
+    pessoas = listar_pessoas(base)
+    if not pessoas:
+        return {}
+    resultado = {}
+    try:
+        for pessoa in pessoas:
+            existentes = _amostras_em(pessoa["pasta"])
+            if len(existentes) >= TOTAL_AMOSTRAS:
+                resultado[pessoa["nome"]] = len(existentes)
+                continue
+            numero = _proximo_numero_amostra(pessoa["pasta"])
+            total = len(existentes)
+            for caminho in existentes:
+                if total >= TOTAL_AMOSTRAS:
+                    break
+                img = cv2.imread(caminho, cv2.IMREAD_GRAYSCALE)
+                if img is None:
+                    continue
+                if img.shape != (TAMANHO_AMOSTRA, TAMANHO_AMOSTRA):
+                    img = cv2.resize(img, (TAMANHO_AMOSTRA,
+                                           TAMANHO_AMOSTRA))
+                # variacoes[0] e a original; usa as novas
+                for var in variacoes_amostra(cv2, img)[1:]:
+                    if total >= TOTAL_AMOSTRAS:
+                        break
+                    destino = os.path.join(
+                        pessoa["pasta"],
+                        "amostra_%02d.png" % numero)
+                    numero += 1
+                    if cv2.imwrite(destino, var):
+                        total += 1
+            resultado[pessoa["nome"]] = total
+        os.makedirs(pasta, exist_ok=True)
+        with open(marcador, "w", encoding="utf-8") as f:
+            f.write("variacoes derivadas ate %d/pessoa\n"
+                    % TOTAL_AMOSTRAS)
+        if tem_contrib(cv2):
+            treinar_lbph(cv2, base=base)
+    except Exception:
+        return resultado
+    return resultado
+
+
 def carregar_reconhecedor(cv2, base=None):
     """Reconhecedor LBPH treinado ou None (sem contrib/modelo)."""
     if not tem_contrib(cv2):
         return None
     _migrar_cadastro_antigo(base)
+    try:
+        migrar_variacoes_cadastro_antigo(cv2, base=base)
+    except Exception:
+        pass
     caminho = os.path.join(pasta_cadastro(base), ARQUIVO_MODELO)
     if not os.path.isfile(caminho):
         # Cadastro existe mas o modelo e do formato antigo (sem

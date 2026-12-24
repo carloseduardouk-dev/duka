@@ -331,9 +331,62 @@ def _transporte_real(url, corpo, cabecalhos, timeout):
             getattr(erro, "headers", None) or {})
 
 
+def listar_modelos_reserva(provedor, chave, base,
+                           timeout=10, transporte_get=None):
+    """Modelos REAIS da conta (GET {base}/models).
+    Autonomia 24/12: modelo padrao aposentado
+    (Nemotron ultra 410/404) nao mata o cerebro;
+    lista, testa e guarda o que responder."""
+    chave = str(chave or "").strip()
+    if not chave or not str(base).startswith("https://"):
+        return []
+    url = str(base).rstrip("/") + "/models"
+    cab = {"Authorization": "Bearer " + chave,
+           "User-Agent": "DUKA/7.36.46"}
+    try:
+        if transporte_get is not None:
+            status, dados = transporte_get(
+                url, cab, timeout)
+        else:
+            req = urllib.request.Request(
+                url, headers=cab, method="GET")
+            with urllib.request.urlopen(
+                    req, timeout=timeout) as r:
+                status = r.status
+                dados = json.loads(r.read().decode(
+                    "utf-8", "replace"))
+    except Exception:
+        return []
+    if status != 200 or not isinstance(dados, dict):
+        return []
+    ids = []
+    for item in dados.get("data") or []:
+        mid = str((item or {}).get("id") or "").strip()
+        if mid and mid not in ids:
+            ids.append(mid)
+    return ids
+
+
+def _candidatos_autocura(provedor, ids, atual):
+    def nota(mid):
+        m = mid.lower()
+        if provedor == "nvidia":
+            if "nemotron" in m and "embed" not in m:
+                return 0
+            if "llama" in m and "instruct" in m:
+                return 1
+            return 9
+        if provedor == "openrouter":
+            return 0 if m.endswith(":free") else 9
+        return 9
+    return [m for m in sorted(ids, key=nota)
+            if nota(m) < 9 and m != atual][:2]
+
+
 def chamar(provedor, prompt, chave, modelo=None, timeout=25,
            transporte=None, pasta=None,
-           _fallback_modelo=False):
+           _fallback_modelo=False,
+           _listador_modelos=None):
     """Chama o provedor; devolve o texto ou marcador interno
     'Erro <Nome>: ...' (failover entende, tela nunca mostra
     cru). transporte(url, corpo, cabecalhos, timeout) ->
@@ -441,12 +494,36 @@ def chamar(provedor, prompt, chave, modelo=None, timeout=25,
         if provedor != "grok" and not _fallback_modelo:
             for _rotulo, _alt in PROVEDORES[provedor]["modelos"]:
                 if _alt and _alt != modelo:
-                    return chamar(
+                    _r = chamar(
                         provedor, prompt, chave,
                         modelo=_alt, timeout=timeout,
                         transporte=transporte,
                         pasta=pasta,
                         _fallback_modelo=True)
+                    if not str(_r).startswith("Erro "):
+                        return _r
+            # Catalogo inteiro recusado: lista os
+            # modelos reais da conta, testa ate 2 e
+            # guarda o que responder (autocura).
+            _ids = listar_modelos_reserva(
+                provedor, chave, base,
+                transporte_get=_listador_modelos)
+            for _alt in _candidatos_autocura(
+                    provedor, _ids, modelo):
+                _r = chamar(
+                    provedor, prompt, chave,
+                    modelo=_alt, timeout=timeout,
+                    transporte=transporte,
+                    pasta=pasta,
+                    _fallback_modelo=True)
+                if not str(_r).startswith("Erro "):
+                    try:
+                        salvar_config(
+                            provedor, modelo=_alt,
+                            pasta=pasta)
+                    except Exception:
+                        pass
+                    return _r
         return ("Erro %s: modelo invalido ou pedido "
                 "rejeitado. Confere o modelo nas Reservas."
                 % nome)

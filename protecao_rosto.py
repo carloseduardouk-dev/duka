@@ -579,7 +579,7 @@ class TelaProtecaoRosto(QWidget):
                              "border: none;", quebra=False))
         direita.addWidget(_rotulo(
             LEGENDA_CORES_CAIXA + " "
-            "Cadastrar captura ~20 amostras da pessoa "
+            "Cadastrar captura 40 amostras da pessoa "
             "do campo Nome, só neste PC (rosto_cadastro/). "
             "Também dá pra cadastrar por foto: escolhe ou "
             "arrasta uma foto da pessoa pra esta tela — quanto "
@@ -591,8 +591,9 @@ class TelaProtecaoRosto(QWidget):
         self.lbl_dica_opencv = _rotulo("")
         direita.addWidget(self.lbl_dica_opencv)
         direita.addWidget(_rotulo(
-            "Nesta versão a proteção só mostra e cadastra — ela "
-            "ainda NÃO trava nem desbloqueia o Ultron.",
+            "Facial com certeza alta desbloqueia na tela do "
+            "PC (substitui senha/frase por 10 min); fraco ou "
+            "desconhecido nunca desbloqueia no chute.",
             "color: #facc15; font-size: 11px; border: none;"))
         direita.addStretch()
         lay.addLayout(direita, stretch=1)
@@ -1454,8 +1455,11 @@ class TelaProtecaoRosto(QWidget):
             indice = inicio + i
             if indice < len(self._pessoas):
                 pessoa = self._pessoas[indice]
+                _exibe = ("Senhor (Duda)"
+                          if str(pessoa["nome"]).lower()
+                          == "carlos" else pessoa["nome"])
                 rotulo.setText("• %s — %d amostras"
-                               % (pessoa["nome"],
+                               % (_exibe,
                                   pessoa["amostras"]))
                 rotulo.setVisible(True)
                 btn.setVisible(True)

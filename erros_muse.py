@@ -287,3 +287,51 @@ def frase_senhor(registro=None):
     return ("Tropecei nisso, Senhor — mandei o "
             "erro pra Muse direto, ela resolve "
             "comigo e eu te conto quando fechar.")
+
+
+def revalidar_resolvidos(condicoes=None, pasta=None):
+    """v7.36.43: erro cuja causa ja foi resolvida
+    sai da fila sozinho, marcado com o motivo
+    (Diario da fila, nada some sem marca).
+    condicoes: dict com token_ok/olhos_ok/
+    cerebros_ok provados por quem chama; sem
+    prova, nao limpa."""
+    condicoes = condicoes or {}
+    regras = []
+    if condicoes.get("token_ok"):
+        regras.append((("sem token", "token preso",
+                        "cofre do sistema travado",
+                        "sem_token"),
+                       "token_no_cofre_provado"))
+    if condicoes.get("olhos_ok"):
+        regras.append((("olhos_casa", "stream.mjpg",
+                        "olhos religaram"),
+                       "olhos_vivos_provados"))
+    if condicoes.get("cerebros_ok"):
+        regras.append((("todos falharam",
+                        "teste falhou (http 403)"),
+                       "cerebros_vivos_provados"))
+    if condicoes.get("codigo_atualizado"):
+        regras.append((("nonetype' object has no "
+                        "attribute 'mostrar'",),
+                       "codigo_corrigido_versao_nova"))
+    if not regras:
+        return 0
+    limpos = 0
+    with _LOCK:
+        dados = _ler(pasta)
+        for reg in dados["erros"]:
+            if reg.get("visto"):
+                continue
+            texto = (str(reg.get("pedido") or "")
+                     + " " + str(reg.get("erro")
+                                 or "")).lower()
+            for marcas, motivo in regras:
+                if any(m in texto for m in marcas):
+                    reg["visto"] = True
+                    reg["resolvido"] = motivo
+                    limpos += 1
+                    break
+        if limpos:
+            _gravar(dados, pasta)
+    return limpos

@@ -231,14 +231,15 @@ def chamar_gemini(prompt, chave, modelo="gemini-2.5-flash", timeout=30, url_base
                 _cand = sorted(
                     [i for i in _ids if i != modelo],
                     key=lambda i: (
-                        0 if "flash" in i else
-                        1 if i.startswith("gemini") else
-                        2 if i.startswith("gemma") else 3,
+                        0 if "flash-lite" in i else
+                        1 if "flash" in i else
+                        2 if i.startswith("gemini") else
+                        3 if i.startswith("gemma") else 4,
                         len(i)))
                 for _novo in _cand[:3]:
                     _resp = chamar_gemini(
                         prompt, chave, _novo,
-                        timeout=timeout,
+                        timeout=min(timeout, 12),
                         url_base=(
                             "https://generativelanguage"
                             ".googleapis.com/v1beta/"
@@ -289,6 +290,24 @@ def chamar_gemini(prompt, chave, modelo="gemini-2.5-flash", timeout=30, url_base
         texto = "".join(partes).strip()
         if texto:
             return texto
+        # v7.36.44: gemma guardado responde vazio
+        # (pensamento come o teto) — tenta
+        # flash-lite uma vez e guarda se responder.
+        if not url_base and str(modelo).startswith("gemma"):
+            _resp = chamar_gemini(
+                prompt, chave, "gemini-2.5-flash-lite",
+                timeout=min(timeout, 12),
+                url_base=("https://generativelanguage"
+                          ".googleapis.com/v1beta/models/"
+                          "gemini-2.5-flash-lite:"
+                          "generateContent"))
+            if not _resp.startswith("Erro "):
+                try:
+                    salvar_gemini_config(
+                        chave, "gemini-2.5-flash-lite")
+                except Exception:
+                    pass
+                return _resp
         return "Erro Gemini: o Gemini respondeu vazio. Tenta reformular a pergunta."
     except Exception:
         return "Erro Gemini: nao consegui ler a resposta do Google. Tenta de novo."

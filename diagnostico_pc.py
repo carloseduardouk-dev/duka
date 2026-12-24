@@ -69,6 +69,11 @@ def reconhecer(texto):
                  r"assistente da casa|painel)\b", t) and \
             not re.search(r"\b(pc|computador)\b", t):
         return None
+    # Treino 24/12: "diagnostico dos cerebros" e dos
+    # cerebros, nao do PC — rota propria no entalho.
+    if re.search(r"\bcerebros?\b", t) and \
+            not re.search(r"\b(pc|computador)\b", t):
+        return None
     if "zram" in t:
         try:
             import zram_pc as _zram
